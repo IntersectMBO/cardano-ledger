@@ -2,6 +2,16 @@
 
 ## 1.24.0.0
 
+* Change the type of `bksKey` and `bksKeyL` in `BlsKeyState`
+  from `BlsKey` to `LeiosVerificationKey ProvenPossession`
+* Change `stakePoolStateToStakePoolParams` to always return `SNothing` in `sppBlsKey`
+* Change the type of `individualPoolStakeBls`
+  from `StrictMaybe BlsKey` to `StrictMaybe (LeiosVerificationKey ProvenPossession)`
+* Add optional `LeiosVerificationKey ProvenPossession` parameter to `mkStakePoolState`
+* Add `hashLeiosVerificationKey` and `verifyBlsKey`
+* Add `Ord` instances for `LeiosVerificationKey pp` and `LeiosProofOfPossession`
+* Add `ToJSON` and `FromJSON` instances for `LeiosVerificationKey pp` and `LeiosProofOfPossession`
+* Add `blsPubKeyL` and `blsPossessionProofL`
 * Change the CBOR encoding of `BlsKey` to uncompressed points, and decode them without the subgroup checks
 * Add `NFData` and `Generic` instances for `NoGenesis`
 * Remove `EraIndependentTxWits` as no longer needed.
@@ -55,6 +65,7 @@
 
 ### `testlib`
 
+* Add a `ToExpr` instance for `LeiosVerificationKey pp`
 * Add `ToExpr (TranslationContext era)` and `NFData (TranslationContext era)` superclass constraints to `EraTest`
 * Remove `Test.Cardano.Ledger.Core.JSON` module
 * Add `ToExpr` instance for `NoGenesis` and `PositiveUnitInterval`
