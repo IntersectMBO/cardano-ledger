@@ -2,6 +2,16 @@
 
 ## 1.24.0.0
 
+* Change the type of `bksKey` and `bksKeyL` in `BlsKeyState`
+  from `BlsKey` to `LeiosVerificationKey ProvenPossession`
+* Change `stakePoolStateToStakePoolParams` to always return `SNothing` in `sppBlsKey`
+* Change the type of `individualPoolStakeBls`
+  from `StrictMaybe BlsKey` to `StrictMaybe (LeiosVerificationKey ProvenPossession)`
+* Add optional `LeiosVerificationKey ProvenPossession` parameter to `mkStakePoolState`
+* Add `hashLeiosVerificationKey` and `verifyBlsKey`
+* Add `Ord` instances for `LeiosVerificationKey pp` and `LeiosProofOfPossession`
+* Add `ToJSON` and `FromJSON` instances for `LeiosVerificationKey pp` and `LeiosProofOfPossession`
+* Add `blsPubKeyL` and `blsPossessionProofL`
 * Change `Ord` instance for `MemoBytes`, `CompactAddr`, `PlutusBinary`, and `BinaryData` to no longer use lexicographic ordering on the underlying bytes.
 * Switch the representation of `CompactAddr`, `PlutusBinary`, `BinaryData` and `MemoBytes` from `ShortByteString` to `ByteArray`:
   - Change the types of `unCompactAddr`, `unPlutusBinary`, `makeBinaryData`, `getMemoRawBytes` and the `Memo` pattern to use `ByteArray`
@@ -60,6 +70,7 @@
 
 ### `testlib`
 
+* Add a `ToExpr` instance for `LeiosVerificationKey pp`
 * Add `partialWithdrawalVestingScript` PlutusV4 withdrawing script to `Test.Cardano.Ledger.Plutus.Examples`
 * Add `applyPlutusParams` to `Test.Cardano.Ledger.Plutus`
 * Add `ToExpr (TranslationContext era)` and `NFData (TranslationContext era)` superclass constraints to `EraTest`

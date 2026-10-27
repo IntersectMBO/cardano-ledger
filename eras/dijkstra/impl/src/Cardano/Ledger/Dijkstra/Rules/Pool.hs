@@ -21,8 +21,8 @@ module Cardano.Ledger.Dijkstra.Rules.Pool (
   poolTransition,
 ) where
 
-import Cardano.Crypto.DSIGN (verifyPossessionProofDSIGN)
 import Cardano.Crypto.Hash.Class (hashSize)
+import Cardano.Crypto.Leios (unsafeProveLeiosVerificationKey)
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Binary (
   DecCBOR (..),
@@ -36,7 +36,7 @@ import Cardano.Ledger.Rules.ValidationMode (checkFailOnJust, checkFailOnLeftStat
 import qualified Cardano.Ledger.Shelley.Rules as Shelley
 import Cardano.Ledger.State
 import Control.DeepSeq (NFData)
-import Control.Monad (forM_, guard)
+import Control.Monad (forM, forM_, guard, void)
 import Control.Monad.Trans.Reader (asks)
 import Control.State.Transition (
   STS (..),
@@ -238,9 +238,13 @@ poolTransition = do
               <= fromIntegral (hashSize ([] @HASH))
                 ?! injectFailure (PoolMedataHashTooBig sppId s)
 
-      forM_ newBlsKey $ \blsKey@BlsKey {blsPubKey, blsPossessionProof} ->
-        checkFailOnLeftStatic (verifyPossessionProofDSIGN blsPubKey blsPossessionProof) $
+      newProvenKey <- forM newBlsKey $ \blsKey -> do
+        checkFailOnLeftStatic (void $ verifyBlsKey blsKey) $
           const (BlsKeyInvalidProofOfPossession sppId blsKey)
+        -- We must do this unsafe cast in order not to run actual PoP
+        -- verification when running the rules without static validation
+        -- or with no validation at all
+        pure $ unsafeProveLeiosVerificationKey $ blsPubKey blsKey
 
       let newBlsKeyHash = hashBlsKey <$> newBlsKey
           -- Returns the BLS key if another pool uses its public key, which is the case when
@@ -266,7 +270,14 @@ poolTransition = do
               & psStakePoolsL
                 %~ Map.insert
                   sppId
-                  (mkStakePoolState cEpoch SNothing (pp ^. ppPoolDepositCompactL) mempty stakePoolParams)
+                  ( mkStakePoolState
+                      cEpoch
+                      SNothing
+                      (pp ^. ppPoolDepositCompactL)
+                      mempty
+                      newProvenKey
+                      stakePoolParams
+                  )
               & psVRFKeyHashesL %~ addVRFKeyHashOccurrence sppVrf
               & psBlsKeyHashesL %~ trackNewBlsKeyHash
         -- re-register Pool
@@ -299,7 +310,7 @@ poolTransition = do
                           | otherwise = id
                      in addNewOccurrence . removeOldOccurrence
                 | otherwise = id
-              activeBlsKeyHash = hashBlsKey <$> activeBlsKey
+              activeBlsKeyHash = hashLeiosVerificationKey <$> activeBlsKey
               newFutureBlsKeyHash = hashBlsKey <$> futureBlsKey
               -- The re-registration replaces the future parameters, which releases their BLS key,
               -- unless the active parameters use it as well. If the re-registration uses that
