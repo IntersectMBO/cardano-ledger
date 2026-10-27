@@ -10,6 +10,7 @@ module Cardano.Ledger.Dijkstra.Rules.PoolUpdate (
   POOLUPDATE,
 ) where
 
+import Cardano.Crypto.Leios (unsafeProveLeiosVerificationKey)
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Dijkstra.Core
 import Cardano.Ledger.Dijkstra.Era (POOLUPDATE)
@@ -80,6 +81,9 @@ poolUpdateTransition = do
                 (stakePoolState ^. spsBlsKeyL)
                 (stakePoolState ^. spsDepositL)
                 (stakePoolState ^. spsDelegatorsL)
+                -- The BLS key was verified previously in `poolTransition` when its `RegPool`
+                -- cert was processed
+                (unsafeProveLeiosVerificationKey . blsPubKey <$> sppBlsKey stakePoolParams)
                 stakePoolParams
           )
           (pState ^. psFutureStakePoolParamsL)

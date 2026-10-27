@@ -1,3 +1,4 @@
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE LambdaCase #-}
@@ -44,12 +45,13 @@ module Test.Cardano.Ledger.Dijkstra.ImpTest (
 ) where
 
 import Cardano.Base.Typeable (Typeable)
-import Cardano.Crypto.DSIGN (createPossessionProofDSIGN, deriveVerKeyDSIGN, signDSIGN)
+import Cardano.Crypto.DSIGN (createPossessionProofDSIGN, signDSIGN)
 import Cardano.Crypto.Hash.Class (hashToBytes)
 import Cardano.Crypto.Leios (
   LeiosCert,
   LeiosSigningKey,
   aggregateLeiosCert,
+  deriveLeiosVerificationKey,
   getLeiosSeatId,
  )
 import Cardano.Ledger.Allegra.Scripts (
@@ -553,13 +555,14 @@ applyPoolRegistrations pState tx = do
   epochNo <- getsNES nesELL
   deposit <- getsNES $ nesEsL . curPParamsEpochStateL . ppPoolDepositCompactL
   let register ps = \case
-        RegPoolTxCert spp
-          | Map.member (sppId spp) (psStakePools ps) ->
-              ps & psFutureStakePoolParamsL %~ Map.insert (sppId spp) spp
-          | otherwise ->
-              ps
-                & psStakePoolsL
-                  %~ Map.insert (sppId spp) (mkStakePoolState epochNo SNothing deposit mempty spp)
+        RegPoolTxCert spp ->
+          let
+            !provenBlsKey = either error SJust . verifyBlsKey =<< sppBlsKey spp
+            sps = mkStakePoolState epochNo SNothing deposit mempty provenBlsKey spp
+           in
+            if Map.member (sppId spp) (psStakePools ps)
+              then ps & psFutureStakePoolParamsL %~ Map.insert (sppId spp) spp
+              else ps & psStakePoolsL %~ Map.insert (sppId spp) sps
         _ -> ps
   pure $ foldl' register pState (tx ^. bodyTxL . certsTxBodyL)
 
@@ -715,7 +718,7 @@ setupLeiosCommittee n = impAnn "Set up Leios committee" $ do
   signKeys <- replicateM n $ do
     signKey <- arbitrary
     let blsKey =
-          BlsKey (deriveVerKeyDSIGN signKey) (createPossessionProofDSIGN signKey)
+          BlsKey (deriveLeiosVerificationKey signKey) (createPossessionProofDSIGN signKey)
     khPool <- freshKeyHash
     registerPoolWithParams (\pps -> pps {sppBlsKey = SJust blsKey}) khPool
       =<< registerAccountAddress
@@ -738,7 +741,7 @@ mkLeiosCert ::
 mkLeiosCert signKeys headerHash = do
   committee <- getsNES $ nesEsL . esSnapshotsL . ssStakeSetL . ssLeiosCommitteeL
   votes <- forM signKeys $ \signKey -> do
-    seatId <- expectJust $ getLeiosSeatId (deriveVerKeyDSIGN signKey) committee
+    seatId <- expectJust $ getLeiosSeatId (deriveLeiosVerificationKey signKey) committee
     pure (seatId, signDSIGN () msg signKey)
   expectRightDeep . aggregateLeiosCert committee $ Map.fromList votes
   where

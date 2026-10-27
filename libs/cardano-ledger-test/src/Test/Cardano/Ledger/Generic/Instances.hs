@@ -118,7 +118,7 @@ applyShelleyCert model dcert = case dcert of
       { mStakePools =
           Map.insert
             hk
-            (mkStakePoolState (EpochNo 0) SNothing (pp ^. ppPoolDepositCompactL) mempty stakePoolParams)
+            (mkStakePoolState (EpochNo 0) SNothing (pp ^. ppPoolDepositCompactL) mempty bk stakePoolParams)
             (mStakePools model)
       , mDeposited =
           if Map.member hk (mStakePools model)
@@ -127,6 +127,7 @@ applyShelleyCert model dcert = case dcert of
       }
     where
       hk = sppId stakePoolParams
+      !bk = either error SJust . verifyBlsKey =<< sppBlsKey stakePoolParams
       pp = mPParams model
   ShelleyTxCertPool (RetirePool keyhash epoch) ->
     model

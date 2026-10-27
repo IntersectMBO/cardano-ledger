@@ -2,6 +2,16 @@
 
 ## 1.24.0.0
 
+* Change the type of `bksKey` and `bksKeyL` in `BlsKeyState`
+  from `BlsKey` to `LeiosVerificationKey ProvenPossession`
+* Change `stakePoolStateToStakePoolParams` to always return `SNothing` in `sppBlsKey`
+* Change the type of `individualPoolStakeBls`
+  from `StrictMaybe BlsKey` to `StrictMaybe (LeiosVerificationKey ProvenPossession)`
+* Add optional `LeiosVerificationKey ProvenPossession` parameter to `mkStakePoolState`
+* Add `hashLeiosVerificationKey` and `verifyBlsKey`
+* Add `Ord` instances for `LeiosVerificationKey pp` and `LeiosProofOfPossession`
+* Add `ToJSON` and `FromJSON` instances for `LeiosVerificationKey pp` and `LeiosProofOfPossession`
+* Add `blsPubKeyL` and `blsPossessionProofL`
 * Change the CBOR encoding of `BlsKey` to uncompressed points, and decode them without the subgroup checks
 * Make `neededTxInsForBlock` ignore `TxIn`s produced by sub-transactions
 * Add `neededTxIns` and `allTxIdsTx`
@@ -51,6 +61,7 @@
 
 ### `testlib`
 
+* Add a `ToExpr` instance for `LeiosVerificationKey pp`
 * Replace the `Arbitrary (Tx TopTx era)` and `DecCBOR (Tx TopTx era)` constraints on `roundTripCoreEraTypesSpec` with `Arbitrary (MempoolTx era)`, `EncCBOR (MempoolTx era)`, `DecCBOR (MempoolTx era)` and `DecCBOR (Annotator (MempoolTx era))`
 * Replace the `Arbitrary (Tx TopTx era)` constraint on `decoderEquivalenceCoreEraTypesSpec` with `Arbitrary (MempoolTx era)`, `EncCBOR (MempoolTx era)` and `DecCBOR (Annotator (MempoolTx era))`
 * Replace the `DecCBOR (Tx TopTx era)` superclass of `EraTest` with `EncCBOR (MempoolTx era)`, `DecCBOR (MempoolTx era)` and `DecCBOR (Annotator (MempoolTx era))`, and add an `Arbitrary (MempoolTx era)` superclass

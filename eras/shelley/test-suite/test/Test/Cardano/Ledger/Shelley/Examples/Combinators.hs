@@ -272,7 +272,7 @@ regPool pool cs = cs {chainNes = nes'}
             { psStakePools =
                 Map.insert
                   (sppId pool)
-                  (mkStakePoolState (EpochNo 0) SNothing poolDeposit mempty pool)
+                  (mkStakePoolState (EpochNo 0) SNothing poolDeposit mempty SNothing pool)
                   (psStakePools ps)
             }
         Just _ ->
@@ -319,6 +319,7 @@ updatePoolParams network pool cs = cs {chainNes = nes'}
                   SNothing
                   (es ^. curPParamsEpochStateL . ppPoolDepositCompactL)
                   mempty
+                  SNothing
                   pool
               )
               (psStakePools ps)
