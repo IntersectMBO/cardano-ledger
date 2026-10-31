@@ -171,7 +171,7 @@ test-suite cardano-ledger-shelley-test
     cardano-base >=0.1.2,
     cardano-crypto-class,
     cardano-data,
-    cardano-ledger-binary:{cardano-ledger-binary, testlib},
+    cardano-ledger-binary:{cardano-ledger-binary, testlib} >=1.10.2,
     cardano-ledger-byron,
     cardano-ledger-core:{cardano-ledger-core, tasty-compat, testlib},
     cardano-ledger-shelley:{cardano-ledger-shelley, testlib},
