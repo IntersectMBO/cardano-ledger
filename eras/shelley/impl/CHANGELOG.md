@@ -36,6 +36,7 @@
 
 ### `testlib`
 
+* Rename `trySubmitMempoolTx` to `tryApplyMempoolTx`
 * Add `tickToCurSlot`
 * Add `impScriptsProvided` method to `ShelleyEraImp`
 * Add `impWitsPState` method to `ShelleyEraImp`
