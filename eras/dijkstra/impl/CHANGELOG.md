@@ -2,6 +2,7 @@
 
 ## 0.6.0.0
 
+* Change `EraRule "LEDGERS"` from Babbage's `LEDGERS` to Conway's
 * Enforce the `ppMaxEndorserBlockTxsSizeL`, `ppMaxEndorserBlockExUnitsL` and `ppMaxRefScriptSizePerEndorserBlockL` limits in the `EBLEDGERS` rule, stopping at the first failing transaction:
   - Add `EbTxsSizeTooBig`, `EbExUnitsTooBig` and `EbRefScriptsSizeTooBig` to `Cardano.Ledger.Dijkstra.Rules.EbLedgers`, and `InjectRuleFailure "EBLEDGERS"` and `InjectRuleFailure "EB"` instances for them
   - Add `validateEbTxsSize`, `validateEbExUnits` and `validateEbRefScriptsSize` to `Cardano.Ledger.Dijkstra.Rules.EbLedgers`
@@ -87,7 +88,6 @@
 
 ### `testlib`
 
-* Add `InjectRuleFailure "EB"` superclasses for `EbTxsSizeTooBig`, `EbExUnitsTooBig` and `EbRefScriptsSizeTooBig` to `DijkstraEraImp`, and `Arbitrary` and `ToExpr` instances for them
 * Add `announceEndorserBlock`
 * Add `InjectRuleFailure "EB"` superclasses for `EbWasNotAnnounced`, `EbReferencesSizeTooBig`, `EbAnnouncementSlotMismatch`, `EbAnnouncementHashMismatch`, `EbAnnouncementSizeMismatch` and `EbAlreadyApplied`, and the `Show (PredicateFailure (EraRule "EBLEDGERS" era))` superclass, to `DijkstraEraImp`
 * Add `Arbitrary` and `ToExpr` instances for `EbWasNotAnnounced`, `EbReferencesSizeTooBig`, `EbAnnouncementSlotMismatch`, `EbAnnouncementHashMismatch`, `EbAnnouncementSizeMismatch` and `EbAlreadyApplied`
