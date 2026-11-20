@@ -2,6 +2,7 @@
 
 ## 0.6.0.0
 
+* Remove `TooManyExUnits` and `BodyRefScriptsSizeTooBig` from `DijkstraBbodyPredFailure`
 * Use `ConwayLedgersPredFailure` as the predicate failure of the `LEDGERS` rule
 * Change `EraRule "LEDGERS"` from Babbage's `LEDGERS` to Conway's
 * Enforce the `ppMaxEndorserBlockTxsSizeL`, `ppMaxEndorserBlockExUnitsL` and `ppMaxRefScriptSizePerEndorserBlockL` limits in the `EBLEDGERS` rule, stopping at the first failing transaction:
