@@ -2,6 +2,10 @@
 
 ## 0.6.0.0
 
+* Add `EraEndorserBlockReBuilder` class and `DijkstraEra` instance
+* Add `EbReBuilderState`, `EbReBuilderResult`, `EbReBuilderInitError`, `EbReBuilderError` and `EbReBuilderFinalizerError`
+* Add `reBuildFullEndorserBlock` and `FullEbReBuilderError`
+* Add `validateEbReferencesSize`, `validateEbAnnouncementHash`, `validateEbAnnouncementSize` and `validateEbNotApplied` to `Cardano.Ledger.Dijkstra.Rules.Eb`
 * Remove `TooManyExUnits` and `BodyRefScriptsSizeTooBig` from `DijkstraBbodyPredFailure`
 * Use `ConwayLedgersPredFailure` as the predicate failure of the `LEDGERS` rule
 * Change `EraRule "LEDGERS"` from Babbage's `LEDGERS` to Conway's
@@ -90,6 +94,7 @@
 
 ### `testlib`
 
+* Add `InjectRuleFailure "EB"` superclasses for `EbTxsSizeTooBig`, `EbExUnitsTooBig` and `EbRefScriptsSizeTooBig` to `DijkstraEraImp`, and `Arbitrary` and `ToExpr` instances for them
 * Add `announceEndorserBlock`
 * Add `InjectRuleFailure "EB"` superclasses for `EbWasNotAnnounced`, `EbReferencesSizeTooBig`, `EbAnnouncementSlotMismatch`, `EbAnnouncementHashMismatch`, `EbAnnouncementSizeMismatch` and `EbAlreadyApplied`, and the `Show (PredicateFailure (EraRule "EBLEDGERS" era))` superclass, to `DijkstraEraImp`
 * Add `Arbitrary` and `ToExpr` instances for `EbWasNotAnnounced`, `EbReferencesSizeTooBig`, `EbAnnouncementSlotMismatch`, `EbAnnouncementHashMismatch`, `EbAnnouncementSizeMismatch` and `EbAlreadyApplied`
