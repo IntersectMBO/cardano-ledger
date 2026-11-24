@@ -37,6 +37,7 @@
 
 ### `testlib`
 
+* Add `impEpochFirstSlot`
 * Add `impPlutusScriptsL`
 * Rename `trySubmitMempoolTx` to `tryApplyMempoolTx`
 * Add `tickToCurSlot`
