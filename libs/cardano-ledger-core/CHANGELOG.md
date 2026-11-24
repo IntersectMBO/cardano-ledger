@@ -55,6 +55,7 @@
 
 ### `testlib`
 
+* Add `partialWithdrawalVestingScript` PlutusV4 withdrawing script to `Test.Cardano.Ledger.Plutus.Examples`
 * Add `applyPlutusParams` to `Test.Cardano.Ledger.Plutus`
 * Add `ToExpr (TranslationContext era)` and `NFData (TranslationContext era)` superclass constraints to `EraTest`
 * Remove `Test.Cardano.Ledger.Core.JSON` module
