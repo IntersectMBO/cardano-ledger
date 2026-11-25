@@ -254,16 +254,13 @@ plutusFromRunnable = plutusRunnableBinary
 -- | Binary representation of a Plutus script.
 newtype PlutusBinary = PlutusBinary {unPlutusBinary :: ShortByteString}
   deriving stock (Eq, Ord, Generic)
-  deriving newtype (ToCBOR, EncCBOR, DecCBOR, NFData, NoThunks, MemPack)
+  deriving newtype (ToCBOR, EncCBOR, DecCBOR, NFData, NoThunks, MemPack, SafeToHash)
 
 instance DecCBOR (Annotator PlutusBinary) where
   decCBOR = pure <$> decCBOR
 
 instance Show PlutusBinary where
   show = show . BS64.encode . fromShort . unPlutusBinary
-
-instance SafeToHash PlutusBinary where
-  originalBytes (PlutusBinary binaryBlutus) = fromShort binaryBlutus
 
 -- | Non-Native Plutus Script language. This is expected to be an open type. We will add
 -- new Constuctors to this type as additional Plutus language versions as are added.  We

@@ -91,6 +91,11 @@ module Cardano.Ledger.Hashes (
   standardAddrHashSize,
 ) where
 
+import Cardano.Base.Bytes (
+  byteArrayFromByteString,
+  byteArrayFromShortByteString,
+  byteArrayToByteString,
+ )
 import qualified Cardano.Crypto.DSIGN as DSIGN
 import Cardano.Crypto.Hash (hashSize)
 import qualified Cardano.Crypto.Hash as Hash
@@ -110,11 +115,12 @@ import Data.Aeson (FromJSON (..), FromJSONKey, ToJSON (..), ToJSONKey, (.:), (.=
 import qualified Data.Aeson as Aeson
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as BS (length)
-import Data.ByteString.Short (ShortByteString, fromShort)
+import Data.ByteString.Short (ShortByteString)
 import qualified Data.ByteString.Short as SBS (length)
 import Data.Default (Default (..))
 import Data.Map.Strict (Map)
 import Data.MemPack
+import Data.Primitive.ByteArray (ByteArray, sizeofByteArray)
 import Data.Typeable
 import Data.Word (Word32)
 import Foreign.Storable (Storable)
@@ -375,20 +381,39 @@ unsafeMakeSafeHash = SafeHash
 --  'SafeToHash' is a superclass requirement of the 'HashAnnotated' class which provides more
 --   convenient ways to construct SafeHashes than using 'makeHashWithExplicitProxys'.
 class SafeToHash t where
+  {-# MINIMAL (originalBytes | originalByteArray) #-}
+
   -- | Extract the original bytes from 't'
   originalBytes :: t -> ByteString
+  originalBytes = byteArrayToByteString . originalByteArray
 
+  -- | Extract the original bytes from 't' as a `ByteArray`
+  --
+  -- /Note/ - when this is the only method that is defined, make sure to also define
+  -- 'originalBytesSize', otherwise its default will go through 'originalBytes' and
+  -- potentially allocate a copy just to compute the length.
+  originalByteArray :: t -> ByteArray
+  originalByteArray = byteArrayFromByteString . originalBytes
+
+  -- | Number of bytes in 'originalBytes'.
+  --
+  -- Default implementation only needs to be overwritten when the instance defines
+  -- `originalByteArray` or there is another way to get the size more efficiently than going through
+  -- the `ByteString`, eg. size is known statically, like for hashes for instance.
   originalBytesSize :: t -> Int
   originalBytesSize = BS.length . originalBytes
 
-  makeHashWithExplicitProxys :: Proxy i -> t -> SafeHash i
-
   -- | Build a @(SafeHash index)@ value given a proxy determining @i@, and the
   --   value to be hashed.
+  makeHashWithExplicitProxys :: Proxy i -> t -> SafeHash i
   makeHashWithExplicitProxys _ x = SafeHash $ Hash.castHash (Hash.hashWith originalBytes x)
 
+instance SafeToHash ByteArray where
+  originalByteArray = id
+  originalBytesSize = sizeofByteArray
+
 instance SafeToHash ShortByteString where
-  originalBytes = fromShort
+  originalByteArray = byteArrayFromShortByteString
   originalBytesSize = SBS.length
 
 instance SafeToHash ByteString where
@@ -397,6 +422,8 @@ instance SafeToHash ByteString where
 -- | Hash of a hash. Hash is always safe to hash. Do you even hash?
 instance Hash.HashAlgorithm h => SafeToHash (Hash.Hash h i) where
   originalBytes = Hash.hashToBytes
+  originalByteArray = Hash.hashToByteArray
+  originalBytesSize _ = fromIntegral @Word @Int $ Hash.hashSize (Proxy @h)
 
 -- | Types that are 'SafeToHash' AND have the type uniquely determines the 'index' type
 -- tag of @`SafeHash` index@

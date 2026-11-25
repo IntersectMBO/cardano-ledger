@@ -551,8 +551,10 @@ instance (AlonzoEraScript era, Script era ~ AlonzoScript era) => Show (AlonzoScr
 
 -- | Both constructors know their original bytes
 instance (SafeToHash (PlutusScript era), SafeToHash (NativeScript era)) => SafeToHash (AlonzoScript era) where
-  originalBytes (NativeScript t) = originalBytes t
-  originalBytes (PlutusScript plutus) = originalBytes plutus
+  originalByteArray = \case
+    NativeScript nativeScript -> originalByteArray nativeScript
+    PlutusScript plutusScript -> originalByteArray plutusScript
+  originalBytesSize = originalBytesSize . originalByteArray
 
 isPlutusScript :: AlonzoEraScript era => Script era -> Bool
 isPlutusScript = isJust . toPlutusScript

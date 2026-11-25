@@ -45,6 +45,7 @@ module Cardano.Protocol.Leios.BlockHeader (
   headerSize,
 ) where
 
+import Cardano.Base.Proxy (Proxy (..), asProxy)
 import Cardano.Binary.FixedSizeCodec (rawEncodeFixedSized)
 import qualified Cardano.Binary.FixedSizeCodec as FSC
 import qualified Cardano.Crypto.Hash as Hash
@@ -100,7 +101,6 @@ import Cardano.Protocol.TPraos.OCert (OCert)
 import Cardano.Slotting.Block (BlockNo)
 import Cardano.Slotting.Slot (SlotNo)
 import Data.Maybe.Strict (StrictMaybe (..))
-import Data.Proxy (Proxy (..))
 import Data.Word (Word32)
 import GHC.Generics (Generic)
 import Lens.Micro (Lens', lens, to)
@@ -237,6 +237,9 @@ instance Crypto crypto => NoThunks (Header crypto)
 instance Crypto crypto => SafeToHash (Header crypto) where
   originalBytes h =
     originalBytes (headerBody h) <> rawEncodeFixedSized (KES.getSig $ headerSig h)
+  originalBytesSize h =
+    originalBytesSize (headerBody h)
+      + fromIntegral @Word @Int (FSC.fixedSize $ asProxy $ KES.getSig $ headerSig h)
 
 instance Crypto crypto => HashAnnotated (Header crypto) EraIndependentBlockHeader
 

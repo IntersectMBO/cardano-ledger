@@ -2,6 +2,8 @@
 
 ## 1.24.0.0
 
+* Add `SafeToHash` instance for `ByteArray`
+* Add optional `originalByteArray` to `SafeToHash`
 * Make `neededTxInsForBlock` ignore `TxIn`s produced by sub-transactions
 * Add `neededTxIns` and `allTxIdsTx`
 * Add `Storable` instance for `SafeHash`

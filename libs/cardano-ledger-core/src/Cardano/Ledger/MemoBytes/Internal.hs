@@ -66,6 +66,7 @@ module Cardano.Ledger.MemoBytes.Internal (
   EqRaw (..),
 ) where
 
+import Cardano.Base.Bytes (byteArrayFromShortByteString)
 import Cardano.Crypto.Hash (HashAlgorithm (hashAlgorithmName))
 import Cardano.Ledger.Binary (
   Annotated (..),
@@ -89,7 +90,6 @@ import Data.ByteString (ByteString)
 import Data.ByteString.Lazy (fromStrict, toStrict)
 import qualified Data.ByteString.Lazy as BSL
 import Data.ByteString.Short (ShortByteString, fromShort, toShort)
-import qualified Data.ByteString.Short as SBS (length)
 import Data.Coerce
 import Data.MemPack
 import Data.MemPack.Buffer (Buffer)
@@ -197,8 +197,8 @@ instance Show t => Show (MemoBytes t) where
       <> ")"
 
 instance SafeToHash (MemoBytes t) where
-  originalBytes = fromShort . mbBytes
-  originalBytesSize = SBS.length . mbBytes
+  originalByteArray = byteArrayFromShortByteString . mbBytes
+  originalBytesSize = originalBytesSize . originalByteArray
 
 -- | Useful when deriving DecCBOR(Annotator T)
 -- deriving via (Mem T) instance DecCBOR (Annotator T)
