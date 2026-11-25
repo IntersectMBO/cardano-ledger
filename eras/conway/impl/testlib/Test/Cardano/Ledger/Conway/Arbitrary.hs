@@ -23,14 +23,22 @@ module Test.Cardano.Ledger.Conway.Arbitrary (
   genParameterChange,
   genNewConstitution,
   govActionGenerators,
+  govActionGeneratorsWith,
   genConwayPlutusPurposePointer,
   genGovAction,
+  genGovActionWith,
   genGovActionState,
   genPParamUpdateGovAction,
   genHardForkGovAction,
   genCommitteeGovAction,
   genConstitutionGovAction,
   genProposals,
+  genProposalsWith,
+  genPulsingSnapshotWith,
+  genDRepPulsingStateWith,
+  genConwayGovStateWith,
+  genRatifyStateWith,
+  genEnactStateWith,
   genNonEmptyVotingProcedures,
   ProposalsNewActions (..),
   ProposalsForEnactment (..),
@@ -84,13 +92,47 @@ instance
   (Era era, Arbitrary (PParamsUpdate era)) =>
   Arbitrary (PulsingSnapshot era)
   where
-  arbitrary = PulsingSnapshot <$> arbitrary <*> arbitrary <*> arbitrary <*> arbitrary
+  arbitrary = genPulsingSnapshotWith arbitrary
+
+-- | Generate a `PulsingSnapshot` with the given generator for its proposals.
+--
+-- This generator also reduces the number of proposals based on the size
+-- parameter, like `RatifyState`'s enacted proposals. Since plain `arbitrary`
+-- lists would have up to 99 of them, many more than a real snapshot has, every
+-- one of them that is a `ParameterChange` would carry cost models, which are
+-- expensive to build and decode.
+genPulsingSnapshotWith :: Gen (GovActionState era) -> Gen (PulsingSnapshot era)
+genPulsingSnapshotWith genGovActionState' =
+  PulsingSnapshot
+    <$> (SSeq.fromList <$> genScaledGovActionStates genGovActionState')
+    <*> arbitrary
+    <*> arbitrary
+    <*> arbitrary
+
+-- | Generate a list of `GovActionState`s scaled down to a quarter of the size parameter.
+--
+-- A quarter of the size parameter allows at most 24 proposals, and only at the largest sizes, so
+-- `listOf` alone would almost never reach 24: the length at which `encodeStrictSeq` switches from
+-- a definite-length array (length in the header byte) to an indefinite-length one. A small
+-- fraction of the lists has exactly 24 proposals, so the roundtrip tests cover both encodings.
+genScaledGovActionStates :: Gen (GovActionState era) -> Gen [GovActionState era]
+genScaledGovActionStates genGovActionState' =
+  scale (`div` 4) $
+    frequency
+      [ (9, listOf genGovActionState')
+      , (1, vectorOf 24 genGovActionState')
+      ]
 
 instance
   (Arbitrary (InstantStake era), Arbitrary (PParams era), Arbitrary (PParamsUpdate era), Era era) =>
   Arbitrary (DRepPulsingState era)
   where
-  arbitrary = DRComplete <$> arbitrary <*> arbitrary
+  arbitrary = genDRepPulsingStateWith arbitrary arbitrary
+
+-- | Generate a `DRepPulsingState` with the given generators for its snapshot and ratify state.
+genDRepPulsingStateWith ::
+  Gen (PulsingSnapshot era) -> Gen (RatifyState era) -> Gen (DRepPulsingState era)
+genDRepPulsingStateWith genPulsingSnapshot genRatifyState = DRComplete <$> genPulsingSnapshot <*> genRatifyState
 
 instance
   ( EraPParams era
@@ -183,33 +225,64 @@ instance
   ) =>
   Arbitrary (ConwayGovState era)
   where
-  arbitrary =
-    ConwayGovState
-      <$> arbitrary
-      <*> arbitrary
-      <*> arbitrary
-      <*> arbitrary
-      <*> arbitrary
-      <*> arbitrary
-      <*> arbitrary
+  arbitrary = genConwayGovStateWith arbitrary arbitrary arbitrary
 
   shrink = genericShrink
+
+-- | Generate a `ConwayGovState` with the given generators for its `PParams`, its proposals and
+-- its `DRepPulsingState`.
+--
+-- The `PParams` generator is used for the current, the previous and the future
+-- `PParams`. Their decoding is the part of the `ConwayGovState` roundtrip that
+-- is not covered elsewhere, so that roundtrip only gives a generator with no
+-- cost model for the proposals and the `DRepPulsingState`. The future `PParams`
+-- are scaled down like in the `Arbitrary` instance of `FuturePParams`.
+genConwayGovStateWith ::
+  Era era =>
+  Gen (PParams era) ->
+  Gen (Proposals era) ->
+  Gen (DRepPulsingState era) ->
+  Gen (ConwayGovState era)
+genConwayGovStateWith genPParams genProposals' genDRepPulsingState =
+  ConwayGovState
+    <$> genProposals'
+    <*> arbitrary
+    <*> arbitrary
+    <*> genPParams
+    <*> genPParams
+    <*> scale
+      (`div` 10)
+      ( oneof
+          [ pure NoPParamsUpdate
+          , DefinitePParamsUpdate <$> genPParams
+          , PotentialPParamsUpdate <$> liftArbitrary genPParams
+          ]
+      )
+    <*> genDRepPulsingState
 
 instance
   (Era era, Arbitrary (PParams era), Arbitrary (PParamsUpdate era)) =>
   Arbitrary (RatifyState era)
   where
-  arbitrary =
-    RatifyState
-      <$> arbitrary
-      <*> arbitrary
-      <*> arbitrary
-      <*> arbitrary
+  arbitrary = genRatifyStateWith arbitrary arbitrary
 
   shrink (RatifyState a b c d) =
     [ RatifyState a' (Seq.fromList b') c' d'
     | (a', b', c', d') <- shrink (a, toList b, c, d)
     ]
+
+-- | Generate a `RatifyState` with the given generators for its `EnactState` and its enacted
+-- proposals.
+--
+-- The enacted proposals are scaled down with `genScaledGovActionStates`, see
+-- `genPulsingSnapshotWith` for a similar change with explanation.
+genRatifyStateWith :: Gen (EnactState era) -> Gen (GovActionState era) -> Gen (RatifyState era)
+genRatifyStateWith genEnactState genGovActionState' =
+  RatifyState
+    <$> genEnactState
+    <*> (Seq.fromList <$> genScaledGovActionStates genGovActionState')
+    <*> arbitrary
+    <*> arbitrary
 
 instance
   (Era era, Arbitrary (InstantStake era), Arbitrary (Accounts era)) =>
@@ -233,17 +306,26 @@ instance
   (Era era, Arbitrary (PParams era)) =>
   Arbitrary (EnactState era)
   where
-  arbitrary =
-    EnactState
-      <$> arbitrary
-      <*> arbitrary
-      <*> arbitrary
-      <*> arbitrary
-      <*> arbitrary
-      <*> arbitrary
-      <*> arbitrary
+  arbitrary = genEnactStateWith arbitrary
 
   shrink = genericShrink
+
+-- | Generate an `EnactState` with the given generator for its current and
+-- previous `PParams`.
+--
+-- Those two `PParams` take nearly all of the time of an `EnactState` roundtrip
+-- test, because of their cost models. This generator allows to pass a `PParams`
+-- without cost models.
+genEnactStateWith :: Era era => Gen (PParams era) -> Gen (EnactState era)
+genEnactStateWith genPParams =
+  EnactState
+    <$> arbitrary
+    <*> arbitrary
+    <*> genPParams
+    <*> genPParams
+    <*> arbitrary
+    <*> arbitrary
+    <*> arbitrary
 
 instance Arbitrary (VState era) where
   arbitrary = VState <$> arbitrary <*> arbitrary <*> arbitrary
@@ -404,7 +486,18 @@ genProposals ::
   ) =>
   (Int, Int) ->
   Gen (Proposals era)
-genProposals range = do
+genProposals = genProposalsWith arbitrary
+
+-- | Like `genProposals`, but with the given generator for the `PParamsUpdate`
+-- in parameter changes. This generator allows to pass a `PParamsUpdate` without
+-- cost models.
+genProposalsWith ::
+  forall era.
+  (HasCallStack, EraPParams era) =>
+  Gen (PParamsUpdate era) ->
+  (Int, Int) ->
+  Gen (Proposals era)
+genProposalsWith genPParamsUpdate range = do
   pgais <- arbitrary
   i <- chooseInt range
   go (def & pRootsL .~ fromPrevGovActionIds pgais) i
@@ -413,7 +506,7 @@ genProposals range = do
     go !ps n
       | n <= 0 = pure ps
       | otherwise = do
-          gas <- genGovActionState @era =<< genGovAction ps
+          gas <- genGovActionState @era =<< genGovActionWith genPParamsUpdate ps
           case proposalsAddAction gas ps of
             Nothing -> error "Error adding GovActionState to Proposals"
             Just ps' -> go ps' (n - 1)
@@ -423,9 +516,20 @@ genGovAction ::
   (Era era, Arbitrary (PParamsHKD StrictMaybe era)) =>
   Proposals era ->
   Gen (GovAction era)
-genGovAction ps =
+genGovAction = genGovActionWith arbitrary
+
+-- | Like `genGovAction`, but with the given generator for the `PParamsUpdate`
+-- in parameter changes. This generator allows to pass a `PParamsUpdate` without
+-- cost models.
+genGovActionWith ::
+  forall era.
+  Era era =>
+  Gen (PParamsUpdate era) ->
+  Proposals era ->
+  Gen (GovAction era)
+genGovActionWith genPParamsUpdate ps =
   oneof
-    [ genWithParent genPParamUpdateGovAction grPParamUpdateL
+    [ genWithParent (\parent -> ParameterChange parent <$> genPParamsUpdate <*> arbitrary) grPParamUpdateL
     , genWithParent genHardForkGovAction grHardForkL
     , genTreasuryWithdrawals
     , genWithParent genCommitteeGovAction grCommitteeL
@@ -532,8 +636,14 @@ govActionGenerators ::
   , Arbitrary (PParamsUpdate era)
   ) =>
   [Gen (GovAction era)]
-govActionGenerators =
-  [ genParameterChange
+govActionGenerators = govActionGeneratorsWith arbitrary
+
+-- | Like `govActionGenerators`, but with the given generator for the
+-- `PParamsUpdate` in parameter changes. This generator allows to pass a
+-- `PParamsUpdate` without cost models.
+govActionGeneratorsWith :: Era era => Gen (PParamsUpdate era) -> [Gen (GovAction era)]
+govActionGeneratorsWith genPParamsUpdate =
+  [ ParameterChange <$> arbitrary <*> genPParamsUpdate <*> arbitrary
   , genHardForkInitiation
   , genTreasuryWithdrawals
   , genNoConfidence
