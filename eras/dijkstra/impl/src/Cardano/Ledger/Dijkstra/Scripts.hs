@@ -476,7 +476,8 @@ instance NFData (PlutusScript DijkstraEra) where
 instance NoThunks (PlutusScript DijkstraEra)
 
 instance SafeToHash (PlutusScript DijkstraEra) where
-  originalBytes ps = withPlutusScript ps originalBytes
+  originalByteArray ps = withPlutusScript ps originalByteArray
+  originalBytesSize = originalBytesSize . originalByteArray
 
 instance AlonzoEraScript DijkstraEra where
   data PlutusScript DijkstraEra

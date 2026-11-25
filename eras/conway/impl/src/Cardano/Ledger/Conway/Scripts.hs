@@ -179,7 +179,8 @@ instance NFData (PlutusScript ConwayEra) where
 instance NoThunks (PlutusScript ConwayEra)
 
 instance SafeToHash (PlutusScript ConwayEra) where
-  originalBytes ps = withPlutusScript ps originalBytes
+  originalByteArray ps = withPlutusScript ps originalByteArray
+  originalBytesSize = originalBytesSize . originalByteArray
 
 instance MemPack (PlutusScript ConwayEra) where
   packedByteCount = \case

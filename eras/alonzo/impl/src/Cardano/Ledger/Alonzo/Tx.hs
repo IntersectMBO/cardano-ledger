@@ -451,7 +451,7 @@ instance Era era => SafeToHash (ScriptIntegrity era) where
   originalBytes (ScriptIntegrity m d l) =
     let dBytes = if null (d ^. unTxDatsL) then mempty else originalBytes d
         lBytes = serialize' (eraProtVerLow @era) (encodeLangViews l)
-     in originalBytes m <> dBytes <> lBytes
+     in mconcat [originalBytes m, dBytes, lBytes]
 
 instance
   Era era =>
