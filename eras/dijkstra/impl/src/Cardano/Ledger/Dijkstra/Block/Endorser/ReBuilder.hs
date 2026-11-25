@@ -33,8 +33,12 @@ module Cardano.Ledger.Dijkstra.Block.Endorser.ReBuilder (
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Core
 import Cardano.Ledger.Dijkstra ()
-import Cardano.Ledger.Dijkstra.Block.Endorser (EraEndorserBlock (..))
+import Cardano.Ledger.Dijkstra.Block.Endorser (
+  EbTransactions (..),
+  EraEndorserBlock (..),
+ )
 import Cardano.Ledger.Dijkstra.Era (DijkstraEra)
+import Cardano.Ledger.Dijkstra.PParams (DijkstraEraPParams)
 import Cardano.Ledger.Dijkstra.Rules.Eb (
   EbAlreadyApplied (..),
   EbAnnouncementHashMismatch (..),
@@ -42,6 +46,11 @@ import Cardano.Ledger.Dijkstra.Rules.Eb (
   EbAnnouncementSlotMismatch (..),
   EbReferencesSizeTooBig (..),
   EbWasNotAnnounced (..),
+  validateEbAnnouncementHash,
+  validateEbAnnouncementSize,
+  validateEbAnnouncementSlot,
+  validateEbNotApplied,
+  validateEbReferencesSize,
  )
 import Cardano.Ledger.Dijkstra.Rules.EbLedgers (
   EbExUnitsTooBig,
@@ -49,14 +58,23 @@ import Cardano.Ledger.Dijkstra.Rules.EbLedgers (
   EbTxsSizeTooBig,
  )
 import Cardano.Ledger.Dijkstra.Rules.Ledger (DijkstraLedgerPredFailure)
+import Cardano.Ledger.Rules.ValidationMode
 import Cardano.Ledger.Shelley.API (ApplyTx (..), ValidatedTx)
 import Cardano.Ledger.Shelley.LedgerState
+import Cardano.Ledger.State
+import Data.Bifunctor (first)
+import qualified Data.Foldable as Foldable
 import Data.List.NonEmpty (NonEmpty)
+import qualified Data.List.NonEmpty as NE
 import Data.Map.Strict (Map)
+import qualified Data.Map.Strict as Map
+import qualified Data.SimpleOMap.Strict as OMap
 import qualified Data.Vector.Primitive as VP
 import qualified Data.Vector.Storable as VS
 import Data.Word (Word32)
 import GHC.Generics (Generic)
+import Lens.Micro
+import Validation (Validation (..), validationToEither)
 
 -- | Running state for the re-construction of an announced `EndorserBlock`.
 data EbReBuilderState era = EbReBuilderState
@@ -168,15 +186,83 @@ instance EraEndorserBlockReBuilder DijkstraEra where
     = DijkstraEbReBuilderTxError (NonEmpty (DijkstraLedgerPredFailure DijkstraEra))
     deriving (Eq, Show, NFData)
 
-  mkInitEbReBuilderState = error "mkInitEbReBuilderState: not implemented yet"
+  mkInitEbReBuilderState = mkInitEbReBuilderStateDijkstra
 
-  getEbReBuilderStateNewEpochState = error "getEbReBuilderStateNewEpochState: not implemented yet"
+  getEbReBuilderStateNewEpochState = ebrbsNewEpochState
 
-  modifyEbReBuilderStateUTxO = error "modifyEbReBuilderStateUTxO: not implemented yet"
+  modifyEbReBuilderStateUTxO ebReBuilderState@EbReBuilderState {ebrbsNewEpochState} f =
+    ebReBuilderState {ebrbsNewEpochState = ebrbsNewEpochState & utxoL %~ f}
 
   snocTxEbReBuilder = error "snocTxEbReBuilder: not implemented yet"
 
-  finalizeEbReBuilder = error "finalizeEbReBuilder: not implemented yet"
+  finalizeEbReBuilder = finalizeEbReBuilderDijkstra
+
+mkInitEbReBuilderStateDijkstra ::
+  forall era.
+  ( DijkstraEraPParams era
+  , EraBlockBody era
+  , EraEndorserBlock era
+  , EraGov era
+  ) =>
+  NewEpochState era ->
+  EbReferences era ->
+  Either (EbReBuilderInitError era) (EbReBuilderState era)
+mkInitEbReBuilderStateDijkstra nes ebRefs =
+  case nes ^. nesEsL . esLStateL . lsLastEbAnnouncementL of
+    SNothing ->
+      Left $ EbReBuilderInitNoAnnouncement $ EbWasNotAnnounced $ hashAnnotated ebRefs
+    SJust ebA -> do
+      let announcement = ebA ^. ebAnnouncementL
+      runTestEither EbReBuilderInitEbReferencesSizeTooBig $
+        validateEbReferencesSize pp (originalBytesSize32 ebRefs)
+      runTestEither EbReBuilderInitEbAnnouncementHashMismatch $
+        validateEbAnnouncementHash announcement ebRefs
+      runTestEither EbReBuilderInitEbAnnouncementSizeMismatch $
+        validateEbAnnouncementSize announcement ebRefs
+      runTestEither EbReBuilderInitEbAlreadyApplied $
+        validateEbNotApplied ebA
+      runTestEither EbReBuilderInitEbAnnouncementSlotMismatch $
+        validateEbAnnouncementSlot ebA lastTickSlotNo
+      pure
+        EbReBuilderState
+          { ebrbsEbReferences = ebRefs
+          , ebrbsTxHashes = txHashes
+          , ebrbsTxSizes = txSizes
+          , ebrbsTxs = Map.empty
+          , ebrbsBlockBodyLimits = mempty
+          , ebrbsNewEpochState = nes
+          }
+  where
+    pp = nes ^. nesEsL . curPParamsEpochStateL
+    lastTickSlotNo = nes ^. nesLastTickSlotNoL
+    ebRefsCount = OMap.size (ebRefs ^. txRefsEbReferencesG)
+    txSizes = VP.fromListN ebRefsCount $ Foldable.toList $ OMap.toStrictSeq (ebRefs ^. txRefsEbReferencesG)
+    txHashes =
+      VS.fromListN ebRefsCount $ Foldable.toList $ OMap.toStrictSeqOKeys (ebRefs ^. txRefsEbReferencesG)
+
+finalizeEbReBuilderDijkstra ::
+  forall era.
+  EraEndorserBlock era =>
+  EbReBuilderState era ->
+  Either (EbReBuilderFinalizerError era) (EndorserBlock era, NewEpochState era)
+finalizeEbReBuilderDijkstra EbReBuilderState {ebrbsEbReferences, ebrbsTxs, ebrbsNewEpochState} =
+  case resolvedTxs of
+    Failure missingTxs -> Left $ EbReBuilderMissingTxsError missingTxs
+    Success txs -> Right (endorserBlock txs, newEpochState)
+  where
+    endorserBlock txs =
+      mkBasicEndorserBlock
+        & referencesEndorserBlockL .~ ebrbsEbReferences
+        & transactionsEndorserBlockL .~ EbTransactions txs
+    newEpochState =
+      ebrbsNewEpochState & nesEsL . esLStateL . lsLastEbAnnouncementL %~ fmap (ebIsAppliedL .~ True)
+    resolvedTxs =
+      traverse resolveTx $ OMap.toStrictSeqOKeys (ebrbsEbReferences ^. txRefsEbReferencesG)
+    resolveTx ::
+      SafeHash EraIndependentTx -> Validation (NonEmpty (SafeHash EraIndependentTx)) (Tx TopTx era)
+    resolveTx txHash = case Map.lookup txHash ebrbsTxs of
+      Nothing -> Failure $ pure txHash
+      Just tx -> Success tx
 
 data FullEbReBuilderError era
   = FullEbInitError !(EbReBuilderInitError era)
@@ -197,3 +283,6 @@ reBuildFullEndorserBlock ::
   Map (SafeHash EraIndependentTx) (Either (ValidatedTx era) (Tx TopTx era)) ->
   Either (FullEbReBuilderError era) (EndorserBlock era, NewEpochState era)
 reBuildFullEndorserBlock = error "reBuildFullEndorserBlock: not implemented yet"
+
+runTestEither :: (failure -> e) -> Test failure -> Either e ()
+runTestEither toError = first (toError . NE.head) . validationToEither

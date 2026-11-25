@@ -26,6 +26,9 @@ module Cardano.Ledger.Dijkstra.Rules.Eb (
   validateEbReferences,
   validateEbReferencesSize,
   validateEbAnnouncementSlot,
+  validateEbAnnouncementHash,
+  validateEbAnnouncementSize,
+  validateEbNotApplied,
 ) where
 
 import Cardano.Ledger.BaseTypes (Mismatch (..), Relation (..), ShelleyBase, StrictMaybe (..))
