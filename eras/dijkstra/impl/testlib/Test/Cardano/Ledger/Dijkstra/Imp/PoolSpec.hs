@@ -227,6 +227,41 @@ spec = describe "POOL" $ do
       poolParams khNew vrf >>= \pps -> submitAnyTx_ $ registerPoolTx pps
       expectVRFs [(vrf, 1), (vrfNew, 1)]
 
+    it "retiring with a pending future VRF releases both VRFs" $ do
+      (kh, vrf) <- registerNewPool
+      vrfNew <- freshKeyHashVRF
+      poolParams kh vrfNew >>= \pps -> submitAnyTx_ $ registerPoolTx pps
+      -- retiring after the re-registration keeps the pool scheduled for retirement
+      AnyLevelTx tx <- retirePoolTx kh (EpochInterval 1)
+      submitAnyTx_ tx
+      expectFuturePool kh (Just vrfNew)
+      expectVRFs [(vrf, 1), (vrfNew, 1)]
+      -- POOLREAP adopts the future VRF of the retiring pool, which releases the active one,
+      -- and then retires the pool, which releases the adopted one
+      passEpoch
+      expectPool kh Nothing
+      expectFuturePool kh Nothing
+      expectVRFs []
+      khOld <- freshKeyHash
+      poolParams khOld vrf >>= \pps -> submitAnyTx_ $ registerPoolTx pps
+      khNew <- freshKeyHash
+      poolParams khNew vrfNew >>= \pps -> submitAnyTx_ $ registerPoolTx pps
+      expectVRFs [(vrf, 1), (vrfNew, 1)]
+
+    it "a retiring pool and a re-registered pool release their old VRFs at the same boundary" $ do
+      (khRetiring, vrfRetiring) <- registerNewPool
+      (khUpdating, vrf) <- registerNewPool
+      vrfNew <- freshKeyHashVRF
+      poolParams khUpdating vrfNew >>= \pps -> submitAnyTx_ $ registerPoolTx pps
+      AnyLevelTx tx <- retirePoolTx khRetiring (EpochInterval 1)
+      submitAnyTx_ tx
+      expectVRFs [(vrfRetiring, 1), (vrf, 1), (vrfNew, 1)]
+      passEpoch
+      expectPool khRetiring Nothing
+      expectPool khUpdating (Just vrfNew)
+      expectFuturePool khUpdating Nothing
+      expectVRFs [(vrfNew, 1)]
+
     describe "a VRF shared by two pools" $ do
       -- GHC 9.14 requires the type signatures of these helpers: without them, type checking
       -- this module does not finish and the build times out.
@@ -657,6 +692,24 @@ spec = describe "POOL" $ do
       _ <- registerBlsPool (SJust key)
       _ <- registerBlsPool (SJust newKey)
       expectBlsKeys [key, newKey]
+
+    it "a retiring pool and a re-registered pool release their old keys at the same boundary" $ do
+      retiringKey <- freshBlsKey
+      retiring <- registerBlsPool (SJust retiringKey)
+      key <- freshBlsKey
+      updating <- registerBlsPool (SJust key)
+      newKey <- freshBlsKey
+      reregisterBlsPool updating (SJust newKey)
+      AnyLevelTx tx <- retirePoolTx retiring (EpochInterval 1)
+      submitAnyTx_ tx
+      expectBlsKeys [retiringKey, key, newKey]
+      passEpoch
+      expectPool retiring Nothing
+      expectActiveBlsKey updating (SJust newKey)
+      expectBlsKeys [newKey]
+      _ <- registerBlsPool (SJust retiringKey)
+      _ <- registerBlsPool (SJust key)
+      expectBlsKeys [retiringKey, key, newKey]
 
     it "only the public key counts, not the proof of possession" $ do
       key <- freshBlsKey
