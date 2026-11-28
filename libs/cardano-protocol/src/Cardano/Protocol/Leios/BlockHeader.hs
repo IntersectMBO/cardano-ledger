@@ -45,7 +45,6 @@ module Cardano.Protocol.Leios.BlockHeader (
   headerSize,
 ) where
 
-import Cardano.Binary.FixedSizeCodec (rawEncodeFixedSized)
 import qualified Cardano.Binary.FixedSizeCodec as FSC
 import qualified Cardano.Crypto.Hash as Hash
 import qualified Cardano.Crypto.KES as KES
@@ -232,16 +231,13 @@ deriving instance Crypto crypto => Eq (Header crypto)
 
 instance Crypto crypto => NoThunks (Header crypto)
 
--- | The original header body bytes and the raw signature, so the encoding of
--- the enclosing array does not affect the header hash.
+-- | COMPAT: the whole encoded header, as the Leios prototype hashes it.
 instance Crypto crypto => SafeToHash (Header crypto) where
-  originalBytes h =
-    originalBytes (headerBody h) <> rawEncodeFixedSized (KES.getSig $ headerSig h)
+  originalBytes = Plain.serialize'
 
 instance Crypto crypto => HashAnnotated (Header crypto) EraIndependentBlockHeader
 
--- | Size of the hashed bytes: the original header body bytes and the raw
--- signature. This does not depend on the encoding of the enclosing array.
+-- | Size of the hashed bytes: the whole encoded header.
 headerSize :: Crypto crypto => Header crypto -> Int
 headerSize = originalBytesSize
 
