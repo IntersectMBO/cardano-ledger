@@ -135,7 +135,7 @@ instance EraUTxO ConwayEra where
 
   getScriptsNeeded = getConwayScriptsNeeded
 
-  getScriptsHashesNeeded = getAlonzoScriptsHashesNeeded -- TODO: This also changes for Conway
+  getScriptsHashesNeeded = getAlonzoScriptsHashesNeeded
 
   getWitsVKeyNeeded _ = getConwayWitsVKeyNeeded
 

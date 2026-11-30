@@ -100,10 +100,7 @@ data PlutusWithContext where
     { pwcProtocolVersion :: !Version
     -- ^ Major protocol version that is necessary for [de]serialization
     , pwcScript :: !(PlutusRunnable l)
-    -- ^ Actual plutus script that will be evaluated. Script is allowed to be in two forms:
-    -- serialized and deserialized. This is necesary for implementing the opptimization
-    -- that preserves deserialized `PlutusRunnable` after verifying wellformedness of
-    -- plutus scripts during transaction validation (yet to be implemented).
+    -- ^ Actual plutus script that will be evaluated.
     , pwcArgs :: !(PlutusArgs l)
     -- ^ All of the arguments to the Plutus scripts, including the redeemer and the
     -- Plutus context that was obtained from the transaction translation
