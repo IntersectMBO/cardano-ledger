@@ -14,7 +14,7 @@ import Test.Cardano.Ledger.Alonzo.Imp.UtxowSpec qualified as AlonzoUTXOW
 import Test.Cardano.Ledger.Babbage.Imp.UtxoSpec qualified as BabbageUTXO
 import Test.Cardano.Ledger.Babbage.Imp.UtxosSpec qualified as BabbageUTXOS
 import Test.Cardano.Ledger.Babbage.Imp.UtxowSpec qualified as BabbageUTXOW
-import Test.Cardano.Ledger.Conformance.Imp.Conway.Ratify qualified as RatifySpec
+import Test.Cardano.Ledger.Conformance.ExecSpecRule.Conway ()
 import Test.Cardano.Ledger.Conformance.Imp.Core
 import Test.Cardano.Ledger.Conway.Imp.BbodySpec qualified as BBODY
 import Test.Cardano.Ledger.Conway.Imp.CertsSpec qualified as CERTS
@@ -91,5 +91,3 @@ spec = do
               AlonzoUTXOS.spec
               BabbageUTXOS.spec
               UTXOS.spec
-  describe "Imp (only spec)" $ do
-    RatifySpec.spec
