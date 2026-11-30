@@ -53,7 +53,9 @@ certificate =
   // drep_update_cert
   ]
 
-;Transaction hash to transaction size in bytes
+; Transaction hash to transaction size in bytes, where the size is that of
+; the transaction as encoded in a block body, including the is_valid flag.
+; This is one byte more than the size the transaction fee is based on.
 eb_references = nonempty_omap<hash32, uint .size 4>
 
 header = [header_body, body_signature : kes_signature]
