@@ -24,7 +24,6 @@ module Test.Cardano.Ledger.Conformance.ExecSpecRule.Core (
   runConformance,
   checkConformance,
   testConformance,
-  translateWithContext,
   ForAllExecSpecRep,
   ForAllExecTypes,
   diffConformance,
@@ -367,12 +366,6 @@ runConformance execContext trc@(TRC (env, st, sig)) = do
               translateOutput trc st'
         Left err -> pure $ Left err
   pure $ ConformanceResult implResTest agdaResTest implRes
-
--- | Translate a Haskell type 'a' whose translation context is 'ctx' into its Agda type, in the ImpTest monad.
-translateWithContext ::
-  forall era a.
-  SpecTranslate era a => SpecContext era a -> a -> ImpTestM era (Either Text (SpecRep era a))
-translateWithContext ctx x = pure . runSpecTransM ctx $ toSpecRep @era x
 
 runFromAgdaFunction ::
   ( SpecEnvironment rule era ->
