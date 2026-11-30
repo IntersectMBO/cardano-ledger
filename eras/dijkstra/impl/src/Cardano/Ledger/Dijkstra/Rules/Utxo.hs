@@ -324,7 +324,7 @@ dijkstraUtxoTransition ::
   ) =>
   TransitionRule (EraRule "UTXO" era)
 dijkstraUtxoTransition = do
-  TRC (UtxoEnv slot pp postSubsPState originalCertState originalUtxo, utxos, stAnnTx) <-
+  TRC (UtxoEnv slot pp pStateAfterSubLedgers originalCertState originalUtxo, utxos, stAnnTx) <-
     judgmentContext
   let tx = stAnnTx ^. txStAnnTxG
   let originalPState = originalCertState ^. certPStateL
@@ -361,7 +361,7 @@ dijkstraUtxoTransition = do
 
   -- If the transaction is phase2-invalid, the `produced` value in legacy mode will
   -- wrongly include a deposit for a pool that a sub-transaction already registered,
-  -- because the Phase2Invalid flag prevents `postSubsPState` from being updated.
+  -- because the Phase2Invalid flag prevents `pStateAfterSubLedgers` from being updated.
   -- It is safe to skip the value conservation check here, because we know
   -- that none of the modifications to the ledger state will happen
   -- that affect conservation of value when a transaction is phase-2 invalid.
@@ -383,7 +383,7 @@ dijkstraUtxoTransition = do
           validateValueNotConservedUTxO
             pp
             originalUtxo
-            postSubsPState
+            pStateAfterSubLedgers
             (txBody & subTransactionsTxBodyL .~ mempty)
 
   {- ∀ txout ∈ allOuts txb, getValue txout ≥ inject (serSize txout * coinsPerUTxOByte pp) -}
