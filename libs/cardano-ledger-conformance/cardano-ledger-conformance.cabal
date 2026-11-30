@@ -137,7 +137,6 @@ test-suite tests
   hs-source-dirs: test
   other-modules:
     Test.Cardano.Ledger.Conformance.Imp.Conway
-    Test.Cardano.Ledger.Conformance.Imp.Conway.Ratify
     Test.Cardano.Ledger.Conformance.Imp.Core
     Test.Cardano.Ledger.Conformance.Imp.Dijkstra
     Test.Cardano.Ledger.Conformance.Spec.Base
@@ -171,7 +170,7 @@ test-suite tests
     cardano-ledger-dijkstra:{cardano-ledger-dijkstra, testlib},
     cardano-ledger-executable-spec,
     cardano-ledger-mary:testlib,
-    cardano-ledger-shelley:{cardano-ledger-shelley, testlib},
+    cardano-ledger-shelley:testlib,
     cardano-ledger-test,
     cardano-strict-containers,
     constrained-generators,
