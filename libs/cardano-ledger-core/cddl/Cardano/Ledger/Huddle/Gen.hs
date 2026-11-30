@@ -45,6 +45,9 @@ module Cardano.Ledger.Huddle.Gen (
   validateStringTerm,
   validateMapTerm,
   unwrapSingle,
+  validateDefinite,
+  validateNoDuplicates,
+  validateAssocMap,
 
   -- * Lifted generators
   arbitrary,
@@ -56,12 +59,24 @@ module Cardano.Ledger.Huddle.Gen (
   antiVectorOfUnique,
   antiVectorOfUniqueBy,
   antiVectorOfUniqueOn,
+
+  -- * Helpers
+  withDefiniteOnly,
 ) where
 
 import Cardano.Ledger.Binary (Term (..))
-import Cardano.Ledger.Huddle (HuddleRule ())
+import Cardano.Ledger.Huddle (
+  HuddleRule (),
+  withOverrideGenerator,
+  withOverrideValidator,
+ )
 import Codec.CBOR.Cuddle.CBOR.Generator
-import Codec.CBOR.Cuddle.CBOR.Validator (validateFromGRef, validateFromName)
+import Codec.CBOR.Cuddle.CBOR.Validator (
+  validateAssocMap,
+  validateFromGRef,
+  validateFromName,
+  validateNoDuplicates,
+ )
 import Codec.CBOR.Cuddle.CDDL (Name (..))
 import Codec.CBOR.Cuddle.CDDL.CTree (nintMin, uintMax)
 import Codec.CBOR.Cuddle.CDDL.Custom.Core as CustomCore
@@ -186,3 +201,19 @@ forceDefinite = \case
     toTextTerm <- pure (TString . LT.toStrict) |! pure TStringI
     pure $ SingleTerm $ toTextTerm s
   x -> pure x
+
+validateDefinite :: TermValidator -> TermValidator
+validateDefinite prev term =
+  case term of
+    TBytesI _ -> failIndef
+    TListI _ -> failIndef
+    TStringI _ -> failIndef
+    TMapI _ -> failIndef
+    _ -> prev term
+  where
+    failIndef = fail "Expected definite-length encoding"
+
+withDefiniteOnly :: (HasGenerator a, HasValidator a) => a -> a
+withDefiniteOnly = withOverrideValidator validateDefinite . withOverrideGenerator go
+  where
+    go (TermGenerator gen con) = TermGenerator (forceDefinite =<< gen) (fmap go . con)

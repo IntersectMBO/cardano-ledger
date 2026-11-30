@@ -879,7 +879,7 @@ instance HuddleRule "redeemers" DijkstraEra where
       [str| Dijkstra uses map format only for redeemers.
           | The flat array format has been removed.
           |]
-      $ pname =.= redeemerMapRule p
+      $ redeemerMapRule pname p
 
 instance HuddleRule "script_data_hash" DijkstraEra where
   huddleRuleNamed pname p =

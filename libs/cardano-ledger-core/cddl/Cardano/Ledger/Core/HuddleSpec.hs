@@ -27,23 +27,18 @@ import Cardano.Ledger.Huddle.Gen (
   MonadGen (choose),
   RuleTerm (..),
   arbitrary,
-  deferGen,
-  genBytes,
-  genText,
   oneof,
   twiddleArray,
   vectorOf,
-  (|!),
+  withDefiniteOnly,
  )
 import Codec.CBOR.Cuddle.Huddle as H
 import Codec.CBOR.Term (Term (..))
 import Data.Bits (Bits (..))
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as BS
-import qualified Data.ByteString.Lazy as LBS
 import Data.MemPack (VarLen (..), packByteString)
 import Data.Proxy (Proxy (..))
-import qualified Data.Text.Lazy as LT
 import Data.Word (Word16, Word32, Word64)
 import GHC.TypeLits (KnownSymbol, Symbol)
 import Text.Heredoc
@@ -319,27 +314,7 @@ instance Era era => HuddleGroup "protocol_version" era where
     pname =.~ grp [a $ huddleRule @"major_protocol_version" p, a $ VUInt `sized` (4 :: Word64)]
 
 instance Era era => HuddleRule "definite_bytes" era where
-  huddleRuleNamed pname _ =
-    withGenerator generator $
-      withOverrideValidator validator $
-        pname =.= VBytes
-    where
-      generator = deferGen $ do
-        toBytesTerm <- pure TBytes |! pure (TBytesI . LBS.fromStrict)
-        pure $ SingleTerm . toBytesTerm <$> genBytes
-      validator old = \case
-        term@(TBytes _) -> old term
-        _ -> fail "Expected definite-length bytes"
+  huddleRuleNamed pname _ = withDefiniteOnly $ pname =.= VBytes
 
 instance Era era => HuddleRule "definite_text" era where
-  huddleRuleNamed pname _ =
-    withGenerator generator $
-      withOverrideValidator validator $
-        pname =.= VText
-    where
-      generator = deferGen $ do
-        toTextTerm <- pure TString |! pure (TStringI . LT.fromStrict)
-        pure $ SingleTerm . toTextTerm <$> genText
-      validator old = \case
-        term@(TString _) -> old term
-        _ -> fail "Expected definite-length string"
+  huddleRuleNamed pname _ = withDefiniteOnly $ pname =.= VText

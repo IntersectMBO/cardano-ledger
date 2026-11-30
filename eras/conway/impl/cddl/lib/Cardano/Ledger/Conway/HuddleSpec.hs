@@ -3,6 +3,7 @@
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE ImportQualifiedPost #-}
+{-# LANGUAGE KindSignatures #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE MonoLocalBinds #-}
 {-# LANGUAGE MultiParamTypeClasses #-}
@@ -69,6 +70,7 @@ module Cardano.Ledger.Conway.HuddleSpec (
   conwayCostModelsGenerator,
   generateMaybeTaggedSet,
   redeemerMapRule,
+  redeemerValueRule,
 ) where
 
 import Cardano.Ledger.Babbage.HuddleSpec (maryValueRule)
@@ -116,7 +118,7 @@ anchorRule ::
   forall era.
   (HuddleRule "url" era, HuddleRule "hash32" era) => Proxy "anchor" -> Proxy era -> Rule
 anchorRule pname p =
-  withOverrideCBORGen (forceDefinite =<<) $
+  withDefiniteOnly $
     pname
       =.= arr
         [ "anchor_url" ==> huddleRule @"url" p
@@ -394,7 +396,7 @@ votingProcedureRule ::
   Proxy era ->
   Rule
 votingProcedureRule pname p =
-  withOverrideCBORGen (forceDefinite =<<) $
+  withDefiniteOnly $
     pname
       =.= arr [a (huddleRule @"vote" p), a (huddleRule @"anchor" p / VNil)]
 
@@ -422,7 +424,7 @@ constitutionRule ::
   Proxy era ->
   Rule
 constitutionRule pname p =
-  withOverrideCBORGen (forceDefinite =<<) $
+  withDefiniteOnly $
     pname
       =.= arr
         [ a (huddleRule @"anchor" p)
@@ -563,7 +565,7 @@ proposalProcedureRule ::
   Proxy era ->
   Rule
 proposalProcedureRule pname p =
-  withOverrideCBORGen (forceDefinite =<<) $
+  withDefiniteOnly $
     pname
       =.= arr
         [ "deposit" ==> huddleRule @"coin" p
@@ -635,7 +637,7 @@ conwayValuePairRule ::
   HuddleRule1 "multiasset" era =>
   Proxy "value_pair" -> Proxy era -> Rule
 conwayValuePairRule pname era =
-  withOverrideCBORGen (forceDefinite =<<) $
+  withDefiniteOnly $
     withValidator validator $
       pname
         =.= arr
@@ -838,7 +840,7 @@ instance HuddleRule "voter" ConwayEra where
 
 instance (Era era, HuddleRule "transaction_id" era) => HuddleRule "gov_action_id" era where
   huddleRuleNamed pname p =
-    withOverrideCBORGen (forceDefinite =<<) $
+    withDefiniteOnly $
       pname
         =.= arr
           [ "transaction_id" ==> huddleRule @"transaction_id" p
@@ -1153,64 +1155,81 @@ instance Era era => HuddleRule "redeemer_index" era where
   huddleRuleNamed pname _p =
     pname =.= VUInt `sized` (4 :: Word64)
 
+redeemerValueRule ::
+  ( HuddleRule "big_int" era
+  , HuddleRule "bounded_bytes" era
+  , HuddleRule "ex_units" era
+  ) =>
+  Proxy "redeemer_value" -> Proxy era -> Rule
+redeemerValueRule pname p =
+  pname
+    =.= arr
+      [ "data" ==> huddleRule @"plutus_data" p
+      , "ex_units" ==> huddleRule @"ex_units" p
+      ]
+
+instance
+  ( Era era
+  , HuddleRule "ex_units" era
+  , HuddleRule "big_int" era
+  , HuddleRule "bounded_bytes" era
+  ) =>
+  HuddleRule "redeemer_value" era
+  where
+  huddleRuleNamed name era = withDefiniteOnly $ redeemerValueRule name era
+
+redeemerKeyRule ::
+  HuddleRule "redeemer_tag" era =>
+  Proxy "redeemer_key" -> Proxy era -> Rule
+redeemerKeyRule name era =
+  name
+    =.= arr
+      [ "tag" ==> huddleRule @"redeemer_tag" era
+      , "index" ==> huddleRule @"redeemer_index" era
+      ]
+
+instance
+  ( Era era
+  , HuddleRule "redeemer_tag" era
+  ) =>
+  HuddleRule "redeemer_key" era
+  where
+  huddleRuleNamed = redeemerKeyRule
+
 redeemerMapRule ::
   ( HuddleRule "redeemer_tag" era
   , HuddleRule "big_int" era
   , HuddleRule "bounded_bytes" era
   , HuddleRule "ex_units" era
+  , HuddleRule "redeemer_key" era
+  , KnownSymbol name
   ) =>
-  Proxy era -> Type0
-redeemerMapRule p =
-  a $
-    mp
-      [ 1
-          <+ asKey
-            ( arr
-                [ "tag" ==> huddleRule @"redeemer_tag" p
-                , "index" ==> huddleRule @"redeemer_index" p
-                ]
-            )
-          ==> arr
-            [ "data" ==> huddleRule @"plutus_data" p
-            , "ex_units" ==> huddleRule @"ex_units" p
-            ]
-      ]
+  Proxy name -> Proxy era -> Rule
+redeemerMapRule pname p =
+  withValidator validator $
+    withCBORGen generator $
+      pname
+        =.= mp
+          [ 1
+              <+ asKey (huddleRule @"redeemer_key" p)
+              ==> huddleRule @"redeemer_value" p
+          ]
+  where
+    validator term = do
+      kvs <- validateMapTerm term
+      withMap $ do
+        when (null kvs) $ fail "Expected a non-empty map"
+        forM_ kvs $ \(k, v) ->
+          entry (validateFromName "redeemer_key" k) (validateFromName "redeemer_value" v)
+    generator = do
+      kvs <- antiNonEmpty $ do
+        k <- generateFromName "redeemer_key"
+        v <- generateFromName "redeemer_value"
+        pure (k, v)
+      SingleTerm <$> twiddleMap kvs
 
 instance HuddleRule "redeemer_map" ConwayEra where
-  huddleRuleNamed pname p =
-    withValidator validator $
-      withCBORGen generator $
-        pname =.= redeemerMapRule p
-    where
-      validator term = do
-        kvs <- validateMapTerm term
-        forM_ kvs $ \(kTerm, vTerm) -> do
-          k <- validateArrayTerm kTerm
-          case k of
-            [t, i] -> do
-              validateFromName "redeemer_tag" t
-              validateFromName "redeemer_index" i
-            _ -> fail "expected 2 elements"
-          v <- validateArrayTerm vTerm
-          case v of
-            [d, eu] -> do
-              validateFromName "plutus_data" d
-              validateFromName "ex_units" eu
-            _ -> fail "expected 2 elements"
-      generator = do
-        n <- Gen.sized $ \sz -> antiChoose (1, max 1 sz) (0, sz)
-        kvs <- replicateMNorm n . Gen.scale (`div` max 1 n) $ do
-          t <- generateFromName "redeemer_tag"
-          i <- generateFromName "redeemer_index"
-          d <- generateFromName "plutus_data"
-          e <- generateFromName "ex_units"
-          toDefiniteArray <- pure TList |! pure TListI
-          keyArr <- faultyTryGen [t, i] $ listOf genTerm
-          valueArr <- faultyTryGen [d, e] $ listOf genTerm
-          key <- twiddleArray keyArr
-          let value = toDefiniteArray valueArr
-          pure (key, value)
-        SingleTerm <$> twiddleMap kvs
+  huddleRuleNamed = redeemerMapRule
 
 instance HuddleRule "redeemers" ConwayEra where
   huddleRuleNamed pname p =
@@ -1348,7 +1367,7 @@ instance HuddleRule "transaction" ConwayEra where
 
 instance HuddleRule "ex_unit_prices" ConwayEra where
   huddleRuleNamed pname p =
-    withOverrideCBORGen (forceDefinite =<<) $
+    withDefiniteOnly $
       pname
         =.= arr
           [ "mem_price" ==> huddleRule @"nonnegative_interval" p
@@ -1405,7 +1424,7 @@ instance HuddleRule "update" ConwayEra where
 
 instance HuddleRule "vrf_cert" ConwayEra where
   huddleRuleNamed pname era =
-    withOverrideCBORGen (forceDefinite =<<) $
+    withDefiniteOnly $
       pname
         =.= arr
           [ a $ huddleRule @"definite_bytes" era
