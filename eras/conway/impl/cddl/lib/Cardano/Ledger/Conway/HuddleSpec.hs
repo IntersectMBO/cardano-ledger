@@ -86,7 +86,7 @@ import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Huddle.Gen hiding (sized)
 import Cardano.Ledger.Huddle.Gen qualified as Gen
 import Control.Monad (forM_, unless, when)
-import Data.Containers.ListUtils (nubOrd)
+import Data.Containers.ListUtils (nubOrd, nubOrdOn)
 import Data.Foldable (traverse_)
 import Data.Maybe (fromMaybe)
 import Data.Proxy (Proxy (..))
@@ -651,6 +651,9 @@ conwayValuePairRule pname era =
           validateFromName "policy_id" policyIdTerm
           assets <- validateMapTerm assetsTerm
           when (null assets) $ fail "Expected a non-empty asset map"
+          let
+            hasDuplicates = length assets /= length (nubOrdOn fst assets)
+          when hasDuplicates $ fail "Expected no duplicates"
           forM_ assets $ \(assetNameTerm, quantityTerm) -> do
             validateFromName "asset_name" assetNameTerm
             validateFromName "positive_coin" quantityTerm

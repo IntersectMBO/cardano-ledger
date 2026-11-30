@@ -321,25 +321,25 @@ instance Era era => HuddleGroup "protocol_version" era where
 instance Era era => HuddleRule "definite_bytes" era where
   huddleRuleNamed pname _ =
     withGenerator generator $
-      withValidator validator $
+      withOverrideValidator validator $
         pname =.= VBytes
     where
       generator = deferGen $ do
         toBytesTerm <- pure TBytes |! pure (TBytesI . LBS.fromStrict)
         pure $ SingleTerm . toBytesTerm <$> genBytes
-      validator = \case
-        TBytes _ -> pure ()
+      validator old = \case
+        term@(TBytes _) -> old term
         _ -> fail "Expected definite-length bytes"
 
 instance Era era => HuddleRule "definite_text" era where
   huddleRuleNamed pname _ =
     withGenerator generator $
-      withValidator validator $
+      withOverrideValidator validator $
         pname =.= VText
     where
       generator = deferGen $ do
         toTextTerm <- pure TString |! pure (TStringI . LT.fromStrict)
         pure $ SingleTerm . toTextTerm <$> genText
-      validator = \case
-        TString _ -> pure ()
+      validator old = \case
+        term@(TString _) -> old term
         _ -> fail "Expected definite-length string"

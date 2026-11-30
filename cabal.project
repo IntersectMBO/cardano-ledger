@@ -27,7 +27,7 @@ source-repository-package
 source-repository-package
   type: git
   location: https://github.com/IntersectMBO/cuddle.git
-  tag: 5185391e67f51aed867a7a4d7311dca0f3b62e90
+  tag: eed7756c9e1a45a2285e20d4a324e735bb7ae1b3
 
 -- NOTE: If you would like to update the above,
 -- see CONTRIBUTING.md#to-update-the-referenced-agda-ledger-spec
