@@ -275,6 +275,7 @@ class EraTx era => EraUTxO era where
   getScriptsNeeded :: UTxO era -> TxBody t era -> ScriptsNeeded era
 
   -- | Extract the set of all script hashes that are needed for script validation.
+  -- TODO: why do we need this?
   getScriptsHashesNeeded :: ScriptsNeeded era -> Set ScriptHash
 
   -- | Extract all of the KeyHash witnesses that are required for validating the transaction

@@ -305,6 +305,7 @@ scriptsNeededDijkstraStAnnTx stAnnTx =
     (\DijkstraStAnnTopTx {dsattScriptsNeeded} -> dsattScriptsNeeded)
     (\DijkstraStAnnSubTx {dsastScriptsNeeded} -> dsastScriptsNeeded)
 
+-- TODO: should take  `DijkstraStAnnTx TopTx era` - it's meaniningless for `SubTx` level
 plutusScriptsWithContextDijkstraStAnnTx ::
   ( EraTxLevel era
   , STxLevel l era ~ STxBothLevels l era
