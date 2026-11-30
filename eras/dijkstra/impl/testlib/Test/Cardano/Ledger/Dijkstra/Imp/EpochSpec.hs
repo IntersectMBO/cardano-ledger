@@ -66,10 +66,10 @@ spec = describe "EPOCH" $ do
       expectKeysInUse newPps
 
     it
-      "are in the mark snapshot with their new owners at the next epoch boundary and the one after that"
+      "are in the mark snapshot with their new owners from the epoch boundary after the next one"
       $ do
-        -- Issue #6266: delayed to the epoch boundary after the next one. The snapshot only counts
-        -- the owners that delegate to the stake pool, for its pledge and its rewards.
+        -- Issue #6266: their delegators get an epoch to respond to the new owners. The snapshot
+        -- only counts the owners that delegate to the stake pool, for its pledge and its rewards.
         pps <- registerFreshPool
         owner <-
           delegateBillion (sppId pps) >>= \case
@@ -77,7 +77,7 @@ spec = describe "EPOCH" $ do
             ScriptHashObj _ -> assertFailure "Expected a key hash credential"
         submitTx_ $ regPoolTx pps {sppOwners = Set.insert owner (sppOwners pps)}
         passEpoch
-        expectMarkOwners (sppId pps) (Set.singleton owner) (Coin 1_000_000_000)
+        expectMarkOwners (sppId pps) mempty mempty
         passEpoch
         expectMarkOwners (sppId pps) (Set.singleton owner) (Coin 1_000_000_000)
 
@@ -94,21 +94,21 @@ spec = describe "EPOCH" $ do
           assertFailure "Expected the DRep pulser that was started at the epoch boundary"
 
     it
-      "are in the mark snapshot with their new parameters at the next epoch boundary and the one after that"
+      "are in the mark snapshot with their new parameters from the epoch boundary after the next one"
       $ do
-        -- Issue #6266: delayed to the epoch boundary after the next one.
+        -- Issue #6266: their delegators get an epoch to respond to the new parameters.
         pps <- registerFreshPool
         _ <- delegateBillion (sppId pps)
         newPps <- changeParams pps
         submitTx_ $ regPoolTx newPps
         passEpoch
-        expectMarkParams newPps
+        expectMarkParams pps
         passEpoch
         expectMarkParams newPps
 
-    it "use their new VRF key for leader election from the second epoch boundary on" $ do
-      -- Issue #6266: delayed to the third epoch boundary. Leader election uses the set snapshot,
-      -- which is the mark snapshot taken at the previous epoch boundary.
+    it "use their new VRF key for leader election from the third epoch boundary on" $ do
+      -- Issue #6266: leader election uses the set snapshot, which is the mark snapshot taken at
+      -- the previous epoch boundary.
       pps <- registerFreshPool
       _ <- delegateBillion (sppId pps)
       passEpoch
@@ -117,12 +117,15 @@ spec = describe "EPOCH" $ do
       passEpoch
       expectLeaderVrf pps
       passEpoch
+      expectLeaderVrf pps
+      passEpoch
       expectLeaderVrf newPps
 
-    it "are paid the rewards for the blocks of the epoch after the next one with their new margin" $ do
-      -- Issue #6266: a stake pool that raises its margin to 100% keeps all the rewards for the
-      -- blocks of the epoch after the next one, because the mark snapshot taken at the next
-      -- epoch boundary already has the new margin. The issue makes them use the old margin.
+    it "are paid the rewards for the blocks of the epoch after the next one with their old margin" $ do
+      -- Issue #6266: a stake pool that raises its margin to 100% does not keep all the rewards
+      -- for the blocks of the epoch after the next one, because the mark snapshot taken at the
+      -- next epoch boundary still has the old margin, which gives its delegators an epoch to
+      -- respond to the change.
       --
       -- Rewards are paid out of the reserves in proportion to the stake in circulation, so both
       -- need to be realistic for the stake pool to earn more than its cost.
@@ -142,37 +145,42 @@ spec = describe "EPOCH" $ do
           sendCoinTo_ addr $ Coin 1_000_000_000
       -- ... and the rewards for them are paid out two epoch boundaries later.
       passNEpochs 2
-      getBalance delegator `shouldReturn` mempty
+      delegatorRewards <- getBalance delegator
+      delegatorRewards `shouldSatisfy` (> mempty)
       operatorRewards <- getAccountBalance (sppAccountAddress pps)
       operatorRewards `shouldSatisfy` (> mempty)
 
   describe "Stake pools that re-register with a new BLS key" $ do
-    it "are seated with it in the Leios committee of the mark snapshot taken at the next epoch boundary" $ do
-      -- Issue #6266: delayed to the epoch boundary after the next one, which also records it as
-      -- registered one epoch later.
-      modifyPParams $ ppLeiosCommitteeSizeL .~ 1_000
-      pps <- registerFreshPool
-      _ <- delegateBillion (sppId pps)
-      passEpoch
-      oldKey <- blsKeyOf pps
-      isSeatedInMark oldKey `shouldReturn` True
-      newPps <- changeParams pps
-      newKey <- blsKeyOf newPps
-      reRegisteredIn <- getsNES nesELL
-      submitTx_ $ regPoolTx newPps
-      passEpoch
-      sps <- expectJust . Map.lookup (sppId pps) . psStakePools =<< getPState
-      spsBlsKey sps `shouldBe` SJust (BlsKeyState newKey (succ reRegisteredIn))
-      isSeatedInMark newKey `shouldReturn` True
-      isSeatedInMark oldKey `shouldReturn` False
-      -- The mark snapshot moves into the set position at the following epoch boundary, so the
-      -- stake pool votes with the new key from the second epoch after its re-registration.
-      passEpoch
-      isSeatedInSet newKey `shouldReturn` True
+    it
+      "are seated with it in the Leios committee of the mark snapshot taken at the epoch boundary after the next one"
+      $ do
+        -- Issue #6266: the key is recorded as registered when it enters the mark snapshot.
+        modifyPParams $ ppLeiosCommitteeSizeL .~ 1_000
+        pps <- registerFreshPool
+        _ <- delegateBillion (sppId pps)
+        passEpoch
+        oldKey <- blsKeyOf pps
+        isSeatedInMark oldKey `shouldReturn` True
+        newPps <- changeParams pps
+        newKey <- blsKeyOf newPps
+        reRegisteredIn <- getsNES nesELL
+        submitTx_ $ regPoolTx newPps
+        passEpoch
+        sps <- expectJust . Map.lookup (sppId pps) . psStakePools =<< getPState
+        spsBlsKey sps `shouldBe` SJust (BlsKeyState newKey (succ (succ reRegisteredIn)))
+        isSeatedInMark oldKey `shouldReturn` True
+        isSeatedInMark newKey `shouldReturn` False
+        passEpoch
+        isSeatedInMark newKey `shouldReturn` True
+        isSeatedInMark oldKey `shouldReturn` False
+        -- The mark snapshot moves into the set position at the following epoch boundary, so the
+        -- stake pool votes with the new key from the third epoch after its re-registration.
+        passEpoch
+        isSeatedInSet newKey `shouldReturn` True
 
     it "are seated with it for as long as its age allows" $ do
-      -- Issue #6266: the key is recorded as registered one epoch later, so these epochs are
-      -- delayed by one, without changing how many there are.
+      -- Issue #6266: the key is recorded as registered when it enters the mark snapshot, so it is
+      -- seated in as many of them as before, from one epoch boundary later.
       modifyPParams $ ppLeiosCommitteeSizeL .~ 1_000
       -- A single KES period that lasts an epoch, plus the two epochs of activation delay.
       impGlobalsL %= \globals -> globals {maxKESEvo = 1, slotsPerKESPeriod = 4_320}
@@ -185,8 +193,11 @@ spec = describe "EPOCH" $ do
       newPps <- changeParams pps
       newKey <- blsKeyOf newPps
       submitTx_ $ regPoolTx newPps
-      -- The key is recorded as registered at the next epoch boundary, which honours it in the
-      -- committees of the mark snapshots taken there and at the epoch boundary after it ...
+      -- The key enters the mark snapshot at the epoch boundary after the next one, where it is
+      -- recorded as registered, which honours it in the committees of the mark snapshots taken
+      -- there and at the epoch boundary after it ...
+      passEpoch
+      isSeatedInMark newKey `shouldReturn` False
       passEpoch
       isSeatedInMark newKey `shouldReturn` True
       passEpoch

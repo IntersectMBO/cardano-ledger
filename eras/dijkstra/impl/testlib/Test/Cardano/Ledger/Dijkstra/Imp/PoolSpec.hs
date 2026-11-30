@@ -256,6 +256,8 @@ spec = describe "POOL" $ do
       AnyLevelTx tx <- retirePoolTx khRetiring (EpochInterval 1)
       submitAnyTx_ tx
       expectVRFs [(vrfRetiring, 1), (vrf, 1), (vrfNew, 1)]
+      -- POOLREAP retires the one pool while the future parameters of the other one are still
+      -- pending, and POOLUPDATE adopts them after SNAP
       passEpoch
       expectPool khRetiring Nothing
       expectPool khUpdating (Just vrfNew)
@@ -457,9 +459,9 @@ spec = describe "POOL" $ do
       submitAnyTx_ $ registerPoolTx pps {sppBlsKey = SJust newBlsKey}
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState blsKey registeredIn))
       passEpoch
-      -- dated one epoch after the re-registration was submitted,
-      -- because re-registration is applied by POOLREAP on entering the next epoch
-      expectBlsKeyState (sppId pps) (SJust (BlsKeyState newBlsKey (succ renewalSubmittedIn)))
+      -- dated two epochs after the re-registration was submitted, because POOLUPDATE applies it
+      -- on entering the next epoch, and dates it to when it enters the mark snapshot after that
+      expectBlsKeyState (sppId pps) (SJust (BlsKeyState newBlsKey (succ (succ renewalSubmittedIn))))
 
     it "re-registering with the same BLS key within the same epoch" $ do
       blsKey <- freshBlsKey
@@ -478,7 +480,7 @@ spec = describe "POOL" $ do
       registeredIn <- getsNES nesELL
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState blsKey registeredIn))
       passEpoch
-      expectBlsKeyState (sppId pps) (SJust (BlsKeyState newBlsKey (succ registeredIn)))
+      expectBlsKeyState (sppId pps) (SJust (BlsKeyState newBlsKey (succ (succ registeredIn))))
 
     it "changing other pool parameters does not renew the BLS key" $ do
       blsKey <- freshBlsKey
@@ -518,7 +520,7 @@ spec = describe "POOL" $ do
       submitAnyTx_ $ registerPoolTx pps
       expectBlsKeyState (sppId pps) SNothing
       passEpoch
-      expectBlsKeyState (sppId pps) (SJust (BlsKeyState blsKey (succ reRegisteredIn)))
+      expectBlsKeyState (sppId pps) (SJust (BlsKeyState blsKey (succ (succ reRegisteredIn))))
 
     it "un-retiring a pool by re-registration does not renew its BLS key" $ do
       blsKey <- freshBlsKey
@@ -703,6 +705,8 @@ spec = describe "POOL" $ do
       AnyLevelTx tx <- retirePoolTx retiring (EpochInterval 1)
       submitAnyTx_ tx
       expectBlsKeys [retiringKey, key, newKey]
+      -- POOLREAP retires the one pool while the future parameters of the other one are still
+      -- pending, and POOLUPDATE adopts them after SNAP
       passEpoch
       expectPool retiring Nothing
       expectActiveBlsKey updating (SJust newKey)
