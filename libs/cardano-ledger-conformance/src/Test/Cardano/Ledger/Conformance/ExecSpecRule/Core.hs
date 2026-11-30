@@ -21,7 +21,6 @@ module Test.Cardano.Ledger.Conformance.ExecSpecRule.Core (
   ExecSpecTopLevelRule (..),
   ConformanceResult (..),
   SpecTRC (..),
-  generatesWithin,
   runConformance,
   checkConformance,
   testConformance,
@@ -37,13 +36,11 @@ import Cardano.Ledger.Binary (EncCBOR (..), Encoding)
 import Cardano.Ledger.Core (Era, EraRule, eraProtVerLow)
 import Control.State.Transition.Extended (STS (..), TRC (..))
 import Data.Bifunctor (Bifunctor (..))
-import Data.Functor (($>))
 import Data.List.NonEmpty (NonEmpty)
 import Data.String (fromString)
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.TreeDiff.Pretty (ansiWlExpr)
-import Data.Typeable (Proxy (..), Typeable, typeRep)
 import GHC.Base (Constraint, Symbol, Type)
 import GHC.Generics (Generic)
 import GHC.TypeLits (KnownSymbol)
@@ -370,23 +367,6 @@ runConformance execContext trc@(TRC (env, st, sig)) = do
               translateOutput trc st'
         Left err -> pure $ Left err
   pure $ ConformanceResult implResTest agdaResTest implRes
-
-generatesWithin ::
-  forall a.
-  ( NFData a
-  , ToExpr a
-  , Typeable a
-  , HasCallStack
-  ) =>
-  Gen a ->
-  Int ->
-  Spec
-generatesWithin gen timeout =
-  prop (aName <> " generates within " <> show timeout <> "μs")
-    . forAllShow gen showExpr
-    $ \x -> within timeout $ ioProperty (evaluateDeep x $> ())
-  where
-    aName = show (typeRep $ Proxy @a)
 
 -- | Translate a Haskell type 'a' whose translation context is 'ctx' into its Agda type, in the ImpTest monad.
 translateWithContext ::
