@@ -23,10 +23,6 @@ module Cardano.Ledger.State.PoolDistr (
   PoolDistr (..),
 ) where
 
-import Cardano.Crypto.Leios (
-  coerceLeiosVerificationKey,
-  unsafeCoerceLeiosVerificationKey,
- )
 import Cardano.Ledger.BaseTypes (
   KeyValuePairs (..),
   NonZero,
@@ -97,7 +93,7 @@ instance EncCBOR IndividualPoolStake where
       , encCBOR stakeCoin
       , encCBOR vrf
       ]
-        <> [ encCBOR (coerceLeiosVerificationKey <$> blsKey)
+        <> [ encCBOR blsKey
            | SJust _ <- [blsKey]
            ]
 
@@ -110,14 +106,14 @@ instance DecCBOR IndividualPoolStake where
       <*> decCBOR
       <*> case mLen of
         Just 3 -> pure SNothing
-        Just 4 -> fmap unsafeCoerceLeiosVerificationKey <$> decCBOR
+        Just 4 -> decCBOR
         Just _ -> fail "Invalid length"
         Nothing -> do
           brk <- decodeBreakOr
           if brk
             then pure SNothing
             else do
-              res <- fmap unsafeCoerceLeiosVerificationKey <$> decCBOR
+              res <- decCBOR
               brk2 <- decodeBreakOr
               unless brk2 $ fail "Expected break"
               pure res

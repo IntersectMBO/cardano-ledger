@@ -102,7 +102,6 @@ import Cardano.Crypto.Leios (
   IsPossessionProven (..),
   LeiosProofOfPossession,
   LeiosVerificationKey (unLeiosVerificationKey),
-  coerceLeiosVerificationKey,
   unsafeCoerceLeiosVerificationKey,
  )
 import Cardano.Ledger.Address (AccountAddress (..), AccountId (..))
@@ -605,14 +604,14 @@ bksRegisteredInL = lens bksRegisteredIn $ \bks e -> bks {bksRegisteredIn = e}
 instance EncCBOR BlsKeyState where
   encCBOR bks =
     encode $
-      Rec (BlsKeyState . unsafeCoerceLeiosVerificationKey)
-        !> To (coerceLeiosVerificationKey $ bksKey bks)
+      Rec BlsKeyState
+        !> To (bksKey bks)
         !> To (bksRegisteredIn bks)
 
 instance DecCBOR BlsKeyState where
   decCBOR =
     decode $
-      RecD (BlsKeyState . unsafeCoerceLeiosVerificationKey)
+      RecD BlsKeyState
         <! From
         <! From
 
