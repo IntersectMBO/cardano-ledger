@@ -43,7 +43,7 @@ import Lens.Micro
 import System.IO
 import Test.Cardano.Ledger.Api.DebugTools
 import Test.Cardano.Ledger.Conformance
-import Test.Cardano.Ledger.Conformance.ExecSpecRule.Conway
+import Test.Cardano.Ledger.Conformance.Conway.ExecSpecRule
 import Test.Cardano.Ledger.Constrained.Conway.Instances
 import Test.Cardano.Ledger.Conway.ImpTest
 import Test.Cardano.Ledger.Core.Rational
