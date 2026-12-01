@@ -14,7 +14,7 @@ import Test.Cardano.Ledger.Babbage.Imp.UtxoSpec qualified as BabbageUTXO
 import Test.Cardano.Ledger.Babbage.Imp.UtxosSpec qualified as BabbageUTXOS
 import Test.Cardano.Ledger.Babbage.Imp.UtxowSpec qualified as BabbageUTXOW
 import Test.Cardano.Ledger.Conformance.ExecSpecRule.Dijkstra ()
-import Test.Cardano.Ledger.Conformance.Imp.Core
+import Test.Cardano.Ledger.Conformance.ImpTest
 import Test.Cardano.Ledger.Conway.Imp.BbodySpec qualified as ConwayBBODY
 import Test.Cardano.Ledger.Conway.Imp.CertsSpec qualified as ConwayCERTS
 import Test.Cardano.Ledger.Conway.Imp.DelegSpec qualified as ConwayDELEG
@@ -43,7 +43,6 @@ import Test.Cardano.Ledger.Dijkstra.Imp.SubUtxoSpec qualified as SUBUTXO
 import Test.Cardano.Ledger.Dijkstra.Imp.SubUtxowSpec qualified as SUBUTXOW
 import Test.Cardano.Ledger.Dijkstra.Imp.UtxoSpec qualified as UTXO
 import Test.Cardano.Ledger.Dijkstra.Imp.UtxowSpec qualified as UTXOW
-import Test.Cardano.Ledger.Dijkstra.ImpTest
 import Test.Cardano.Ledger.Imp.Common hiding (Args)
 import Test.Cardano.Ledger.Mary.Imp.UtxoSpec qualified as MaryUTXO
 import Test.Cardano.Ledger.Shelley.Imp.DelegSpec qualified as ShelleyDELEG
@@ -56,67 +55,46 @@ import Test.Cardano.Ledger.Shelley.Imp.UtxowSpec qualified as ShelleyUTXOW
 spec :: Spec
 spec = do
   describe "Imp" $ do
-    withImpInit @(LedgerSpec DijkstraEra) $
-      modifyImpInitProtVer @DijkstraEra (natVersion @12) $
-        enableImpInitRunningInConformance $ do
-          modifyImpInitPostSubmitTxHook submitTxConformanceHook $ do
-            modifyImpInitPostEpochBoundaryHook epochBoundaryConformanceHook $ do
-              ConwayBBODY.spec
-
-              CERT.spec
-
-              ConwayCERTS.spec
-
-              ENTITIES.spec
-
-              ShelleyDELEG.spec
-              ConwayDELEG.spec
-              SUBDELEG.spec
-
-              ConwayENACT.spec
-
-              ShelleyEPOCH.spec
-              ConwayEPOCH.spec
-
-              ConwayGOV.spec
-
-              ConwayGOVCERT.spec
-              SUBGOVCERT.spec
-
-              ShelleyLEDGER.spec
-              ConwayLEDGER.spec
-              LEDGER.spec
-              SUBLEDGER.spec
-
-              ConwayMEMPOOL.spec
-              MEMPOOL.spec
-
-              ShelleyPOOL.spec
-              POOL.spec
-              SUBPOOL.spec
-
-              ConwayRATIFY.spec
-
-              ConwaySNAP.spec
-
-              SUBGOV.spec
-
-              ShelleyUTXO.spec
-              AllegraUTXO.spec
-              MaryUTXO.spec
-              AlonzoUTXO.spec
-              BabbageUTXO.spec
-              ConwayUTXO.spec
-              UTXO.spec
-              SUBUTXO.spec
-
-              ShelleyUTXOW.spec
-              AlonzoUTXOW.spec
-              BabbageUTXOW.spec
-              ConwayUTXOW.spec
-              UTXOW.spec
-              SUBUTXOW.spec
-
-              AlonzoUTXOS.spec
-              BabbageUTXOS.spec
-              ConwayUTXOS.spec
+    withImpInitConformance @DijkstraEra (natVersion @12) $ do
+      ConwayBBODY.spec
+      CERT.spec
+      ConwayCERTS.spec
+      ENTITIES.spec
+      ShelleyDELEG.spec
+      ConwayDELEG.spec
+      SUBDELEG.spec
+      ConwayENACT.spec
+      ShelleyEPOCH.spec
+      ConwayEPOCH.spec
+      ConwayGOV.spec
+      ConwayGOVCERT.spec
+      SUBGOVCERT.spec
+      ShelleyLEDGER.spec
+      ConwayLEDGER.spec
+      LEDGER.spec
+      SUBLEDGER.spec
+      ConwayMEMPOOL.spec
+      MEMPOOL.spec
+      ShelleyPOOL.spec
+      POOL.spec
+      SUBPOOL.spec
+      ConwayRATIFY.spec
+      ConwaySNAP.spec
+      SUBGOV.spec
+      ShelleyUTXO.spec
+      AllegraUTXO.spec
+      MaryUTXO.spec
+      AlonzoUTXO.spec
+      BabbageUTXO.spec
+      ConwayUTXO.spec
+      UTXO.spec
+      SUBUTXO.spec
+      ShelleyUTXOW.spec
+      AlonzoUTXOW.spec
+      BabbageUTXOW.spec
+      ConwayUTXOW.spec
+      UTXOW.spec
+      SUBUTXOW.spec
+      AlonzoUTXOS.spec
+      BabbageUTXOS.spec
+      ConwayUTXOS.spec

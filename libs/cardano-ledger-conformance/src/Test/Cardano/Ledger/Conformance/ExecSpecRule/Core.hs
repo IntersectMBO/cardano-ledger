@@ -1,12 +1,10 @@
 {-# LANGUAGE AllowAmbiguousTypes #-}
-{-# LANGUAGE ConstraintKinds #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE DefaultSignatures #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE MultiParamTypeClasses #-}
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE TupleSections #-}
@@ -19,36 +17,28 @@
 module Test.Cardano.Ledger.Conformance.ExecSpecRule.Core (
   ExecSpecRule (..),
   ExecSpecTopLevelRule (..),
-  ConformanceResult (..),
   SpecTRC (..),
-  runConformance,
-  checkConformance,
   testConformance,
-  ForAllExecSpecRep,
-  ForAllExecTypes,
   diffConformance,
   runFromAgdaFunction,
 ) where
 
 import Cardano.Ledger.BaseTypes (Globals, ShelleyBase)
-import Cardano.Ledger.Binary (EncCBOR (..), Encoding)
-import Cardano.Ledger.Core (Era, EraRule, eraProtVerLow)
+import Cardano.Ledger.Core (EraRule)
 import Control.State.Transition.Extended (STS (..), TRC (..))
 import Data.Bifunctor (Bifunctor (..))
 import Data.List.NonEmpty (NonEmpty)
-import Data.String (fromString)
+import Data.Proxy
 import Data.Text (Text)
 import qualified Data.Text as T
 import Data.TreeDiff.Pretty (ansiWlExpr)
-import GHC.Base (Constraint, Symbol, Type)
+import GHC.Base (Symbol)
 import GHC.Generics (Generic)
-import GHC.TypeLits (KnownSymbol)
-import Lens.Micro.Mtl (use)
+import GHC.TypeLits (KnownSymbol, symbolVal)
+import Lens.Micro.Mtl (view, (.=))
 import qualified MAlonzo.Code.Ledger.Core.Foreign.API as Agda
 import Prettyprinter
 import Prettyprinter.Render.Terminal
-import System.FilePath ((<.>))
-import Test.Cardano.Ledger.Api.DebugTools (writeCBOR)
 import Test.Cardano.Ledger.Binary.TreeDiff (Pretty (..), ansiWlPretty, ediff, ppEditExpr)
 import Test.Cardano.Ledger.Conformance.SpecTranslate.Base (
   SpecNormalize (..),
@@ -63,25 +53,11 @@ import Test.Cardano.Ledger.Shelley.ImpTest (
   ImpTestM,
   ShelleyEraImp,
   impAnn,
-  impGlobalsL,
+  impConformanceFailureL,
+  iteExpectedConformanceFailureL,
   logDoc,
-  tryRunImpRule,
  )
 import UnliftIO (evaluateDeep)
-import UnliftIO.Directory (makeAbsolute)
-import UnliftIO.Environment (lookupEnv)
-
-type ForAllExecTypes (c :: Type -> Constraint) rule era =
-  ( c (Environment (EraRule rule era))
-  , c (State (EraRule rule era))
-  , c (Signal (EraRule rule era))
-  )
-
-type ForAllExecSpecRep (c :: Type -> Constraint) rule era =
-  ( c (SpecEnvironment rule era)
-  , c (SpecState rule era)
-  , c (SpecSignal rule era)
-  )
 
 data SpecTRC rule era = SpecTRC
   { strcEnvironment :: SpecEnvironment rule era
@@ -90,24 +66,44 @@ data SpecTRC rule era = SpecTRC
   }
   deriving (Generic)
 
-deriving instance ForAllExecSpecRep Eq rule era => Eq (SpecTRC rule era)
+deriving instance
+  ( Eq (SpecEnvironment rule era)
+  , Eq (SpecState rule era)
+  , Eq (SpecSignal rule era)
+  ) =>
+  Eq (SpecTRC rule era)
 
-instance ForAllExecSpecRep NFData rule era => NFData (SpecTRC rule era)
+instance
+  ( NFData (SpecEnvironment rule era)
+  , NFData (SpecState rule era)
+  , NFData (SpecSignal rule era)
+  ) =>
+  NFData (SpecTRC rule era)
 
-instance ForAllExecSpecRep ToExpr rule era => ToExpr (SpecTRC rule era)
+instance
+  ( ToExpr (SpecEnvironment rule era)
+  , ToExpr (SpecState rule era)
+  , ToExpr (SpecSignal rule era)
+  ) =>
+  ToExpr (SpecTRC rule era)
 
 class
   ( ShelleyEraImp era
   , STS (EraRule rule era)
   , BaseM (EraRule rule era) ~ ShelleyBase
   , KnownSymbol rule
-  , ForAllExecSpecRep NFData rule era
-  , ForAllExecSpecRep ToExpr rule era
-  , ForAllExecTypes NFData rule era
-  , ForAllExecTypes ToExpr rule era
-  , EncCBOR (Environment (EraRule rule era))
-  , EncCBOR (State (EraRule rule era))
-  , EncCBOR (ExecContext rule era)
+  , NFData (SpecEnvironment rule era)
+  , NFData (SpecState rule era)
+  , NFData (SpecSignal rule era)
+  , ToExpr (SpecEnvironment rule era)
+  , ToExpr (SpecState rule era)
+  , ToExpr (SpecSignal rule era)
+  , NFData (Environment (EraRule rule era))
+  , NFData (State (EraRule rule era))
+  , NFData (Signal (EraRule rule era))
+  , ToExpr (Environment (EraRule rule era))
+  , ToExpr (State (EraRule rule era))
+  , ToExpr (Signal (EraRule rule era))
   , Eq (SpecState rule era)
   , SpecNormalize (SpecState rule era)
   , NFData (ExecContext rule era)
@@ -129,13 +125,6 @@ class
 
   type SpecSignal rule era
   type SpecSignal rule era = SpecRep era (Signal (EraRule rule era))
-
-  -- | Encode the implementation signal for conformance failure dumps.
-  encodeSignal :: Signal (EraRule rule era) -> Encoding
-  default encodeSignal ::
-    EncCBOR (Signal (EraRule rule era)) =>
-    Signal (EraRule rule era) -> Encoding
-  encodeSignal = encCBOR
 
   runAgdaRule ::
     HasCallStack =>
@@ -199,19 +188,6 @@ class ExecSpecRule rule era => ExecSpecTopLevelRule rule era where
     Globals -> TRC (EraRule rule era) -> ExecContext rule era
   mkRuleExecContext _ _ = ()
 
-dumpCbor ::
-  forall era a.
-  ( EncCBOR a
-  , Era era
-  ) =>
-  FilePath ->
-  a ->
-  String ->
-  ImpTestM era ()
-dumpCbor path x name = do
-  fullPath <- makeAbsolute $ path <> "/" <> name <.> "cbor"
-  writeCBOR (eraProtVerLow @era) fullPath x
-
 diffConformance :: ToExpr a => Either Text a -> Either Text a -> Doc AnsiStyle
 diffConformance (Right implRes) (Right agdaRes) =
   ppEditExpr conformancePretty (ediff implRes agdaRes)
@@ -245,127 +221,91 @@ diffConformance implRes agdaRes =
             )
       ]
 
-checkConformance ::
-  forall rule era.
-  ( HasCallStack
-  , ExecSpecRule rule era
-  ) =>
-  ExecContext rule era ->
-  TRC (EraRule rule era) ->
-  Either Text (SpecState rule era) ->
-  Either Text (SpecState rule era) ->
-  ImpTestM era ()
-checkConformance ctx (TRC (env, st, sig)) implResTest agdaResTest = do
-  let
-    implResNorm = specNormalize <$> implResTest
-    agdaResNorm = specNormalize <$> agdaResTest
-  case (implResNorm, agdaResNorm) of
-    (Right agda, Right impl)
-      | agda == impl -> pure ()
-    (Left _, Left _) -> pure ()
-    (agda, impl) -> do
-      let
-        envVarName = "CONFORMANCE_CBOR_DUMP_PATH"
-        failMsg =
-          annotate (color Yellow) . vsep $
-            [ "===== DIFF ====="
-            , diffConformance agda impl
-            ]
-      mbyCborDumpPath <- lookupEnv envVarName
-      case mbyCborDumpPath of
-        Just path -> do
-          dumpCbor path ctx "conformance_dump_ctx"
-          dumpCbor path env "conformance_dump_env"
-          dumpCbor path st "conformance_dump_st"
-          dumpCbor path (encodeSignal @rule @era sig) "conformance_dump_sig"
-          logDoc $ "Dumped the CBOR files to " <> ansiExpr path
-        Nothing ->
-          logDoc $
-            "Run the test again with "
-              <> fromString envVarName
-              <> "=<path> to get a CBOR dump of the test data"
-      expectationFailure . ansiDocToString $ failMsg
-
 testConformance ::
   forall rule era.
-  ( HasCallStack
-  , ExecSpecRule rule era
-  ) =>
-  ExecContext rule era ->
-  TRC (EraRule rule era) ->
-  Property
-testConformance ctx trc = property $ do
-  ConformanceResult implResTest agdaResTest implRes <- runConformance @rule @era ctx trc
-  globals <- use impGlobalsL
-  logDoc $ extraInfo @rule @era globals ctx trc (first (T.pack . show) implRes)
-  checkConformance @rule @_ ctx trc (first (T.pack . show) implResTest) agdaResTest
-
-data ConformanceResult rule era = ConformanceResult
-  { crTranslationResult ::
-      Either
-        (NonEmpty (PredicateFailure (EraRule rule era)))
-        (SpecState rule era)
-  , crSpecificationResult ::
-      Either
-        Text
-        (SpecState rule era)
-  , crImplementationResult ::
-      Either
-        (NonEmpty (PredicateFailure (EraRule rule era)))
-        (State (EraRule rule era), [Event (EraRule rule era)])
-  }
-  deriving (Generic)
-
-deriving instance
-  ( Show (SpecState rule era)
-  , Show (PredicateFailure (EraRule rule era))
-  , Show (State (EraRule rule era))
-  , Show (Event (EraRule rule era))
-  ) =>
-  Show (ConformanceResult rule era)
-
-instance
-  ( ToExpr (SpecState rule era)
-  , ToExpr (PredicateFailure (EraRule rule era))
-  , ToExpr (State (EraRule rule era))
+  ( ExecSpecRule rule era
   , ToExpr (Event (EraRule rule era))
   ) =>
-  ToExpr (ConformanceResult rule era)
-
-runConformance ::
-  forall (rule :: Symbol) era.
-  ExecSpecRule rule era =>
-  ExecContext rule era ->
+  Globals ->
   TRC (EraRule rule era) ->
-  ImpTestM era (ConformanceResult rule era)
-runConformance execContext trc@(TRC (env, st, sig)) = do
-  SpecTRC specEnv specSt specSig <-
-    impAnn "Translating the inputs" $
-      expectRightDeepExpr $
-        runSpecTransM @era execContext $
-          translateInputs trc
-  logDoc $ "ctx:\n" <> ansiExpr execContext
-  logDoc $ "implEnv:\n" <> ansiExpr env
-  logDoc $ "implSt:\n" <> ansiExpr st
-  logDoc $ "implSig:\n" <> ansiExpr sig
-  logDoc $ "specEnv:\n" <> ansiExpr specEnv
-  logDoc $ "specSt:\n" <> ansiExpr specSt
-  logDoc $ "specSig:\n" <> ansiExpr specSig
-  agdaResTest <-
-    fmap (second specNormalize) $
-      impAnn "Deep evaluating Agda output" $
-        evaluateDeep $
-          runAgdaRule @rule @era (SpecTRC specEnv specSt specSig)
-  implRes <- tryRunImpRule @rule @era env st sig
-  implResTest <-
-    impAnn "Translating implementation values to SpecRep" $
-      case implRes of
-        Right (st', _) ->
-          fmap (Right . specNormalize) . expectRightExpr $
-            runSpecTransM @era execContext $
-              translateOutput trc st'
-        Left err -> pure $ Left err
-  pure $ ConformanceResult implResTest agdaResTest implRes
+  ExecContext rule era ->
+  Either
+    (NonEmpty (PredicateFailure (EraRule rule era)))
+    (State (EraRule rule era), [Event (EraRule rule era)]) ->
+  ImpTestM era ()
+testConformance globals trc@(TRC (env, state, signal)) ctx impRuleResult = do
+  impAnn ("Conformance hook (" <> symbolVal (Proxy @rule) <> ")") $ do
+    logDoc "Translating inputs"
+    case runSpecTransM ctx (translateInputs trc) of
+      Left err -> do
+        ecd <- view iteExpectedConformanceFailureL
+        if ecd
+          then impConformanceFailureL .= True
+          else assertFailure $ "Failed translation with: " <> show err
+      Right strc -> do
+        specTRC@(SpecTRC specEnv specState specSignal) <- evaluateDeep strc
+
+        logDoc "Evaluating Agda rule"
+        agdaResponse' <-
+          fmap (second $ first specNormalize) . evaluateDeep $ runAgdaRuleWithDebug @rule @era specTRC
+        let
+          agdaResponse = fmap fst agdaResponse'
+          agdaDebug = either (const "") snd agdaResponse'
+          impRuleResult' = bimap (T.pack . show) fst impRuleResult
+          impResponse =
+            bimap (T.pack . show) specNormalize . runSpecTransM @era ctx . translateOutput trc
+              =<< impRuleResult'
+
+        logDoc $
+          vsep
+            [ "Implementation"
+            , hang 2 $
+                vsep
+                  [ "Environment"
+                  , ansiExpr env
+                  , "State"
+                  , ansiExpr state
+                  , "Signal"
+                  , ansiExpr signal
+                  , "Result"
+                  , ansiExpr impRuleResult
+                  ]
+            , "Specification"
+            , hang 2 $
+                vsep
+                  [ "Environment"
+                  , ansiExpr specEnv
+                  , "State"
+                  , ansiExpr specState
+                  , "Signal"
+                  , ansiExpr specSignal
+                  , "Result"
+                  , ansiExpr agdaResponse
+                  , "Debug"
+                  , ansiExpr agdaDebug
+                  , "Extra info:"
+                  , extraInfo
+                      @rule
+                      @era
+                      globals
+                      ctx
+                      (TRC (env, state, signal))
+                      (first (T.pack . show) impRuleResult)
+                  ]
+            , "diffConformance:"
+            , hang 2 $ diffConformance impResponse agdaResponse
+            ]
+        case (impResponse, agdaResponse) of
+          (Right impRes, Right agdaRes)
+            | impRes == agdaRes -> pure ()
+          (Left _, Left _) -> pure ()
+          _ -> do
+            ecd <- view iteExpectedConformanceFailureL
+            if ecd
+              then
+                impConformanceFailureL .= True
+              else
+                assertFailure "Conformance failure"
 
 runFromAgdaFunction ::
   ( SpecEnvironment rule era ->

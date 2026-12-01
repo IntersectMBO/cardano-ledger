@@ -15,7 +15,7 @@ import Test.Cardano.Ledger.Babbage.Imp.UtxoSpec qualified as BabbageUTXO
 import Test.Cardano.Ledger.Babbage.Imp.UtxosSpec qualified as BabbageUTXOS
 import Test.Cardano.Ledger.Babbage.Imp.UtxowSpec qualified as BabbageUTXOW
 import Test.Cardano.Ledger.Conformance.ExecSpecRule.Conway ()
-import Test.Cardano.Ledger.Conformance.Imp.Core
+import Test.Cardano.Ledger.Conformance.ImpTest
 import Test.Cardano.Ledger.Conway.Imp.BbodySpec qualified as BBODY
 import Test.Cardano.Ledger.Conway.Imp.CertsSpec qualified as CERTS
 import Test.Cardano.Ledger.Conway.Imp.DelegSpec qualified as DELEG
@@ -30,7 +30,6 @@ import Test.Cardano.Ledger.Conway.Imp.SnapSpec qualified as SNAP
 import Test.Cardano.Ledger.Conway.Imp.UtxoSpec qualified as UTXO
 import Test.Cardano.Ledger.Conway.Imp.UtxosSpec qualified as UTXOS
 import Test.Cardano.Ledger.Conway.Imp.UtxowSpec qualified as UTXOW
-import Test.Cardano.Ledger.Conway.ImpTest
 import Test.Cardano.Ledger.Imp.Common hiding (Args)
 import Test.Cardano.Ledger.Mary.Imp.UtxoSpec qualified as MaryUTXO
 import Test.Cardano.Ledger.Shelley.Imp.DelegSpec qualified as ShelleyDELEG
@@ -43,51 +42,33 @@ import Test.Cardano.Ledger.Shelley.Imp.UtxowSpec qualified as ShelleyUTXOW
 spec :: Spec
 spec = do
   describe "Imp" $ do
-    withImpInit @(LedgerSpec ConwayEra) $
-      modifyImpInitProtVer @ConwayEra (natVersion @11) $
-        enableImpInitRunningInConformance $ do
-          modifyImpInitPostSubmitTxHook submitTxConformanceHook $ do
-            modifyImpInitPostEpochBoundaryHook epochBoundaryConformanceHook $ do
-              AlonzoBBODY.spec
-              BBODY.spec
-
-              CERTS.spec
-
-              ShelleyDELEG.spec
-              DELEG.spec
-
-              ENACT.spec
-
-              ShelleyEPOCH.spec
-              EPOCH.spec
-
-              GOV.spec
-
-              GOVCERT.spec
-
-              ShelleyLEDGER.spec
-              LEDGER.spec
-
-              MEMPOOL.spec
-
-              xdescribe "disabled" ShelleyPOOL.spec
-
-              RATIFY.spec
-
-              SNAP.spec
-
-              ShelleyUTXO.spec
-              AllegraUTXO.spec
-              MaryUTXO.spec
-              AlonzoUTXO.spec
-              BabbageUTXO.spec
-              UTXO.spec
-
-              ShelleyUTXOW.spec
-              AlonzoUTXOW.spec
-              BabbageUTXOW.spec
-              UTXOW.spec
-
-              AlonzoUTXOS.spec
-              BabbageUTXOS.spec
-              UTXOS.spec
+    withImpInitConformance @ConwayEra (natVersion @11) $ do
+      AlonzoBBODY.spec
+      BBODY.spec
+      CERTS.spec
+      ShelleyDELEG.spec
+      DELEG.spec
+      ENACT.spec
+      ShelleyEPOCH.spec
+      EPOCH.spec
+      GOV.spec
+      GOVCERT.spec
+      ShelleyLEDGER.spec
+      LEDGER.spec
+      MEMPOOL.spec
+      xdescribe "disabled" ShelleyPOOL.spec
+      RATIFY.spec
+      SNAP.spec
+      ShelleyUTXO.spec
+      AllegraUTXO.spec
+      MaryUTXO.spec
+      AlonzoUTXO.spec
+      BabbageUTXO.spec
+      UTXO.spec
+      ShelleyUTXOW.spec
+      AlonzoUTXOW.spec
+      BabbageUTXOW.spec
+      UTXOW.spec
+      AlonzoUTXOS.spec
+      BabbageUTXOS.spec
+      UTXOS.spec

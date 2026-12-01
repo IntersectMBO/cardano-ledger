@@ -24,6 +24,7 @@ library
     Test.Cardano.Ledger.Conformance.ExecSpecRule.Conway
     Test.Cardano.Ledger.Conformance.ExecSpecRule.Core
     Test.Cardano.Ledger.Conformance.ExecSpecRule.Dijkstra
+    Test.Cardano.Ledger.Conformance.ImpTest
     Test.Cardano.Ledger.Conformance.SpecTranslate.Base
     Test.Cardano.Ledger.Conformance.SpecTranslate.Conway
     Test.Cardano.Ledger.Conformance.SpecTranslate.Dijkstra
@@ -100,7 +101,6 @@ library
     cardano-data,
     cardano-ledger-allegra,
     cardano-ledger-alonzo,
-    cardano-ledger-api:testlib,
     cardano-ledger-babbage,
     cardano-ledger-binary:{cardano-ledger-binary, testlib},
     cardano-ledger-conway:{cardano-ledger-conway, testlib},
@@ -115,7 +115,6 @@ library
     containers,
     data-default,
     deepseq,
-    filepath,
     microlens,
     microlens-mtl,
     mtl,
@@ -137,7 +136,6 @@ test-suite tests
   hs-source-dirs: test
   other-modules:
     Test.Cardano.Ledger.Conformance.Imp.Conway
-    Test.Cardano.Ledger.Conformance.Imp.Core
     Test.Cardano.Ledger.Conformance.Imp.Dijkstra
     Test.Cardano.Ledger.Conformance.Spec.Base
     Test.Cardano.Ledger.Conformance.Spec.Conway
@@ -180,5 +178,4 @@ test-suite tests
     mtl,
     prettyprinter,
     small-steps,
-    text,
     unliftio,

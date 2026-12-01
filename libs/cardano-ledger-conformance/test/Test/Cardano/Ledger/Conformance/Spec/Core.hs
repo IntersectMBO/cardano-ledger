@@ -15,20 +15,21 @@ import Constrained.API
 import Control.Monad.Cont (ContT (..))
 import Control.Monad.Trans (MonadTrans (..))
 import Control.State.Transition.Extended (STS (..), TRC (..))
+import Lens.Micro.Mtl (use)
 import Test.Cardano.Ledger.Conformance (ExecSpecRule (..), testConformance)
 import Test.Cardano.Ledger.Constrained.Conway.MiniTrace (
   ConstrainedGeneratorBundle (..),
  )
-import Test.Cardano.Ledger.Conway.ImpTest (ImpTestM, impAnn)
+import Test.Cardano.Ledger.Conway.ImpTest (ImpTestM, impAnn, impGlobalsL, tryRunImpRule)
 import Test.Cardano.Ledger.Imp.Common
 import UnliftIO (MonadIO (..), evaluateDeep)
 
 conformsToImpl ::
   forall rule era.
-  ExecSpecRule rule era =>
+  (ExecSpecRule rule era, ToExpr (Event (EraRule rule era))) =>
   Gen (ExecContext rule era, TRC (EraRule rule era)) ->
   Property
-conformsToImpl genInputs = property @(ImpTestM era Property) . (`runContT` pure) $ do
+conformsToImpl genInputs = property @(ImpTestM era ()) . (`runContT` pure) $ do
   let
     deepEvalAnn s = "Deep evaluating " <> s
     deepEval x s = do
@@ -39,7 +40,9 @@ conformsToImpl genInputs = property @(ImpTestM era Property) . (`runContT` pure)
   deepEval env "environment"
   deepEval st "state"
   deepEval sig "signal"
-  pure $ testConformance @rule @era ctx trc
+  impRes <- lift $ tryRunImpRule @rule @era env st sig
+  globals <- lift $ use impGlobalsL
+  lift $ testConformance @rule @era globals trc ctx impRes
 
 genFromBundle_ ::
   ( HasSpec (Environment (EraRule rule era))
@@ -72,6 +75,7 @@ genFromBundle ConstrainedGeneratorBundle {..} genExecContext = do
 conformsToImplConstrained ::
   forall ctx rule era.
   ( ExecSpecRule rule era
+  , ToExpr (Event (EraRule rule era))
   , HasSpec (Environment (EraRule rule era))
   , HasSpec (State (EraRule rule era))
   ) =>
@@ -88,6 +92,7 @@ conformsToImplConstrained bundle genExecContext =
 
 conformsToImplConstrained_ ::
   ( ExecSpecRule rule era
+  , ToExpr (Event (EraRule rule era))
   , HasSpec (Environment (EraRule rule era))
   , HasSpec (State (EraRule rule era))
   , Arbitrary (ExecContext rule era)
