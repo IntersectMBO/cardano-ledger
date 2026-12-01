@@ -11,8 +11,8 @@ module Test.Cardano.Ledger.Api.State.Imp.QuerySpec where
 
 import Cardano.Crypto.DSIGN (createPossessionProofDSIGN)
 import Cardano.Crypto.Leios (
-  coerceLeiosVerificationKey,
   deriveLeiosVerificationKey,
+  unproveLeiosVerificationKey,
  )
 import Cardano.Ledger.Api.State.Query (
   CommitteeMemberState (..),
@@ -497,7 +497,7 @@ stakePoolStateSpec = withImpInitEachEraVersion (Proxy @era) $
       let poolId = sppId stakePoolParams
           verificationKey = deriveLeiosVerificationKey signing
           proof = createPossessionProofDSIGN signing
-          blsKey = BlsKey (coerceLeiosVerificationKey verificationKey) proof
+          blsKey = BlsKey (unproveLeiosVerificationKey verificationKey) proof
           registeredStakePoolParams = stakePoolParams {sppBlsKey = SJust blsKey}
       submitPoolCert $ RegPoolTxCert registeredStakePoolParams
       currentEpochNo <- getsNES nesELL

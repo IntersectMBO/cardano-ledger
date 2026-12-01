@@ -9,9 +9,9 @@ module Test.Cardano.Ledger.Dijkstra.Imp.PoolSpec (spec, dijkstraOnlySpec) where
 
 import Cardano.Crypto.DSIGN (createPossessionProofDSIGN)
 import Cardano.Crypto.Leios (
-  coerceLeiosVerificationKey,
   deriveLeiosVerificationKey,
   unLeiosVerificationKey,
+  unproveLeiosVerificationKey,
  )
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Coin (Coin (..))
@@ -392,7 +392,7 @@ spec = describe "POOL" $ do
         signing <- arbitrary
         let verificationKey = deriveLeiosVerificationKey signing
             proof = createPossessionProofDSIGN signing
-            blsKey = BlsKey (coerceLeiosVerificationKey verificationKey) proof
+            blsKey = BlsKey (unproveLeiosVerificationKey verificationKey) proof
         pure (verificationKey, blsKey)
 
     it "registers a pool with a valid BLS key and proof of possession" $ do

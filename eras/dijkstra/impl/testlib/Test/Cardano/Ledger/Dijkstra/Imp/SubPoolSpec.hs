@@ -7,7 +7,7 @@
 module Test.Cardano.Ledger.Dijkstra.Imp.SubPoolSpec (spec) where
 
 import Cardano.Crypto.Hash.Class (hashSize)
-import Cardano.Crypto.Leios (coerceLeiosVerificationKey, unLeiosVerificationKey)
+import Cardano.Crypto.Leios (unLeiosVerificationKey, unproveLeiosVerificationKey)
 import Cardano.Ledger.Address (accountAddressIdL, accountAddressNetworkIdL)
 import Cardano.Ledger.BaseTypes (
   EpochInterval (..),
@@ -53,7 +53,7 @@ expectStakePoolParams ::
 expectStakePoolParams kh expected = impAnn "expectStakePoolParams" $ do
   actual <- lookupStakePoolParams kh
   let sppAccountIdL = sppAccountAddressL . accountAddressIdL
-      spsBlsPubKeyL = spsBlsKeyL . to (fmap $ coerceLeiosVerificationKey . bksKey)
+      spsBlsPubKeyL = spsBlsKeyL . to (fmap $ unproveLeiosVerificationKey . bksKey)
       sppBlsPubKeyL = sppBlsKeyL . to (fmap blsPubKey)
   impAnn "accountId" $
     (view spsAccountIdL <$> actual) `shouldBeExpr` (view sppAccountIdL <$> expected)

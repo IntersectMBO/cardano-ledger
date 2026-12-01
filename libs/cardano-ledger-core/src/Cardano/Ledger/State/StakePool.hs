@@ -103,7 +103,7 @@ import Cardano.Crypto.Leios (
   LeiosProofOfPossession,
   LeiosVerificationKey,
   unLeiosVerificationKey,
-  unsafeCoerceLeiosVerificationKey,
+  unsafeProveLeiosVerificationKey,
  )
 import Cardano.Ledger.Address (AccountAddress (..), AccountId (..))
 import Cardano.Ledger.BaseTypes (
@@ -310,7 +310,7 @@ instance Default StakePoolState where
 --
 -- WARNING: It's assumed that the BLS key proof-of-possession has already been validated
 -- and it's therefore acceptable to coerce the public key from unproven to proven using
--- `unsafeCoerceLeiosVerificationKey`.
+-- `unsafeProveLeiosVerificationKey`.
 mkStakePoolState ::
   -- | The registration epoch recorded for a voting key that is new to the pool; its
   -- lifetime is counted from here.
@@ -344,7 +344,7 @@ mkStakePoolState epochNo mbCurrentBlsKeyState deposit delegators spp =
       , unLeiosVerificationKey (bksKey currentBlsKeyState) == unLeiosVerificationKey (blsPubKey newBlsKey) =
           currentBlsKeyState
       | otherwise = do
-          let blsk = unsafeCoerceLeiosVerificationKey $ blsPubKey newBlsKey
+          let blsk = unsafeProveLeiosVerificationKey $ blsPubKey newBlsKey
            in BlsKeyState {bksKey = blsk, bksRegisteredIn = epochNo}
 
 -- | Convert 'StakePoolState' back to 'StakePoolParams' by providing the pool ID.

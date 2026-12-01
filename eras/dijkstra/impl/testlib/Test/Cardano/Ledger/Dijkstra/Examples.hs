@@ -33,8 +33,8 @@ import Cardano.Crypto.Leios (
   LeiosSigningKey,
   LeiosVerificationKey,
   ProvenPossession,
-  coerceLeiosVerificationKey,
   deriveLeiosVerificationKey,
+  unproveLeiosVerificationKey,
  )
 import Cardano.Crypto.Seed (mkSeedFromBytes)
 import Cardano.Ledger.Address (DirectDeposits (..))
@@ -418,7 +418,7 @@ exampleDijkstraOnwardsEraPParamsUpdate =
 exampleBlsKey :: BlsKey
 exampleBlsKey =
   BlsKey
-    { blsPubKey = coerceLeiosVerificationKey exampleLeiosVerificationKey
+    { blsPubKey = unproveLeiosVerificationKey exampleLeiosVerificationKey
     , blsPossessionProof = createPossessionProofDSIGN exampleLeiosSigningKey
     }
 

@@ -27,8 +27,8 @@ source-repository-package
 source-repository-package
   type: git
   location: https://github.com/IntersectMBO/cardano-base.git
-  --sha256: sha256-P1X2qTuQK78n2xAQaUPnhTUKONv8GX22lzGFm/RsDLc=
-  tag: 14485d0a1320bb496451779cd90fc5b58a348da5
+  --sha256: sha256-Lq9PMyNfA0tYsMUATFeVlt2OlL6dhz42EaWyH+LnTos=
+  tag: 846b2a6d712c1a208f3c4bc21b1dca30ad8190e5
   subdir:
     base-deriving-via
     cardano-base
