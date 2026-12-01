@@ -106,8 +106,12 @@ ebReferencesRule ::
   Proxy era ->
   Rule
 ebReferencesRule pname p =
-  comment "Transaction hash to transaction size in bytes" $
-    pname
+  comment
+    [str| Transaction hash to transaction size in bytes, where the size is that of
+        | the transaction as encoded in a block body, including the is_valid flag.
+        | This is one byte more than the size the transaction fee is based on.
+        |]
+    $ pname
       =.= huddleRule2 @"nonempty_omap" p (huddleRule @"hash32" p) (VUInt `sized` (4 :: Word64))
 
 nonemptyOMap :: (IsType0 k, IsType0 v) => Proxy "nonempty_omap" -> k -> v -> GRuleCall
