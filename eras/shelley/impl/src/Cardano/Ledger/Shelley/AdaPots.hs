@@ -134,7 +134,7 @@ instance Show Produced where
 -- | Compute the Coin part of what is consumed by a TxBody, itemized as a 'Consume'
 consumedTxBody ::
   (EraTxBody era, EraCertState era) =>
-  TxBody l era ->
+  TxBody TopTx era ->
   PParams era ->
   CertState era ->
   UTxO era ->

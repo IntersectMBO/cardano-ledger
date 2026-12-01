@@ -60,22 +60,24 @@ dijkstraCertsTotalDepositsTxBody pp certState topTxBody =
     isPoolReg = (`Map.member` psStakePools (conwayCertPState certState))
 
 -- | Total refunds for a transaction, summed across the top-level tx and its subtransactions
+-- TODO: only for TopTx
 dijkstraCertsTotalRefundsTxBody ::
   forall era l.
   ( EraTx era
   , DijkstraEraTxBody era
-  , STxLevel l era ~ STxBothLevels l era
+  -- , STxLevel l era ~ STxBothLevels l era
   ) =>
   PParams era ->
   Accounts era ->
-  TxBody l era ->
+  TxBody TopTx era ->
   Coin
-dijkstraCertsTotalRefundsTxBody pp _ txBody =
-  getTotalRefundsTxCerts pp (const Nothing) $
-    withBothTxLevels
-      txBody
-      ( \topTxBody ->
-          foldMap' (^. bodyTxL . certsTxBodyL) (topTxBody ^. subTransactionsTxBodyL)
-            <> (topTxBody ^. certsTxBodyL)
-      )
-      (^. certsTxBodyL)
+dijkstraCertsTotalRefundsTxBody pp _ txBody = undefined
+
+-- getTotalRefundsTxCerts pp (const Nothing) $
+--   withBothTxLevels
+--     txBody
+--     ( \topTxBody ->
+--         foldMap' (^. bodyTxL . certsTxBodyL) (topTxBody ^. subTransactionsTxBodyL)
+--           <> (topTxBody ^. certsTxBodyL)
+--     )
+--     (^. certsTxBodyL)
