@@ -2,7 +2,7 @@
 
 ## 1.24.0.0
 
-* Add `SafeToHash` instance for `ByteArray`
+* Add `SafeToHash` instance for `ByteArray` and lazy `ByteString`
 * Add optional `originalByteArray` to `SafeToHash`
 * Add `originalBytesSize32` to `Cardano.Ledger.Hashes`
 * Add `ebReferencesAnnouncementHashL` and `ebReferencesAnnouncementSizeL` to `Cardano.Ledger.Block`

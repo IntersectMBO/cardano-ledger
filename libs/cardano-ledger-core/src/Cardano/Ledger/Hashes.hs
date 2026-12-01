@@ -115,9 +115,11 @@ import Data.Aeson (FromJSON (..), FromJSONKey, ToJSON (..), ToJSONKey, (.:), (.=
 import qualified Data.Aeson as Aeson
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as BS (length)
+import qualified Data.ByteString.Lazy as BSL
 import Data.ByteString.Short (ShortByteString)
 import qualified Data.ByteString.Short as SBS (length)
 import Data.Default (Default (..))
+import Data.Int (Int64)
 import Data.Map.Strict (Map)
 import Data.MemPack
 import Data.Primitive.ByteArray (ByteArray, sizeofByteArray)
@@ -396,7 +398,7 @@ class SafeToHash t where
 
   -- | Number of bytes in 'originalBytes'.
   --
-  -- Default implementation only needs to be overwritten when the instance defines
+  -- Default implementation only needs to be overridden when the instance defines
   -- `originalByteArray` or there is another way to get the size more efficiently than going through
   -- the `ByteString`, eg. size is known statically, like for hashes for instance.
   originalBytesSize :: t -> Int
@@ -417,6 +419,22 @@ instance SafeToHash ShortByteString where
 
 instance SafeToHash ByteString where
   originalBytes x = x
+
+instance SafeToHash BSL.ByteString where
+  originalBytes = BSL.toStrict
+
+  -- TODO: switch to `Cardano.Base.Bytes.byteArrayFromLazyByteString`, once `cardano-base-0.1.8` is released
+  originalByteArray = byteArrayFromByteString . BSL.toStrict
+  originalBytesSize = fromIntegral @Int64 @Int . BSL.length
+  makeHashWithExplicitProxys p lbs =
+    case BSL.toChunks lbs of
+      -- Common case of a single chunk lazy ByteString will likely be faster to process without
+      -- using incremental interface
+      [chunk] -> makeHashWithExplicitProxys p chunk
+      chunks ->
+        SafeHash . snd $
+          Hash.withHashContextST @HASH $ \ctx ->
+            mapM_ (Hash.hashUpdate ctx) chunks
 
 -- | Hash of a hash. Hash is always safe to hash. Do you even hash?
 instance Hash.HashAlgorithm h => SafeToHash (Hash.Hash h i) where
