@@ -45,6 +45,7 @@ module Cardano.Ledger.State.SnapShots (
   ssActiveStakeL,
   msSnapShotL,
   ssSnapShotL,
+  msLeiosCommitteeG,
   ssLeiosCommitteeL,
   gsSnapShotL,
 ) where
@@ -120,7 +121,7 @@ import qualified Data.Vector as V
 import qualified Data.Vector.Generic as VG
 import Data.Word (Word16)
 import GHC.Generics (Generic)
-import Lens.Micro (Lens', lens, (&), (^.), _1)
+import Lens.Micro (Lens', SimpleGetter, lens, to, (&), (^.), _1)
 import NoThunks.Class (AllowThunksIn (..), NoThunks (..))
 
 -- | Compute amount of stake each pool has. Any registered stake pool that has no stake will not be
@@ -726,6 +727,9 @@ ssSnapShotL = lens ssSnapShot (\ss u -> ss {ssSnapShot = u})
 
 ssLeiosCommitteeL :: Lens' SetSnapShot LeiosCommittee
 ssLeiosCommitteeL = lens ssLeiosCommittee (\ss u -> ss {ssLeiosCommittee = u})
+
+msLeiosCommitteeG :: SimpleGetter MarkSnapShot LeiosCommittee
+msLeiosCommitteeG = to msLeiosCommittee
 
 gsSnapShotL :: Lens' GoSnapShot SnapShot
 gsSnapShotL = lens gsSnapShot (\gs u -> gs {gsSnapShot = u})

@@ -2,6 +2,11 @@
 
 ## 0.6.0.0
 
+* Move the activation of future stake pool parameters, except those of retiring stake pools, from `POOLREAP` to the new `POOLUPDATE` rule, which runs after `SNAP`, so that delegators get an entire epoch to respond to the changes:
+  - Add `Cardano.Ledger.Dijkstra.Rules.PoolUpdate` module, with `recomputedKeyHashes` and `renderKeyHashes`
+  - Add `POOLUPDATE` and the `EraRule "POOLUPDATE" DijkstraEra` type instance to `Cardano.Ledger.Dijkstra.Era`
+  - Add `Embed (POOLUPDATE era) (EPOCH era)` instance
+  - Add `Embed (EraRule "POOLUPDATE" era) (EPOCH era)` and the `Environment`, `State` and `Signal` equalities for `EraRule "POOLUPDATE" era` to the `STS (EPOCH era)` instance
 * Enforce the `ppMaxEndorserBlockTxsSizeL`, `ppMaxEndorserBlockExUnitsL` and `ppMaxRefScriptSizePerEndorserBlockL` limits in the `EBLEDGERS` rule, stopping at the first failing transaction:
   - Add `EbTxsSizeTooBig`, `EbExUnitsTooBig` and `EbRefScriptsSizeTooBig` to `Cardano.Ledger.Dijkstra.Rules.EbLedgers`, and `InjectRuleFailure "EBLEDGERS"` and `InjectRuleFailure "EB"` instances for them
   - Add `validateEbTxsSize`, `validateEbExUnits` and `validateEbRefScriptsSize` to `Cardano.Ledger.Dijkstra.Rules.EbLedgers`
@@ -87,6 +92,7 @@
 
 ### `testlib`
 
+* Add `Test.Cardano.Ledger.Dijkstra.Imp.EpochSpec`
 * Add `InjectRuleFailure "EB"` superclasses for `EbTxsSizeTooBig`, `EbExUnitsTooBig` and `EbRefScriptsSizeTooBig` to `DijkstraEraImp`, and `Arbitrary` and `ToExpr` instances for them
 * Add `announceEndorserBlock`
 * Add `InjectRuleFailure "EB"` superclasses for `EbWasNotAnnounced`, `EbReferencesSizeTooBig`, `EbAnnouncementSlotMismatch`, `EbAnnouncementHashMismatch`, `EbAnnouncementSizeMismatch` and `EbAlreadyApplied`, and the `Show (PredicateFailure (EraRule "EBLEDGERS" era))` superclass, to `DijkstraEraImp`

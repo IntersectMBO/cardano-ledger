@@ -51,9 +51,10 @@ import Cardano.Ledger.Conway.Rules (
   updateNumDormantEpochs,
  )
 import Cardano.Ledger.Conway.State
-import Cardano.Ledger.Dijkstra.Era (EPOCH, POOLREAP, SNAP)
+import Cardano.Ledger.Dijkstra.Era (EPOCH, POOLREAP, POOLUPDATE, SNAP)
 import Cardano.Ledger.Dijkstra.PParams (DijkstraEraPParams)
 import Cardano.Ledger.Dijkstra.Rules.PoolReap ()
+import Cardano.Ledger.Dijkstra.Rules.PoolUpdate ()
 import Cardano.Ledger.Dijkstra.Rules.Snap ()
 import Cardano.Ledger.Shelley.LedgerState (
   EpochState (..),
@@ -105,6 +106,10 @@ instance
   , Environment (EraRule "POOLREAP" era) ~ ()
   , State (EraRule "POOLREAP" era) ~ Shelley.ShelleyPoolreapState era
   , Signal (EraRule "POOLREAP" era) ~ EpochNo
+  , Embed (EraRule "POOLUPDATE" era) (EPOCH era)
+  , Environment (EraRule "POOLUPDATE" era) ~ ()
+  , State (EraRule "POOLUPDATE" era) ~ PState era
+  , Signal (EraRule "POOLUPDATE" era) ~ EpochNo
   , Embed (EraRule "RATIFY" era) (EPOCH era)
   , Environment (EraRule "RATIFY" era) ~ RatifyEnv era
   , GovState era ~ ConwayGovState era
@@ -138,6 +143,10 @@ epochTransition ::
   , Environment (EraRule "POOLREAP" era) ~ ()
   , State (EraRule "POOLREAP" era) ~ Shelley.ShelleyPoolreapState era
   , Signal (EraRule "POOLREAP" era) ~ EpochNo
+  , Embed (EraRule "POOLUPDATE" era) (EPOCH era)
+  , Environment (EraRule "POOLUPDATE" era) ~ ()
+  , State (EraRule "POOLUPDATE" era) ~ PState era
+  , Signal (EraRule "POOLUPDATE" era) ~ EpochNo
   , Embed (EraRule "RATIFY" era) (EPOCH era)
   , Environment (EraRule "RATIFY" era) ~ RatifyEnv era
   , State (EraRule "RATIFY" era) ~ RatifyState era
@@ -166,6 +175,13 @@ epochTransition = do
       utxoState0 = lsUTxOState ledgerState0
       certState0 = ledgerState0 ^. lsCertStateL
       vState = certState0 ^. certVStateL
+  -- The stake pools that retire at this epoch boundary adopt their future
+  -- parameters and retire in POOLREAP, before SNAP, so the mark snapshot no
+  -- longer has them. The future parameters of all other stake pools stay
+  -- pending until POOLUPDATE runs after SNAP, so until then the pool state
+  -- still holds them. Governance, HARDFORK and SNAP, which run in between, must
+  -- keep the invariants of `psVRFKeyHashes` and `psBlsKeyHashes` with those
+  -- parameters pending.
   Shelley.PoolreapState utxoState1 chainAccountState1 certState1 <-
     trans @(EraRule "POOLREAP" era) $
       TRC ((), Shelley.PoolreapState utxoState0 chainAccountState0 certState0, eNo)
@@ -226,6 +242,12 @@ epochTransition = do
         & chainAccountStateL .~ chainAccountState3
         & esLStateL .~ ledgerState1
   tellEvent $ EpochBoundaryRatifyState ratifyState
+  -- HARDFORK runs while the future parameters of the remaining stake pools are
+  -- still pending (see POOLREAP above), so any step it takes on the pool state
+  -- has to account for `psFutureStakePoolParams`. Conway's
+  -- `oldPopulateVRFKeyHashes`, adds to the existing counts of `psVRFKeyHashes`
+  -- and counts a future VRF key hash even when it is the active one, which
+  -- would break the invariant here. It is unreachable in Dijkstra.
   epochState2 <- do
     let curPv = epochState1 ^. curPParamsEpochStateL . ppProtocolVersionL
     if curPv /= epochState1 ^. prevPParamsEpochStateL . ppProtocolVersionL
@@ -238,9 +260,19 @@ epochTransition = do
         , snapshots0
         , eNo
         )
+  -- Stake pools adopt their future parameters only after the mark snapshot is taken, which
+  -- gives their delegators an entire epoch to respond to the changes, as the Shelley
+  -- specification promises. The fresh DRep pulser takes its copy of the stake pools after
+  -- that, just like in Conway.
+  pState <-
+    trans @(EraRule "POOLUPDATE" era) $
+      TRC ((), epochState2 ^. esLStateL . lsCertStateL . certPStateL, eNo)
   let
     stakePoolDistr = msStakePoolDistr (ssStakeMark snapshots1)
-    epochState3 = epochState2 & esSnapshotsL .~ snapshots1
+    epochState3 =
+      epochState2
+        & esSnapshotsL .~ snapshots1
+        & esLStateL . lsCertStateL . certPStateL .~ pState
   liftSTS $ setFreshDRepPulsingState eNo stakePoolDistr epochState3
 
 instance
@@ -252,6 +284,15 @@ instance
   where
   wrapFailed = \case {}
   wrapEvent = PoolReapEvent
+
+instance
+  ( Era era
+  , STS (POOLUPDATE era)
+  ) =>
+  Embed (POOLUPDATE era) (EPOCH era)
+  where
+  wrapFailed = \case {}
+  wrapEvent = absurd
 
 instance
   ( EraTxOut era
