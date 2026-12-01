@@ -101,7 +101,8 @@ import Cardano.Crypto.DSIGN (hashVerKeyDSIGN)
 import Cardano.Crypto.Leios (
   IsPossessionProven (..),
   LeiosProofOfPossession,
-  LeiosVerificationKey (unLeiosVerificationKey),
+  LeiosVerificationKey,
+  unLeiosVerificationKey,
   unsafeCoerceLeiosVerificationKey,
  )
 import Cardano.Ledger.Address (AccountAddress (..), AccountId (..))

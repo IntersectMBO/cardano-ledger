@@ -22,7 +22,7 @@ import Cardano.Crypto.DSIGN (
   DSIGNAlgorithm,
   VerKeyDSIGN,
  )
-import Cardano.Crypto.Leios (LeiosVerificationKey (unLeiosVerificationKey))
+import Cardano.Crypto.Leios (unLeiosVerificationKey)
 import Cardano.Ledger.Address
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Binary (rawEncodeFixedSized)
