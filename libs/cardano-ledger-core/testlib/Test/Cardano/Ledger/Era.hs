@@ -1,7 +1,10 @@
 {-# LANGUAGE AllowAmbiguousTypes #-}
+{-# LANGUAGE ConstrainedClassMethods #-}
 {-# LANGUAGE DataKinds #-}
+{-# LANGUAGE DefaultSignatures #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE QuantifiedConstraints #-}
+{-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
@@ -25,6 +28,7 @@ import Cardano.Ledger.Plutus (CostModels)
 import Cardano.Ledger.State
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Functor.Identity
+import Data.Kind (Type, Constraint)
 import qualified Data.Map.Strict as Map
 import Data.Typeable
 import GHC.TypeLits (Symbol, symbolVal)
@@ -140,7 +144,24 @@ class
   -- | Example PParamsUpdate used for testing. All possible fields must be set.
   examplePParamsUpdate :: PParamsUpdate era
 
-class EraTest era => EraSpec era where
+class (EraTest era, EraSpecConstraint era era) => EraSpec era where
+  -- | This type family should always be set to `[EraName]EraTest` type class upon instantiation
+  type EraSpecConstraint era :: Type -> Constraint
+  type EraSpecConstraint era = EraTest
+
+  -- | Spec that is applicable to current and all prior eras. Must not be overridden, except for Shelley era.
+  allErasSpec :: (forall anyEra. EraSpecConstraint era anyEra => Proxy anyEra -> Spec)
+  default allErasSpec ::
+    EraSpec (PreviousEra era) =>
+    (forall anyEra. (EraSpecConstraint (PreviousEra era) anyEra, EraSpecConstraint era anyEra) => Proxy anyEra -> Spec)
+  allErasSpec anyEra = do
+    allErasSpec @(PreviousEra era) anyEra
+    eraOnwardsSpec @era anyEra
+
+  -- | Every spec that is applicable to current era and all eras that will follow
+  eraOnwardsSpec :: EraSpecConstraint era anyEra => Proxy anyEra -> Spec
+  eraOnwardsSpec = \_ -> pure ()
+
   -- | All of Imp spec that is applicable to this era
   eraImpSpec :: Proxy era -> Spec
 
@@ -155,7 +176,9 @@ ledgerEraTestMain ::
 ledgerEraTestMain extraEraSpec =
   ledgerTestMain $
     describe (eraName @era) $ do
-      describe "Imp" $ eraImpSpec (Proxy @era)
+      describe "EraSpec" $ do
+        allErasSpec @era (Proxy @era)
+        describe "Imp" $ eraImpSpec (Proxy @era)
       describe "Binary" $ do
         describe "RoundTrip" $ do
           describe "Predicate Failures" $

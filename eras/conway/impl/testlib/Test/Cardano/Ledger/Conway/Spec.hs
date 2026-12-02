@@ -12,6 +12,7 @@ module Test.Cardano.Ledger.Conway.Spec (spec) where
 import Cardano.Ledger.Conway (ConwayEra)
 import qualified Test.Cardano.Ledger.Alonzo.Binary.CostModelsSpec as CostModelsSpec
 import qualified Test.Cardano.Ledger.Alonzo.Binary.TxWitsSpec as TxWitsSpec
+import Test.Cardano.Ledger.Babbage.Spec ()
 import qualified Test.Cardano.Ledger.Babbage.TxInfoSpec as BabbageTxInfo
 import Test.Cardano.Ledger.Common
 import qualified Test.Cardano.Ledger.Conway.Binary.Golden as Golden
