@@ -731,6 +731,8 @@ mkMaybeTaggedSet pname n = binding $ \x ->
       let
         validateInner t = do
           elems <- validateArrayTerm t
+          unless (length elems >= n) $
+            fail "not enough elements"
           unless (length elems == length (nubOrd elems)) $
             fail "not all elements are unique"
           traverse_ (validateFromGRef ref) elems

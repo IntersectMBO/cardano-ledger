@@ -128,13 +128,13 @@ antiVectorOfUniqueBy eq n gen = do
   disallowDuplicates <- faultyBool True
   let
     triesPerElement = 10 :: Int
+    tryGenSingle m elems = do
+      x <- gen
+      guardBranch $ not $ disallowDuplicates && any (eq x) elems
+      go (m - 1) triesPerElement (x : elems)
     go _ 0 _ = pure Nothing
     go m tries elems
-      | m > 0 = do
-          x <- gen
-          if disallowDuplicates && any (eq x) elems
-            then go m (tries - 1) elems
-            else go (m - 1) triesPerElement (x : elems)
+      | m > 0 = tryGenSingle m elems `branch` go m (tries - 1) elems
       | otherwise = pure (Just elems)
   go n triesPerElement []
 

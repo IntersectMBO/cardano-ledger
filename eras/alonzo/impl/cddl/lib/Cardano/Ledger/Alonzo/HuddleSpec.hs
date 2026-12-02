@@ -82,10 +82,20 @@ positiveIntervalRule pname p =
 -- (chunked) bytes, but the validator decodes `.cbor` contents with cborg's
 -- `decodeTerm`, which rejects them. Any generated chunked bignum would therefore
 -- be reported as invalid even though it decodes fine, so we never generate one.
+--
+-- TODO allow a leading 0x00 byte again once cuddle has a term representation
+-- that keeps the raw bignum bytes. The decoder limits the raw byte length to 64,
+-- but `decodeTerm` turns a bignum into an integer, so `validateBigInt` can only
+-- check its magnitude: a zapped 65-byte bignum starting with 0x00 fits in 64
+-- bytes and would be reported as valid.
 genBigInt :: Word64 -> Gen.CBORGen RuleTerm
 genBigInt t = do
   n <- Gen.sized $ \sz -> antiChoose (0, 64) (0, max 65 sz)
-  SingleTerm . TTagged t . TBytes <$> genNBytes n
+  SingleTerm . TTagged t . TBytes <$> genPayload n
+  where
+    genPayload n
+      | n <= 0 = pure mempty
+      | otherwise = BS.cons <$> choose (1, maxBound) <*> genNBytes (n - 1)
 
 -- | Validator for a bignum (tag 2 or 3).
 --

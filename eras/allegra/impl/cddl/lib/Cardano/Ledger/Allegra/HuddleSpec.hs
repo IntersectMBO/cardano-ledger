@@ -97,7 +97,7 @@ auxiliaryDataArrayRule ::
   ) =>
   Proxy "auxiliary_data_array" -> Proxy era -> Rule
 auxiliaryDataArrayRule pname p =
-  withOverrideCBORGen (forceDefinite =<<) $
+  withDefiniteOnly $
     pname
       =.= arr
         [ "transaction_metadata" ==> huddleRule @"metadata" p
@@ -386,4 +386,4 @@ instance Era era => HuddleRule1 "assoc_map" era where
       validator ref term = do
         assocMap <- validateMapTerm term
         let validateData = validateFromGRef ref
-        forM_ assocMap $ \(k, v) -> validateData k >> validateData v
+        withMap $ forM_ assocMap $ \(k, v) -> entry (validateData k) (validateData v)
