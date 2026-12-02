@@ -121,6 +121,10 @@ data EbReBuilderError era
     EbReBuilderTxHashMismatch !TxIx !(Mismatch RelEQ (SafeHash EraIndependentTx))
   | -- | The supplied transaction is not the size the references declare for it.
     EbReBuilderTxSizeMismatch !TxIx !(Mismatch RelEQ Word32)
+  | -- | No reference at this position: more transactions were supplied than the
+    -- announced references name. The position is an `Int` rather than a `TxIx`,
+    -- because it can also be out of `TxIx`'s range.
+    EbReBuilderNoSuchReference !Int
   | EbReBuilderTxsSizeTooBig !(EbTxsSizeTooBig era)
   | EbReBuilderExUnitsTooBig !(EbExUnitsTooBig era)
   | EbReBuilderRefScriptsSizeTooBig !(EbRefScriptsSizeTooBig era)
