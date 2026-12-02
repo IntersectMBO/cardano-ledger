@@ -22,6 +22,7 @@ import Cardano.Ledger.BaseTypes (
   EpochInterval (..),
   Exclusive (..),
   Inclusive (..),
+  Mismatch (..),
   StrictMaybe (..),
   addEpochInterval,
  )
@@ -31,6 +32,7 @@ import Cardano.Ledger.Credential (Credential (..), StakeReference (..))
 import Cardano.Ledger.Dijkstra.Core (
   AllegraEraTxBody (..),
   AlonzoEraTxWits (..),
+  AsIx (..),
   DijkstraEraTxBody (..),
   EraTx (..),
   EraTxBody (..),
@@ -42,22 +44,32 @@ import Cardano.Ledger.Dijkstra.Core (
   ppKeyDepositL,
   ppMaxTxExUnitsL,
   pattern DelegTxCert,
+  pattern GuardingPurpose,
+  pattern MintingPurpose,
   pattern UnRegDepositTxCert,
  )
-import Cardano.Ledger.Dijkstra.Rules (DijkstraUtxoPredFailure (..), EntitiesPredFailure (..))
+import Cardano.Ledger.Dijkstra.Rules (
+  DijkstraUtxoPredFailure (..),
+  DijkstraUtxowPredFailure (..),
+  EntitiesPredFailure (..),
+ )
 import Cardano.Ledger.Dijkstra.Scripts (AccountBalanceInterval (..), AccountBalanceIntervals (..))
+import Cardano.Ledger.Dijkstra.UTxO (dijkstraConsumed)
 import Cardano.Ledger.Keys (KeyHash, KeyRole (..))
 import Cardano.Ledger.Mary.Value (AssetName (..), MaryValue (..), MultiAsset (..), PolicyID (..))
 import Cardano.Ledger.Plutus (
+  Data (..),
   ExUnits (..),
   Language (..),
   PlutusLanguage,
   SLanguage,
   hashPlutusScript,
+  transScriptHash,
   withSLanguage,
  )
 import Cardano.Ledger.Plutus.TxInfo (transKeyHash)
 import Cardano.Ledger.Shelley.LedgerState (nesELL)
+import Cardano.Ledger.Shelley.UTxO (produced)
 import Cardano.Ledger.Slot (SlotNo)
 import Cardano.Ledger.Tools (ensureMinCoinTxOut)
 import Cardano.Ledger.TxIn (TxIn)
@@ -70,7 +82,8 @@ import qualified Data.Map.Strict as Map
 import qualified Data.OSet.Strict as OSet
 import qualified Data.Sequence.Strict as SSeq
 import qualified Data.Set as Set
-import Lens.Micro ((&), (.~), (^.))
+import qualified Data.Set.NonEmpty as NES
+import Lens.Micro ((%~), (&), (.~), (^.))
 import qualified PlutusLedgerApi.Common as P
 import qualified PlutusLedgerApi.V4 as PV4
 import Test.Cardano.Ledger.Common (SpecWith, describe, forM_, it)
@@ -85,6 +98,8 @@ import Test.Cardano.Ledger.Dijkstra.ImpTest (
   freshKeyAddrNoPtr_,
   freshKeyHash,
   getAccountBalance,
+  getPState,
+  getUTxO,
   getsNES,
   getsPParams,
   impAddPlutusScript,
@@ -92,11 +107,13 @@ import Test.Cardano.Ledger.Dijkstra.ImpTest (
   impEpochFirstSlot,
   impGetUTxO,
   impSlotToPOSIXTime,
+  mkTopTxWithSubTxs,
   passNEpochs,
   rederiveAddrTxWits,
   registerPool,
   registerStakeCredential,
   submitFailingTx,
+  submitFailingTxM,
   submitPhase2Invalid_,
   submitTxAnn,
   submitTxAnn_,
@@ -107,6 +124,7 @@ import Test.Cardano.Ledger.Plutus (PlutusArgs (..), applyPlutusParams)
 import Test.Cardano.Ledger.Plutus.Examples (
   alwaysSucceedsNoDatum,
   inputSpendingGuard,
+  mintBurnSameTxScript,
   partialWithdrawalVestingScript,
   purposeIsWellformedNoDatum,
  )
@@ -254,6 +272,8 @@ spec = describe "UTXOS" $ do
         --   * unregistering the account: script fails. The registration deposit is therefore locked
         --     forever, even for the beneficiary.
         statelessVestingAccountSpec slang
+
+        mintBurnSameTxSpec slang
 
 data VestingAccount = VestingAccount
   { vaBeneficiary :: KeyHash Guard
@@ -515,3 +535,133 @@ statelessVestingAccountSpec slang = do
         & bodyTxL . guardsTxBodyL .~ OSet.singleton (KeyHashObj vaBeneficiary)
         -- The vesting script reads the current time from the lower bound of the validity interval
         & bodyTxL . vldtTxBodyL . invalidBeforeL .~ SJust slotNo
+
+-- Pre-Dijkstra, a tx has a single `mint` field, so a token cannot be minted and burned
+-- in the same tx. With sub-txs, each sub-tx has its own `mint` field, and value is conserved across
+-- the whole batch: mints count as produced and burns as consumed, summed over all sub-txs and the
+-- top-level tx. This test submits transactions where a token can be minted and burned in
+-- different sub-txs, but the net minted value across the whole transaction is
+-- zero. By consequence, no UTxO ever holds that minted token.
+mintBurnSameTxSpec ::
+  forall era l.
+  (DijkstraEraImp era, PlutusLanguage l) =>
+  SLanguage l ->
+  SpecWith (ImpInit (LedgerSpec era))
+mintBurnSameTxSpec slang = do
+  describe "mintBurnSameTx" $ do
+    describe "nominal scenario" $ do
+      it "mints in one sub-tx and burns in another" $ do
+        submitTxAnn_ "Mint in sub-tx 1, burn in sub-tx 2" $
+          mkMintBurnTopTx
+            [mkMintBurnSubTx [(defaultTokenName, 10)], mkMintBurnSubTx [(defaultTokenName, -10)]]
+      it "mints in a sub-tx and burns in the top-level tx" $ do
+        submitTxAnn_ "Mint in sub-tx 1, burn in the top-level tx" $
+          withMintTokens [(defaultTokenName, -10)] $
+            mkMintBurnTopTx [mkMintBurnSubTx [(defaultTokenName, 10)]]
+      it "burns in a sub-tx before minting in a later one" $ do
+        submitTxAnn_ "Burn in sub-tx 1, mint in sub-tx 2" $
+          mkMintBurnTopTx
+            [mkMintBurnSubTx [(defaultTokenName, -10)], mkMintBurnSubTx [(defaultTokenName, 10)]]
+      it "splits the burn over several sub-txs" $ do
+        submitTxAnn_ "Mint 10 in sub-tx 1, burn 4 and 6 in sub-txs 2 and 3" $
+          mkMintBurnTopTx
+            [ mkMintBurnSubTx [(defaultTokenName, 10)]
+            , mkMintBurnSubTx [(defaultTokenName, -4)]
+            , mkMintBurnSubTx [(defaultTokenName, -6)]
+            ]
+      it "mints several token names together and burns each in its own sub-tx" $ do
+        let tokenA = AssetName "tokenA"
+            tokenB = AssetName "tokenB"
+            mkMintTokensSubTx tokens = withMintTokens tokens $ mkBasicTx mkBasicTxBody
+        submitTxAnn_ "Mint tokenA and tokenB in sub-tx 1, burn them in sub-txs 2 and 3" $
+          mkMintBurnTopTx
+            [ mkMintTokensSubTx [(tokenA, 10), (tokenB, 5)]
+            , mkMintTokensSubTx [(tokenA, -10)]
+            , mkMintTokensSubTx [(tokenB, -5)]
+            ]
+    describe "negative scenarios" $ do
+      it "burns less than minted, with an output holding the rest: guard fails" $ do
+        addr <- freshKeyAddrNoPtr_
+        let mintIntoOutputSubTx =
+              mkMintBurnSubTx [(defaultTokenName, 10)]
+                & bodyTxL . outputsTxBodyL .~ [mkBasicTxOut addr (MaryValue mempty (mintedToken defaultTokenName 3))]
+        submitPhase2Invalid_ $
+          mkMintBurnTopTx [mintIntoOutputSubTx, mkMintBurnSubTx [(defaultTokenName, -7)]]
+      it "mints without burning, with an output holding the token: guard fails" $ do
+        addr <- freshKeyAddrNoPtr_
+        let mintIntoOutputSubTx =
+              mkMintBurnSubTx [(defaultTokenName, 10)]
+                & bodyTxL . outputsTxBodyL .~ [mkBasicTxOut addr (MaryValue mempty (mintedToken defaultTokenName 10))]
+        submitPhase2Invalid_ $ mkMintBurnTopTx [mintIntoOutputSubTx]
+      it "minting sub-tx without the guard in requiredTopLevelGuards: policy fails" $ do
+        let mintWithoutGuardSubTx = mkMintBurnSubTx [(defaultTokenName, 10)] & bodyTxL . requiredTopLevelGuardsTxBodyL .~ mempty
+        submitPhase2Invalid_ $
+          mkMintBurnTopTx [mintWithoutGuardSubTx, mkMintBurnSubTx [(defaultTokenName, -10)]]
+      it "burning top-level tx without the guard in requiredTopLevelGuards: policy fails" $ do
+        submitPhase2Invalid_ $
+          withMintTokens
+            [(defaultTokenName, -10)]
+            (mkMintBurnTopTx [mkMintBurnSubTx [(defaultTokenName, 10)]])
+            & bodyTxL . requiredTopLevelGuardsTxBodyL .~ mempty
+      it "guard run inside a sub-tx: guard fails" $ do
+        let guardedSubTx =
+              mkBasicTx mkBasicTxBody
+                & bodyTxL . guardsTxBodyL .~ [guardCred]
+                & witsTxL . rdmrsTxWitsL . unRedeemersL .~ Map.singleton (GuardingPurpose (AsIx 0)) unitRedeemer
+        submitPhase2Invalid_ $
+          mkMintBurnTopTx
+            [mkMintBurnSubTx [(defaultTokenName, 10)], mkMintBurnSubTx [(defaultTokenName, -10)], guardedSubTx]
+      it "guard missing from the top-level guards: MissingRequiredGuards" $ do
+        submitFailingTx
+          ( mkTopTxWithSubTxs
+              [mkMintBurnSubTx [(defaultTokenName, 10)], mkMintBurnSubTx [(defaultTokenName, -10)]]
+          )
+          [injectFailure $ MissingRequiredGuards $ NES.singleton guardCred]
+      it "burns more than minted: ValueNotConservedUTxO" $ do
+        submitFailingTxM
+          ( mkMintBurnTopTx
+              [mkMintBurnSubTx [(defaultTokenName, 10)], mkMintBurnSubTx [(defaultTokenName, -11)]]
+          )
+          $ \tx -> do
+            pp <- getsPParams id
+            utxo <- getUTxO
+            pState <- getPState
+            pure
+              [ injectFailure $
+                  ValueNotConservedUTxO
+                    Mismatch
+                      { mismatchSupplied = dijkstraConsumed pp utxo (tx ^. bodyTxL)
+                      , mismatchExpected = produced pp pState (tx ^. bodyTxL)
+                      }
+              ]
+  where
+    policyHash = hashPlutusScript $ mintBurnSameTxScript slang
+    guardCred = ScriptHashObj policyHash
+
+    -- The fixup gives every sub-tx redeemer, and the top-level guard redeemer, the whole
+    -- `ppMaxTxExUnitsL`, which exceeds the limit as soon as two scripts run in the batch. So the
+    -- redeemers are set explicitly with ExUnits that are still far more than the script needs
+    unitRedeemer :: (Data era, ExUnits)
+    unitRedeemer = (Data (P.Constr 0 []), ExUnits 1_000_000 100_000_000)
+
+    withMintTokens :: Map.Map AssetName Integer -> Tx level era -> Tx level era
+    withMintTokens tokens tx =
+      tx
+        & bodyTxL . mintTxBodyL .~ MultiAsset (Map.singleton (PolicyID policyHash) tokens)
+        & bodyTxL . requiredTopLevelGuardsTxBodyL
+          .~ Map.singleton guardCred (SJust (Data (PV4.toData (transScriptHash policyHash))))
+        & witsTxL . rdmrsTxWitsL . unRedeemersL %~ Map.insert (MintingPurpose (AsIx 0)) unitRedeemer
+
+    defaultTokenName = AssetName "token"
+
+    mintedToken :: AssetName -> Integer -> MultiAsset
+    mintedToken tokenName quantity = MultiAsset $ Map.singleton (PolicyID policyHash) $ Map.singleton tokenName quantity
+
+    mkMintBurnSubTx :: Map.Map AssetName Integer -> Tx SubTx era
+    mkMintBurnSubTx tokens = withMintTokens tokens $ mkBasicTx mkBasicTxBody
+
+    mkMintBurnTopTx :: [Tx SubTx era] -> Tx TopTx era
+    mkMintBurnTopTx subTxs =
+      mkTopTxWithSubTxs subTxs
+        & bodyTxL . guardsTxBodyL .~ [guardCred]
+        & witsTxL . rdmrsTxWitsL . unRedeemersL %~ Map.insert (GuardingPurpose (AsIx 0)) unitRedeemer
