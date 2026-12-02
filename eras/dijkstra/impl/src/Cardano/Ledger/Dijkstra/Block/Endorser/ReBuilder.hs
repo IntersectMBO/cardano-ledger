@@ -38,6 +38,7 @@ import Cardano.Ledger.Dijkstra.Block.Endorser (
  )
 import Cardano.Ledger.Dijkstra.Era (DijkstraEra)
 import Cardano.Ledger.Dijkstra.PParams (DijkstraEraPParams)
+import Cardano.Ledger.Dijkstra.Rules (PredicateFailure)
 import Cardano.Ledger.Dijkstra.Rules.Eb (
   EbAlreadyApplied (..),
   EbAnnouncementHashMismatch (..),
@@ -162,6 +163,8 @@ class
     EbReBuilderState era ->
     Either (EbReBuilderFinalizerError era) (EndorserBlock era, NewEpochState era)
 
+  mkEbReBuilderTxError :: NonEmpty (PredicateFailure (EraRule "LEDGER" era)) -> EbReBuilderTxError era
+
 instance EraEndorserBlockReBuilder DijkstraEra where
   newtype EbReBuilderTxError DijkstraEra
     = DijkstraEbReBuilderTxError (NonEmpty (DijkstraLedgerPredFailure DijkstraEra))
@@ -177,6 +180,7 @@ instance EraEndorserBlockReBuilder DijkstraEra where
   snocTxEbReBuilder = error "snocTxEbReBuilder: not implemented yet"
 
   finalizeEbReBuilder = finalizeEbReBuilderDijkstra
+  mkEbReBuilderTxError = DijkstraEbReBuilderTxError
 
 mkInitEbReBuilderStateDijkstra ::
   forall era.
