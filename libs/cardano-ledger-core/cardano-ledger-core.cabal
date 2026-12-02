@@ -208,7 +208,7 @@ library cddl
     cardano-ledger-binary,
     cardano-ledger-core,
     cborg,
-    cuddle >=1.9,
+    cuddle >=1.9.1,
     heredoc,
     mempack,
     quickcheck-transformer,

@@ -72,7 +72,12 @@ import qualified Prettyprinter.Render.Terminal as Ansi
 import System.Directory (createDirectoryIfMissing)
 import System.FilePath (takeDirectory)
 import System.IO (IOMode (..), hPutStrLn, withFile)
-import Test.AntiGen (ZapResult (..), prettyZapResult, runAntiGen, zapAntiGenResult)
+import Test.AntiGen (
+  prettyZapResult,
+  runAntiGen,
+  zapAntiGenResult,
+  zapLastZap,
+ )
 import Test.Cardano.Ledger.Binary (decoderEquivalenceExpectation)
 import Test.Cardano.Ledger.Binary.RoundTrip (
   RoundTripFailure (RoundTripFailure),
@@ -97,7 +102,6 @@ import Test.QuickCheck (
   Property,
   Testable (..),
   counterexample,
-  discard,
   forAll,
  )
 
@@ -197,54 +201,46 @@ huddleAntiCborProp ::
   HuddleEnv ->
   Property
 huddleAntiCborProp version ruleName env@HuddleEnv {heRoot} = property @(Gen Property) $ do
-  mTerm <- zapAntiGenResult 1 . runCBORGen (toGenConfig env) . generateFromName $ Name ruleName
-  case mTerm of
-    zr@ZapResult {..}
-      | zrZapped > 0 -> do
+  result <- zapAntiGenResult 1 . runCBORGen (toGenConfig env) . generateFromName $ Name ruleName
+  case zapLastZap result of
+    Nothing -> pure $ property $ expectationFailure "Failed to generate a valid initial value"
+    Just term -> do
+      let
+        encoding = toPlainEncoding version $ encodeTerm term
+        bs = CBOR.toStrictByteString encoding
+      case validateCBOR bs (Name ruleName) (mapIndex heRoot) of
+        -- cborg-level failure (e.g. twiddler turned a tag into a
+        -- bignum tag with a non-bytes body): the decoder will also
+        -- fail, which is exactly what a zap test is meant to detect.
+        --
+        -- It could also be argued that the correct thing to do here would
+        -- be to discard instead, since we're not really testing our decoders
+        -- but `cborg`'s decoders.
+        Left (DecodingFailed _) -> pure $ property ()
+        Left e@LeftoverBytes {} -> pure . property . expectationFailure $ show e
+        Left e@RuleDoesNotExist {} -> pure . property . expectationFailure $ show e
+        Right (Evidenced SInvalid trc) -> do
           let
-            encoding = toPlainEncoding version $ encodeTerm zrValue
-            bs = CBOR.toStrictByteString encoding
-          case validateCBOR bs (Name ruleName) (mapIndex heRoot) of
-            -- cborg-level failure (e.g. twiddler turned a tag into a
-            -- bignum tag with a non-bytes body): the decoder will also
-            -- fail, which is exactly what a zap test is meant to detect.
-            --
-            -- It could also be argued that the correct thing to do here would
-            -- be to discard instead, since we're not really testing our decoders
-            -- but `cborg`'s decoders.
-            Left (DecodingFailed _) -> pure $ property ()
-            Left e@LeftoverBytes {} -> pure . property . expectationFailure $ show e
-            Left e@RuleDoesNotExist {} -> pure . property . expectationFailure $ show e
-            Right (Evidenced SInvalid trc) -> do
-              let
-                errMsg =
-                  unlines
-                    [ "Generated term:"
-                    , prettyHexEnc encoding
-                    , mempty
-                    , "Validation result:"
-                    , showStepTrace trc
-                    , mempty
-                    , T.unpack $ prettyZapResult zr
-                    , mempty
-                    , "Decoding succeeded, expected failure"
-                    ]
-              pure . counterexample errMsg . isLeft $ decodeFull' @a version bs
-            Right (Evidenced SValid trc) -> pure . property $ expectationFailure errMsg
-              where
-                errMsg =
-                  unlines
-                    [ "Generated term:"
-                    , prettyHexEnc encoding
-                    , mempty
-                    , "Validation result:"
-                    , showStepTrace trc
-                    , mempty
-                    , T.unpack $ prettyZapResult zr
-                    , mempty
-                    , "The zapper generated a valid example"
-                    ]
-      | otherwise -> discard
+          pure . counterexample (errMsg encoding trc "Decoding succeeded, expected failure") . isLeft $
+            decodeFull' @a version bs
+        Right (Evidenced SValid trc) ->
+          pure . property $
+            expectationFailure $
+              errMsg encoding trc "The zapper generated a valid example"
+      where
+        errMsg :: CBOR.Encoding -> StepTrace b v -> String -> String
+        errMsg encoding trc msg =
+          unlines
+            [ "Generated term:"
+            , prettyHexEnc encoding
+            , mempty
+            , "Validation result:"
+            , showStepTrace trc
+            , mempty
+            , T.unpack $ prettyZapResult result
+            , mempty
+            , msg
+            ]
 
 huddleAntiCborSpec ::
   forall a.

@@ -118,7 +118,7 @@ library testlib
   build-depends:
     ImpSpec,
     QuickCheck,
-    antigen ^>=0.5,
+    antigen ^>=0.6,
     base,
     base16-bytestring,
     bytestring,
@@ -132,7 +132,7 @@ library testlib
     cardano-strict-containers,
     cborg,
     containers,
-    cuddle >=1.9,
+    cuddle >=1.9.1,
     directory,
     filepath,
     formatting,

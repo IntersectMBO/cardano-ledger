@@ -143,11 +143,11 @@ emitSample tries opts env ruleName sampleIx
       let cborGen = runCBORGen (toGenConfig env) (generateFromName (Name ruleName))
           gen = zapAntiGenResult (fromMaybe 0 (gcboZap opts)) cborGen
           retry = emitSample (tries + 1) opts env ruleName sampleIx
-      ZapResult {zrValue, zrZapped} <- case gcboSeed opts of
+      _result <- case gcboSeed opts of
         Nothing -> generate gen
         Just seed -> pure $ unGen gen (mkQCGen (seed + sampleIx + gcboCount opts * tries)) 30
       let
-        bs = CBOR.toStrictByteString (CBOR.encodeTerm zrValue)
+        bs = CBOR.toStrictByteString (CBOR.encodeTerm undefined)
         outputBinary
           | gcboBinary opts = BS.hPut stdout bs
           | otherwise = BS8.putStrLn (Base16.encode bs)
@@ -155,7 +155,7 @@ emitSample tries opts env ruleName sampleIx
       case gcboZap opts of
         Just nZaps
           | nZaps == 0 -> outputBinary
-          | zrZapped < nZaps ->
+          | undefined < nZaps ->
               warn "Warning: not enough decision points for the zapper to zap, retrying" >> retry
           | otherwise -> case validationResult of
               Left (RuleDoesNotExist n) -> dieWithInfo $ "Failed to validate because rule does not exist: " <> show n
