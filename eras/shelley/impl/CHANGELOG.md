@@ -53,6 +53,7 @@
 * Add `getPState`
 * Add `EraForecast` superclass to `ShelleyEraImp`, together with `Eq`, `ToExpr`, `NFData` and `Typeable` superclasses for the `TICKF` event
 * Add `ToExpr` instance for `ShelleyTickfEvent`
+* Add `fixupFeeOf` and `fixupMinFee`
 
 ## 1.20.0.0
 

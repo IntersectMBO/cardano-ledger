@@ -24,10 +24,9 @@ import Cardano.Ledger.TxIn
 import Control.Monad (forM)
 import qualified Data.Map.NonEmpty as NEM
 import qualified Data.Map.Strict as Map
-import Data.Ratio ((%))
 import qualified Data.Set as Set
 import qualified Data.Set.NonEmpty as NES
-import Lens.Micro (to, (%~), (&), (.~), (<>~), (^.))
+import Lens.Micro ((%~), (&), (.~), (<>~), (^.))
 import qualified PlutusLedgerApi.Common as P
 import Test.Cardano.Ledger.Alonzo.ImpTest
 import Test.Cardano.Ledger.Core.Utils
@@ -133,11 +132,9 @@ spec = describe "UTXO" $ do
                   & bodyTxL . inputsTxBodyL <>~ [scriptInput]
                   & bodyTxL . collateralInputsTxBodyL <>~ [collateralInput]
                   & auxDataTxL .~ SJust auxData
-          percentage <-
-            getsNES $ nesEsL . curPParamsEpochStateL . ppCollateralPercentageL . to toInteger
+          pp <- getsPParams id
           submitFailingTxM tx $ \txFixed -> do
-            let expectedCollateral =
-                  Coin . ceiling $ txFixed ^. bodyTxL . feeTxBodyL . to unCoin * percentage % 100
+            let expectedCollateral = requiredCollateral pp $ txFixed ^. bodyTxL . feeTxBodyL
             pure [injectFailure $ InsufficientCollateral (toDeltaCoin collateral) expectedCollateral]
 
         it "ScriptsNotPaidUTxO" $ do
@@ -174,12 +171,11 @@ spec = describe "UTXO" $ do
 
         it "NoCollateralInputs" $ do
           scriptInput <- produceScript . hashPlutusScript $ alwaysSucceedsWithDatum slang
-          percentage <- toInteger <$> getsPParams ppCollateralPercentageL
+          pp <- getsPParams id
           withPostFixup (rederiveAddrTxWits . (bodyTxL . collateralInputsTxBodyL .~ mempty)) $
             submitFailingTxM (mkBasicTx mkBasicTxBody & bodyTxL . inputsTxBodyL .~ [scriptInput]) $
               \txFixed -> do
-                let expectedCollateral =
-                      Coin . ceiling $ txFixed ^. bodyTxL . feeTxBodyL . to unCoin * percentage % 100
+                let expectedCollateral = requiredCollateral pp $ txFixed ^. bodyTxL . feeTxBodyL
                 pure
                   [ injectFailure $ InsufficientCollateral (DeltaCoin 0) expectedCollateral
                   , injectFailure NoCollateralInputs
