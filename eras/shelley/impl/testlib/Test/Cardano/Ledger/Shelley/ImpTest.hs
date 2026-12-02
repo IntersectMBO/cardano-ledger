@@ -77,7 +77,7 @@ module Test.Cardano.Ledger.Shelley.ImpTest (
   submitFailingSubsetTx,
   submitFailingSubsetTxM,
   trySubmitTx,
-  trySubmitMempoolTx,
+  tryApplyMempoolTx,
   tryReapplyMempoolTx,
   submitBlock_,
   submitBlock,
@@ -1572,13 +1572,13 @@ submitFailingSubsetTxM tx mkExpectedFailures = do
     significantSet
     expectedSet
 
--- | Submit a transaction through `applyTxWithFullValidation`, instead
+-- | Apply a transaction through `applyTxWithFullValidation`, instead
 -- of running the LEDGER rule directly.
-trySubmitMempoolTx ::
+tryApplyMempoolTx ::
   (HasCallStack, ShelleyEraImp era) =>
   Tx TopTx era ->
   ImpTestM era (Either (ApplyTxError era) (MempoolState era, ValidatedTx era))
-trySubmitMempoolTx tx = do
+tryApplyMempoolTx tx = do
   txFixed <- asks iteFixup >>= ($ tx)
   logToExpr txFixed
   withMempoolContext $ \globals mempoolEnv mempoolState ->

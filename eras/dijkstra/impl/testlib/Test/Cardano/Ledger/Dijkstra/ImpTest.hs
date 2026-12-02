@@ -388,7 +388,7 @@ submitFailingMempoolTx ::
   NonEmpty (DijkstraMempoolPredFailure era) ->
   ImpTestM era ()
 submitFailingMempoolTx tx expectedFailures = do
-  result <- trySubmitMempoolTx tx
+  result <- tryApplyMempoolTx tx
   expectMempoolRejection result expectedFailures
 
 -- | Expect the result of a mempool submission to be a rejection with exactly
