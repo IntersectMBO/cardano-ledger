@@ -936,7 +936,6 @@ data BatchAmounts = BatchAmounts
 genBatchOnlyBalancedAmounts :: ImpTestM era BatchAmounts
 genBatchOnlyBalancedAmounts = do
   -- we are restricted in the lower bound by min utxo size
-  -- and in the upper bound by the hardcoded collateral in `makeCollateralInput`
   m <- Coin <$> choose (1_000_000, 2_000_000)
   pure $ mkAmounts m
   where

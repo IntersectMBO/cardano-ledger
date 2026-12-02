@@ -149,6 +149,8 @@ module Test.Cardano.Ledger.Shelley.ImpTest (
   addRootTxIn,
   fixupTxOuts,
   fixupFees,
+  fixupFeeOf,
+  fixupMinFee,
   fixupAuxDataHash,
   impLookupNativeScript,
   impGetUTxO,
@@ -1328,16 +1330,13 @@ fixupFees txOriginal = impAnn "fixupFees" $ do
   pp <- getsNES $ nesEsL . curPParamsEpochStateL
   utxo <- getUTxO
   certState <- getsNES $ nesEsL . esLStateL . lsCertStateL
-  witsPState <- impWitsPState tx
   addr <-
     if eraProtVerLow @era < natVersion @12
       then freshKeyAddr_
       else
         -- Stake pointers are not allowed starting with Dijkstra
         freshKeyAddrNoPtr_
-  nativeScriptKeyPairs <- impNativeScriptKeyPairs tx
   let
-    nativeScriptKeyWits = Map.keysSet nativeScriptKeyPairs
     accounts = certState ^. certDStateL . accountsL
     consumedValue = shelleyConsumed pp accounts utxo (tx ^. bodyTxL)
     producedValue = produced pp (certState ^. certPStateL) (tx ^. bodyTxL)
@@ -1353,12 +1352,7 @@ fixupFees txOriginal = impAnn "fixupFees" $ do
     changeBeforeFeeTxOut = mkBasicTxOut addr (inject changeBeforeFee)
     txNoWits = tx & bodyTxL . outputsTxBodyL %~ (:|> changeBeforeFeeTxOut)
     outsBeforeFee = tx ^. bodyTxL . outputsTxBodyL
-    suppliedFee = txOriginal ^. bodyTxL . feeTxBodyL
-    fee0
-      | suppliedFee == zero =
-          calcMinFeeTxNativeScriptWits utxo pp witsPState txNoWits nativeScriptKeyWits
-      | otherwise = suppliedFee
-    fee = rationalToCoinViaCeiling $ coinToRational fee0 * (11 % 10)
+  fee <- fixupFeeOf txOriginal <$> fixupMinFee txNoWits
   logString "Validating change"
   change <- ensureNonNegativeCoin $ changeBeforeFeeTxOut ^. coinTxOutL <-> fee
   logToExpr change
@@ -1376,6 +1370,26 @@ fixupFees txOriginal = impAnn "fixupFees" $ do
             & bodyTxL . outputsTxBodyL .~ outsBeforeFee
             & bodyTxL . feeTxBodyL .~ (fee <> change)
   pure txWithFee
+
+-- | Fee that `fixupFees` sets on @tx@ when its minimum fee is @minFee@: the fee
+-- already set on @tx@, unless it is zero, plus a 10% margin.
+fixupFeeOf :: EraTx era => Tx TopTx era -> Coin -> Coin
+fixupFeeOf tx minFee = rationalToCoinViaCeiling $ coinToRational fee0 * (11 % 10)
+  where
+    suppliedFee = tx ^. bodyTxL . feeTxBodyL
+    fee0
+      | suppliedFee == zero = minFee
+      | otherwise = suppliedFee
+
+-- | Minimum fee that `fixupFees` charges for @tx@, including the key witnesses
+-- that the fixup adds to it later.
+fixupMinFee :: ShelleyEraImp era => Tx TopTx era -> ImpTestM era Coin
+fixupMinFee tx = do
+  pp <- getsPParams id
+  utxo <- getUTxO
+  witsPState <- impWitsPState tx
+  nativeScriptKeyPairs <- impNativeScriptKeyPairs tx
+  pure $ calcMinFeeTxNativeScriptWits utxo pp witsPState tx $ Map.keysSet nativeScriptKeyPairs
 
 -- | Adds an auxiliary data hash if auxiliary data present, while the hash of it is not.
 fixupAuxDataHash :: (EraTx era, Applicative m) => Tx l era -> m (Tx l era)
