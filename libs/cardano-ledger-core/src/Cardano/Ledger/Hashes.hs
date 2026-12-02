@@ -29,7 +29,6 @@ module Cardano.Ledger.Hashes (
   -- $eraIndep
   EraIndependentTx,
   EraIndependentTxBody,
-  EraIndependentTxWits,
   EraIndependentBlockHeader,
   EraIndependentBlockHeaderBody,
   EraIndependentBlockBody,
@@ -147,8 +146,6 @@ type HASH = Hash.Blake2b_256
 data EraIndependentTx
 
 data EraIndependentTxBody
-
-data EraIndependentTxWits
 
 data EraIndependentBlockHeader
 
