@@ -88,7 +88,7 @@ import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Huddle.Gen hiding (sized)
 import Cardano.Ledger.Huddle.Gen qualified as Gen
 import Control.Monad (forM_, unless, when)
-import Data.Containers.ListUtils (nubOrd, nubOrdOn)
+import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (traverse_)
 import Data.Maybe (fromMaybe)
 import Data.Proxy (Proxy (..))
@@ -638,29 +638,11 @@ conwayValuePairRule ::
   Proxy "value_pair" -> Proxy era -> Rule
 conwayValuePairRule pname era =
   withDefiniteOnly $
-    withValidator validator $
-      pname
-        =.= arr
-          [ a $ huddleRule @"coin" era
-          , a $ huddleRule1 @"multiasset" era (huddleRule @"positive_coin" era)
-          ]
-  where
-    validator term = case term of
-      TList [coinTerm, maTerm] -> do
-        validateFromName "coin" coinTerm
-        policies <- validateMapTerm maTerm
-        forM_ policies $ \(policyIdTerm, assetsTerm) -> do
-          validateFromName "policy_id" policyIdTerm
-          assets <- validateMapTerm assetsTerm
-          when (null assets) $ fail "Expected a non-empty asset map"
-          let
-            hasDuplicates = length assets /= length (nubOrdOn fst assets)
-          when hasDuplicates $ fail "Expected no duplicates"
-          forM_ assets $ \(assetNameTerm, quantityTerm) -> do
-            validateFromName "asset_name" assetNameTerm
-            validateFromName "positive_coin" quantityTerm
-      TList _ -> fail "Expected a list with two elements"
-      _ -> fail "Expected a definite length list"
+    pname
+      =.= arr
+        [ a $ huddleRule @"coin" era
+        , a $ huddleRule1 @"multiasset" era (huddleRule @"positive_coin" era)
+        ]
 
 conwayMintRule ::
   forall era.
