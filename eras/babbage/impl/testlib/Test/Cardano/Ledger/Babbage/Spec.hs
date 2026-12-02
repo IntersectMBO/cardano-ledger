@@ -3,6 +3,7 @@
 module Test.Cardano.Ledger.Babbage.Spec () where
 
 import Cardano.Ledger.Babbage (BabbageEra)
+import Test.Cardano.Ledger.Alonzo.Spec ()
 import qualified Test.Cardano.Ledger.Babbage.Imp as Imp
 import Test.Cardano.Ledger.Babbage.ImpTest ()
 import Test.Cardano.Ledger.Era

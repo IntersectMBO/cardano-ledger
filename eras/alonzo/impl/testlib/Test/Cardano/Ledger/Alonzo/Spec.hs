@@ -6,6 +6,7 @@ import Cardano.Ledger.Alonzo (AlonzoEra)
 import qualified Test.Cardano.Ledger.Alonzo.Imp as Imp
 import Test.Cardano.Ledger.Alonzo.ImpTest ()
 import Test.Cardano.Ledger.Era
+import Test.Cardano.Ledger.Mary.Spec ()
 
 instance EraSpec AlonzoEra where
   eraImpSpec era = do
