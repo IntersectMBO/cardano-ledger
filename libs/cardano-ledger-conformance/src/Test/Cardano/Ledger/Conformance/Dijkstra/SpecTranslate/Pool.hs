@@ -1,0 +1,53 @@
+{-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE MultiParamTypeClasses #-}
+{-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TypeApplications #-}
+{-# LANGUAGE TypeFamilies #-}
+{-# LANGUAGE UndecidableInstances #-}
+{-# OPTIONS_GHC -Wno-orphans #-}
+
+module Test.Cardano.Ledger.Conformance.Dijkstra.SpecTranslate.Pool () where
+
+import Cardano.Ledger.BaseTypes (Network)
+import Cardano.Ledger.Compactible (fromCompact)
+import Cardano.Ledger.Core
+import Cardano.Ledger.Dijkstra (DijkstraEra)
+import Cardano.Ledger.State
+import Data.Bitraversable (bimapM)
+import qualified Data.Map.Strict as Map
+import qualified MAlonzo.Code.Ledger.Dijkstra.Foreign.API as Agda
+import Test.Cardano.Ledger.Conformance.Dijkstra.SpecTranslate.Base ()
+import Test.Cardano.Ledger.Conformance.SpecTranslate (
+  SpecTranslate (..),
+  toSpecRepMap,
+  withCtxSpecTransM,
+ )
+
+instance SpecTranslate DijkstraEra (PState DijkstraEra) where
+  type SpecRep DijkstraEra (PState DijkstraEra) = Agda.PState
+
+  type SpecContext DijkstraEra (PState DijkstraEra) = Network
+
+  toSpecRep PState {..} = do
+    stakePools <-
+      fmap Agda.MkHSMap . traverse (bimapM (withCtxSpecTransM () . toSpecRep) toSpecRep) . Map.toList $
+        psStakePools
+    withCtxSpecTransM () $
+      Agda.MkPState stakePools
+        <$> toSpecRepMap psFutureStakePoolParams
+        <*> toSpecRepMap psRetiring
+        <*> toSpecRepMap (fromCompact . spsDeposit <$> psStakePools)
+
+instance SpecTranslate DijkstraEra (PoolCert DijkstraEra) where
+  type SpecRep DijkstraEra (PoolCert DijkstraEra) = Agda.DCert
+
+  toSpecRep (RegPool p@StakePoolParams {sppId = KeyHash ppHash}) =
+    Agda.Regpool
+      <$> toSpecRep ppHash
+      <*> toSpecRep p
+  toSpecRep (RetirePool (KeyHash ppHash) e) =
+    Agda.Retirepool
+      <$> toSpecRep ppHash
+      <*> toSpecRep e

@@ -1,24 +1,169 @@
 {-# LANGUAGE AllowAmbiguousTypes #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE MultiParamTypeClasses #-}
+{-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
+{-# LANGUAGE TypeFamilies #-}
+{-# LANGUAGE UndecidableInstances #-}
+{-# LANGUAGE UndecidableSuperClasses #-}
 
-module Test.Cardano.Ledger.Conformance.ImpTest (withImpInitConformance) where
+module Test.Cardano.Ledger.Conformance.ImpTest (withImpInitConformance, testConformance) where
 
-import Cardano.Ledger.BaseTypes (Version)
+import Cardano.Ledger.BaseTypes (Globals, Version)
 import Cardano.Ledger.Core (EraRule)
-import Control.State.Transition.Extended (STS (..))
-import Test.Cardano.Ledger.Conformance.ExecSpecRule.Core
+import Control.State.Transition.Extended (STS (..), TRC (..))
+import Data.Bifunctor (Bifunctor (..))
+import Data.List.NonEmpty (NonEmpty)
+import Data.Proxy
+import Data.Text (Text)
+import qualified Data.Text as T
+import Data.TreeDiff.Pretty (ansiWlExpr)
+import GHC.TypeLits (symbolVal)
+import Lens.Micro.Mtl (view, (.=))
+import Prettyprinter
+import Prettyprinter.Render.Terminal
+import Test.Cardano.Ledger.Binary.TreeDiff (Pretty (..), ansiWlPretty, ediff, ppEditExpr)
+import Test.Cardano.Ledger.Conformance.ExecSpecRule
+import Test.Cardano.Ledger.Conformance.SpecTranslate (
+  SpecNormalize (..),
+  runSpecTransM,
+ )
 import Test.Cardano.Ledger.Imp.Common
 import Test.Cardano.Ledger.Shelley.ImpTest (
   ImpInit,
+  ImpTestM,
   LedgerSpec,
   enableImpInitRunningInConformance,
+  impAnn,
+  impConformanceFailureL,
+  iteExpectedConformanceFailureL,
+  logDoc,
   modifyImpInitPostEpochBoundaryHook,
   modifyImpInitPostSubmitTxHook,
   modifyImpInitProtVer,
  )
+import UnliftIO (evaluateDeep)
+
+diffConformance :: ToExpr a => Either Text a -> Either Text a -> Doc AnsiStyle
+diffConformance (Right implRes) (Right agdaRes) =
+  ppEditExpr conformancePretty (ediff implRes agdaRes)
+  where
+    delColor = Red
+    insColor = Magenta
+    conformancePretty =
+      ansiWlPretty
+        { ppDel = annotate (color delColor) . parens . ("Impl: " <>)
+        , ppIns = annotate (color insColor) . parens . ("Agda: " <>)
+        }
+diffConformance implRes agdaRes =
+  let
+    prettyRes True x = "Success):\n" <> annotate (colorDull White) (ansiWlExpr $ toExpr x)
+    prettyRes False x = "Failure):\n" <> annotate (color Red) (ansiWlExpr $ toExpr x)
+   in
+    vsep
+      [ "Impl ("
+          <> nest
+            2
+            ( case implRes of
+                Right x -> prettyRes True x
+                Left x -> prettyRes False x
+            )
+      , "Agda ("
+          <> nest
+            2
+            ( case agdaRes of
+                Right x -> prettyRes True x
+                Left x -> "Failure):\n" <> annotate (color Red) (pretty x)
+            )
+      ]
+
+testConformance ::
+  forall rule era.
+  ( ExecSpecRule rule era
+  , ToExpr (Event (EraRule rule era))
+  ) =>
+  Globals ->
+  TRC (EraRule rule era) ->
+  ExecContext rule era ->
+  Either
+    (NonEmpty (PredicateFailure (EraRule rule era)))
+    (State (EraRule rule era), [Event (EraRule rule era)]) ->
+  ImpTestM era ()
+testConformance globals trc@(TRC (env, state, signal)) ctx impRuleResult = do
+  impAnn ("Conformance hook (" <> symbolVal (Proxy @rule) <> ")") $ do
+    logDoc "Translating inputs"
+    case runSpecTransM ctx (translateInputs trc) of
+      Left err -> do
+        ecd <- view iteExpectedConformanceFailureL
+        if ecd
+          then impConformanceFailureL .= True
+          else assertFailure $ "Failed translation with: " <> show err
+      Right strc -> do
+        specTRC@(SpecTRC specEnv specState specSignal) <- evaluateDeep strc
+
+        logDoc "Evaluating Agda rule"
+        agdaResponse' <-
+          fmap (second $ first specNormalize) . evaluateDeep $ runAgdaRuleWithDebug @rule @era specTRC
+        let
+          agdaResponse = fmap fst agdaResponse'
+          agdaDebug = either (const "") snd agdaResponse'
+          impRuleResult' = bimap (T.pack . show) fst impRuleResult
+          impResponse =
+            bimap (T.pack . show) specNormalize . runSpecTransM @era ctx . translateOutput trc
+              =<< impRuleResult'
+
+        logDoc $
+          vsep
+            [ "Implementation"
+            , hang 2 $
+                vsep
+                  [ "Environment"
+                  , ansiExpr env
+                  , "State"
+                  , ansiExpr state
+                  , "Signal"
+                  , ansiExpr signal
+                  , "Result"
+                  , ansiExpr impRuleResult
+                  ]
+            , "Specification"
+            , hang 2 $
+                vsep
+                  [ "Environment"
+                  , ansiExpr specEnv
+                  , "State"
+                  , ansiExpr specState
+                  , "Signal"
+                  , ansiExpr specSignal
+                  , "Result"
+                  , ansiExpr agdaResponse
+                  , "Debug"
+                  , ansiExpr agdaDebug
+                  , "Extra info:"
+                  , extraInfo
+                      @rule
+                      @era
+                      globals
+                      ctx
+                      (TRC (env, state, signal))
+                      (first (T.pack . show) impRuleResult)
+                  ]
+            , "diffConformance:"
+            , hang 2 $ diffConformance impResponse agdaResponse
+            ]
+        case (impResponse, agdaResponse) of
+          (Right impRes, Right agdaRes)
+            | impRes == agdaRes -> pure ()
+          (Left _, Left _) -> pure ()
+          _ -> do
+            ecd <- view iteExpectedConformanceFailureL
+            if ecd
+              then
+                impConformanceFailureL .= True
+              else
+                assertFailure "Conformance failure"
 
 withImpInitConformance ::
   forall era.
