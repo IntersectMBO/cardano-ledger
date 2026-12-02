@@ -402,6 +402,7 @@ snocTxEbReBuilderDijkstra globals ebrbState@EbReBuilderState {..} validatedOrTx 
 data FullEbReBuilderError era
   = FullEbInitError !(EbReBuilderInitError era)
   | FullEbReBuilderError !(EbReBuilderError era)
+  | FullEbTxError !TxIx !(EbReBuilderTxError era)
   | FullEbFinalizerError !(EbReBuilderFinalizerError era)
   deriving (Generic)
 
