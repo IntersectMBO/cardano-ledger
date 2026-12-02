@@ -6,9 +6,13 @@
 module Test.Cardano.Ledger.BaseTypesSpec (spec) where
 
 import Cardano.Ledger.BaseTypes
-import Cardano.Ledger.Binary
+import Cardano.Ledger.Binary hiding (ByteArray)
+import Cardano.Ledger.Hashes
 import Data.Aeson
-import Data.ByteString.Lazy (ByteString)
+import Data.Array.Byte (ByteArray)
+import qualified Data.ByteString as BS
+import qualified Data.ByteString.Lazy as LBS
+import qualified Data.ByteString.Short as SBS
 import Data.Either
 import Data.GenValidity (GenValid (genValid))
 import Data.GenValidity.Scientific ()
@@ -17,6 +21,7 @@ import Data.Typeable
 import Test.Cardano.Ledger.Binary.RoundTrip (roundTripCborExpectation)
 import Test.Cardano.Ledger.Common
 import Test.Cardano.Ledger.Core.Arbitrary ()
+import Test.Cardano.Ledger.Hashes (safeToHashSpec)
 
 boundedRationalTests ::
   forall a.
@@ -30,7 +35,7 @@ boundedRationalTests ::
   , Show a
   , Ord a
   ) =>
-  [(String, ByteString)] ->
+  [(String, LBS.ByteString)] ->
   Spec
 boundedRationalTests badJSONValues = do
   describe (showsTypeRep (typeRep (Proxy :: Proxy a)) "") $ do
@@ -78,7 +83,7 @@ boundedRationalTests badJSONValues = do
       forAll genValid $
         \(br :: a) -> roundTripCborExpectation br
   where
-    boundedFromJSON = eitherDecode :: ByteString -> Either String a
+    boundedFromJSON = eitherDecode :: LBS.ByteString -> Either String a
 
 spec :: Spec
 spec = do
@@ -90,3 +95,9 @@ spec = do
       badJSONValues ++ [("Zero", "0"), ("Too big", "1.01")]
     boundedRationalTests @PositiveInterval $ badJSONValues ++ [("Zero", "0")]
     boundedRationalTests @NonNegativeInterval badJSONValues
+  describe "SafeToHash" $ do
+    safeToHashSpec @ByteArray
+    safeToHashSpec @BS.ByteString
+    safeToHashSpec @LBS.ByteString
+    safeToHashSpec @SBS.ShortByteString
+    safeToHashSpec @(SafeHash ())
