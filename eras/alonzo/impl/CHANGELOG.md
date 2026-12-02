@@ -22,6 +22,7 @@
 
 ### `testlib`
 
+* Add `EraSpec` instance for `AlonzoEra` into new `Test.Cardano.Ledger.Alonzo` module
 * Add `mkTestLedgerTxInfoWithScripts`
 * Restrict `mkTestLedgerTxInfo` to `TopTx` transactions
 * Add `Arbitrary` instance for `MempoolTx AlonzoEra`

@@ -183,6 +183,7 @@ library testlib
     Test.Cardano.Ledger.Alonzo.Imp.UtxowSpec.Invalid
     Test.Cardano.Ledger.Alonzo.Imp.UtxowSpec.Valid
     Test.Cardano.Ledger.Alonzo.ImpTest
+    Test.Cardano.Ledger.Alonzo.Spec
     Test.Cardano.Ledger.Alonzo.Translation.Golden
     Test.Cardano.Ledger.Alonzo.Translation.TranslatableGen
     Test.Cardano.Ledger.Alonzo.Translation.TranslationInstance

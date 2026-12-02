@@ -36,6 +36,7 @@
 
 ### `testlib`
 
+* Add `EraSpec` instance for `ShelleyEra` into new `Test.Cardano.Ledger.Shelley.Spec` module
 * Add `tickToCurSlot`
 * Add `impScriptsProvided` method to `ShelleyEraImp`
 * Add `impWitsPState` method to `ShelleyEraImp`
