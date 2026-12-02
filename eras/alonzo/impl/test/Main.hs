@@ -16,7 +16,6 @@ import qualified Test.Cardano.Ledger.Alonzo.TxInfoSpec as TxInfo
 import Test.Cardano.Ledger.Common
 import Test.Cardano.Ledger.Core.JSON (roundTripJsonEraSpec)
 import Test.Cardano.Ledger.Era
-import Test.Cardano.Ledger.Shelley.JSON (roundTripJsonShelleyEraSpec)
 
 main :: IO ()
 main =
@@ -25,7 +24,6 @@ main =
     Canonical.spec
     CddlSpec.spec
     roundTripJsonEraSpec @AlonzoEra
-    roundTripJsonShelleyEraSpec @AlonzoEra
     GoldenTranslation.tests
     GoldenSpec.spec
     describe "CostModels" $ do

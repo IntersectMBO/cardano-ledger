@@ -28,7 +28,7 @@ import Cardano.Ledger.Plutus (CostModels)
 import Cardano.Ledger.State
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Functor.Identity
-import Data.Kind (Type, Constraint)
+import Data.Kind (Constraint, Type)
 import qualified Data.Map.Strict as Map
 import Data.Typeable
 import GHC.TypeLits (Symbol, symbolVal)
@@ -152,7 +152,9 @@ class (EraTest era, EraSpecConstraint era era) => EraSpec era where
   allErasSpec :: (forall anyEra. EraSpecConstraint era anyEra => Proxy anyEra -> Spec)
   default allErasSpec ::
     EraSpec (PreviousEra era) =>
-    (forall anyEra. (EraSpecConstraint (PreviousEra era) anyEra, EraSpecConstraint era anyEra) => Proxy anyEra -> Spec)
+    ( forall anyEra.
+      (EraSpecConstraint (PreviousEra era) anyEra, EraSpecConstraint era anyEra) => Proxy anyEra -> Spec
+    )
   allErasSpec anyEra = do
     allErasSpec @(PreviousEra era) anyEra
     eraOnwardsSpec @era anyEra
