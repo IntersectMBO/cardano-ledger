@@ -9,6 +9,7 @@ import PlutusTx (fromBuiltinData, unsafeFromBuiltinData)
 import qualified PlutusTx.Builtins as P
 import qualified PlutusTx.Data.AssocMap as PAMD
 import qualified PlutusTx.Data.List as PLD
+import qualified PlutusTx.List as PL
 import qualified PlutusTx.Prelude as P
 
 alwaysSucceedsNoDatumQ :: Q [Dec]
@@ -352,4 +353,33 @@ partialWithdrawalVestingScriptQ =
                       PV4D.TxCertRegAccountDeleg {} -> isSignedByBeneficiary
                       _ -> False
                   _ -> False
+    |]
+
+-- | Script for a token that is minted and burned within the same batch, acting as both its
+-- minting policy and its net-zero guard. Its own hash is both the policy ID and the guard hash.
+mintBurnSameTxScriptQ :: Q [Dec]
+mintBurnSameTxScriptQ =
+  [d|
+    mintBurnSameTxScript :: P.BuiltinData -> P.BuiltinUnit
+    mintBurnSameTxScript scriptContextData =
+      P.check $
+        case unsafeFromBuiltinData scriptContextData of
+          PV4D.ScriptContext txInfo (PV4D.Redeemer _redeemer) scriptInfo ownHash ->
+            case scriptInfo of
+              PV4D.MintingScript _cs ->
+                PAMD.member (PV4D.ScriptCredential ownHash) (PV4D.txInfoRequiredTopLevelGuards txInfo)
+              PV4D.GuardingScript _ix (Just topTxInfo) ->
+                let ttis = PV4D.topTxInfoSimplified topTxInfo
+                    ownCs = PV4D.CurrencySymbol $ PV4D.getScriptHash ownHash
+                    mintedValues =
+                      PL.filter (\(cs, _, _) -> cs P.== ownCs) $
+                        PV4D.flattenValue $
+                          PV4D.mintValueMinted (PV4D.ttisMints ttis)
+                    burnedValues =
+                      PL.filter (\(cs, _, _) -> cs P.== ownCs) $
+                        PV4D.flattenValue $
+                          PV4D.mintValueBurned (PV4D.ttisBurns ttis)
+                 in mintedValues P.== burnedValues
+              PV4D.GuardingScript _ix Nothing -> False
+              _ -> False
     |]

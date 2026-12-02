@@ -267,4 +267,17 @@ allTestScripts =
            , "Fails on malformed arguments or for any other purpose"
            ]
     )
+  ,
+    ( "mintBurnSameTxScript"
+    , \case
+        PlutusV4 -> Just V4.mintBurnSameTxScriptBytes
+        _ -> Nothing
+    , "Script for a token minted and burned within the same batch, acting as both its minting"
+        :| [ "policy and its net-zero guard"
+           , "When minting or burning, succeeds if it is a required top-level guard of the (sub-)tx"
+           , "When guarding at the top level, succeeds if every token of its policy is burned exactly"
+           , "as much as it is minted across the whole batch"
+           , "Fails when guarding inside a sub-tx, on malformed arguments or for any other purpose"
+           ]
+    )
   ]
