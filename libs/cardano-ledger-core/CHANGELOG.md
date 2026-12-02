@@ -2,6 +2,7 @@
 
 ## 1.24.0.0
 
+* Remove `EraIndependentTxWits` as no longer needed.
 * Add `SafeToHash` instance for `ByteArray` and lazy `ByteString`
 * Add optional `originalByteArray` to `SafeToHash`
 * Add `originalBytesSize32` to `Cardano.Ledger.Hashes`
