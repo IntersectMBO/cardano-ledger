@@ -127,16 +127,15 @@ antiVectorOfUniqueBy :: (a -> a -> Bool) -> Int -> AntiGen a -> AntiGen (Maybe [
 antiVectorOfUniqueBy eq n gen = do
   disallowDuplicates <- faultyBool True
   let
-    triesPerElement = 10 :: Int
-    tryGenSingle m elems = do
-      x <- gen
-      guardBranch $ not $ disallowDuplicates && any (eq x) elems
-      go (m - 1) triesPerElement (x : elems)
-    go _ 0 _ = pure Nothing
-    go m tries elems
-      | m > 0 = tryGenSingle m elems `branch` go m (tries - 1) elems
-      | otherwise = pure (Just elems)
-  go n triesPerElement []
+    isUnique elems x = not $ disallowDuplicates && any (eq x) elems
+    go m elems
+      | m <= 0 = pure $ Just elems
+      | otherwise = do
+          mx <- gen `commitSuchThatMaybe` isUnique elems
+          case mx of
+            Nothing -> pure Nothing
+            Just x -> go (m - 1) (x : elems)
+  go n []
 
 -- Term validators
 

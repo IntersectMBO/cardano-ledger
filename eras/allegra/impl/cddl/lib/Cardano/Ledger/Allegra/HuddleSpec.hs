@@ -358,7 +358,7 @@ allegraMetadatumRule pname p =
     =.= huddleRule1 @"assoc_map" p (huddleRule @"metadatum" p)
     / sarr [0 <+ a (allegraMetadatumRule pname p)]
     / VInt
-    / (huddleRule @"definite_bytes" p `sized` (0 :: Word64, 64 :: Word64))
+    / (VBytes `sized` (0 :: Word64, 64 :: Word64))
     / (VText `sized` (0 :: Word64, 64 :: Word64))
 
 instance HuddleRule "metadatum" AllegraEra where
