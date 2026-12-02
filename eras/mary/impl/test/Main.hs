@@ -10,7 +10,6 @@ import qualified Test.Cardano.Ledger.Mary.Binary.CddlSpec as CddlSpec
 import qualified Test.Cardano.Ledger.Mary.BinarySpec as BinarySpec
 import Test.Cardano.Ledger.Mary.Spec ()
 import qualified Test.Cardano.Ledger.Mary.ValueSpec as ValueSpec
-import Test.Cardano.Ledger.Shelley.JSON (roundTripJsonShelleyEraSpec)
 
 main :: IO ()
 main =
@@ -19,5 +18,4 @@ main =
     BinarySpec.spec
     CddlSpec.spec
     roundTripJsonEraSpec @MaryEra
-    roundTripJsonShelleyEraSpec @MaryEra
     Golden.spec @MaryEra
