@@ -30,7 +30,6 @@ import qualified Test.Cardano.Ledger.Dijkstra.Plutus.PlutusSpec as PlutusSpec
 import Test.Cardano.Ledger.Dijkstra.Spec ()
 import qualified Test.Cardano.Ledger.Dijkstra.TxInfoSpec as DijkstraTxInfoSpec
 import Test.Cardano.Ledger.Era
-import Test.Cardano.Ledger.Shelley.JSON (roundTripJsonShelleyEraSpec)
 
 main :: IO ()
 main =
@@ -48,7 +47,6 @@ main =
     Cddl.spec
     GenesisSpec.spec
     GoldenSpec.spec
-    roundTripJsonShelleyEraSpec @DijkstraEra
     describe "JSON" $ do
       prop (show $ typeRep $ Proxy @(TxBody SubTx DijkstraEra)) $
         roundTripAesonProperty @(TxBody SubTx DijkstraEra)

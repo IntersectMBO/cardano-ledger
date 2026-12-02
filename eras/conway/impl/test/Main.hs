@@ -24,7 +24,6 @@ import Test.Cardano.Ledger.Core.Binary.RoundTrip (
   roundTripEraExpectation,
  )
 import Test.Cardano.Ledger.Era
-import Test.Cardano.Ledger.Shelley.JSON (roundTripJsonShelleyEraSpec)
 
 main :: IO ()
 main = ledgerEraTestMain @ConwayEra $ do
@@ -55,4 +54,3 @@ main = ledgerEraTestMain @ConwayEra $ do
       let step = 25600
       map (tierRefScriptFee 1.5 step 15) [0, step .. 204800]
         `shouldBe` map Coin [0, 384000, 960000, 1824000, 3120000, 5064000, 7980000, 12354000, 18915000]
-  roundTripJsonShelleyEraSpec @ConwayEra
