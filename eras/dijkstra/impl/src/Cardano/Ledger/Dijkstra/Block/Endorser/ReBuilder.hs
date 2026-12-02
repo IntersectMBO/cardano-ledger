@@ -65,7 +65,7 @@ data EbReBuilderState era = EbReBuilderState
   -- ^ The referenced transaction hashes, in the same order as in `EbReferences`
   , ebrbsTxSizes :: !(P.Vector Word32)
   -- ^ The declared transaction sizes, in the same order as `ebrbsTxHashes`.
-  , ebrbsStAnnTxs :: !(Map (SafeHash EraIndependentTx) (StAnnTx TopTx era))
+  , ebrbsTxs :: !(Map (SafeHash EraIndependentTx) (Tx TopTx era))
   -- ^ The transactions resolved so far.
   , ebrbsBlockBodyLimits :: !(BlockBodyLimits era)
   -- ^ Totals accumulated across the transactions applied so far.
