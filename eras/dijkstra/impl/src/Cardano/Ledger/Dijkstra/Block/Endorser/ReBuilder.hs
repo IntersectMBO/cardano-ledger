@@ -87,6 +87,7 @@ import Data.List.NonEmpty (NonEmpty)
 import qualified Data.List.NonEmpty as NE
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
+import Data.Sequence.Strict (StrictSeq)
 import qualified Data.SimpleOMap.Strict as OMap
 import qualified Data.Vector.Primitive as VP
 import qualified Data.Vector.Storable as VS
@@ -271,8 +272,9 @@ finalizeEbReBuilderDijkstra ::
   EraEndorserBlock era =>
   EbReBuilderState era ->
   Either (EbReBuilderFinalizerError era) (EndorserBlock era, NewEpochState era)
-finalizeEbReBuilderDijkstra EbReBuilderState {ebrbsEbReferences, ebrbsTxs, ebrbsNewEpochState} =
-  case resolvedTxs of
+finalizeEbReBuilderDijkstra EbReBuilderState {ebrbsEbReferences, ebrbsTxs, ebrbsNewEpochState} = do
+  let resolvedEbRefs = resolveEbReferences ebrbsEbReferences ebrbsTxs
+  case resolvedEbRefs of
     Failure missingTxs -> Left $ EbReBuilderMissingTxsError missingTxs
     Success txs -> Right (endorserBlock txs, newEpochState)
   where
@@ -282,13 +284,6 @@ finalizeEbReBuilderDijkstra EbReBuilderState {ebrbsEbReferences, ebrbsTxs, ebrbs
         & transactionsEndorserBlockL .~ EbTransactions txs
     newEpochState =
       ebrbsNewEpochState & nesEsL . esLStateL . lsLastEbAnnouncementL %~ fmap (ebIsAppliedL .~ True)
-    resolvedTxs =
-      traverse resolveTx $ OMap.toStrictSeqOKeys (ebrbsEbReferences ^. txRefsEbReferencesG)
-    resolveTx ::
-      SafeHash EraIndependentTx -> Validation (NonEmpty (SafeHash EraIndependentTx)) (Tx TopTx era)
-    resolveTx txHash = case Map.lookup txHash ebrbsTxs of
-      Nothing -> Failure $ pure txHash
-      Just tx -> Success tx
 
 snocTxEbReBuilderDijkstra ::
   forall era.
@@ -427,12 +422,38 @@ deriving instance EraEndorserBlockReBuilder era => Show (FullEbReBuilderError er
 instance EraEndorserBlockReBuilder era => NFData (FullEbReBuilderError era)
 
 reBuildFullEndorserBlock ::
+  EraEndorserBlockReBuilder era =>
   Globals ->
   NewEpochState era ->
   EbReferences era ->
   Map (SafeHash EraIndependentTx) (Either (ValidatedTx era) (Tx TopTx era)) ->
   Either (FullEbReBuilderError era) (EndorserBlock era, NewEpochState era)
-reBuildFullEndorserBlock = error "reBuildFullEndorserBlock: not implemented yet"
+reBuildFullEndorserBlock globals nes ebRefs txsByHash = do
+  initState <- first FullEbInitError $ mkInitEbReBuilderState nes ebRefs
+  let resolvedEbRefs = resolveEbReferences ebRefs txsByHash
+  txs <-
+    first (FullEbFinalizerError . EbReBuilderMissingTxsError) $
+      validationToEither resolvedEbRefs
+  finalState <- Foldable.foldlM snocTx initState txs
+  first FullEbFinalizerError $ finalizeEbReBuilder finalState
+  where
+    snocTx ebReBuilderState tx =
+      case snocTxEbReBuilder globals ebReBuilderState tx of
+        EbReBuilderSuccess newEbReBuilderState _ -> Right newEbReBuilderState
+        EbReBuilderError err _ -> Left $ FullEbReBuilderError err
+        EbReBuilderTxError txIx err -> Left $ FullEbTxError txIx err
+
+resolveEbReferences ::
+  EraEndorserBlock era =>
+  EbReferences era ->
+  Map (SafeHash EraIndependentTx) a ->
+  Validation (NonEmpty (SafeHash EraIndependentTx)) (StrictSeq a)
+resolveEbReferences ebRefs txsByHash =
+  traverse resolveTx $ OMap.toStrictSeqOKeys (ebRefs ^. txRefsEbReferencesG)
+  where
+    resolveTx txHash = case Map.lookup txHash txsByHash of
+      Nothing -> Failure $ pure txHash
+      Just tx -> Success tx
 
 runTestEither :: (failure -> e) -> Test failure -> Either e ()
 runTestEither toError = first (toError . NE.head) . validationToEither
