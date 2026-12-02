@@ -1,5 +1,4 @@
 {-# LANGUAGE TypeApplications #-}
-{-# OPTIONS_GHC -Wno-orphans #-}
 
 module Main where
 
@@ -8,13 +7,8 @@ import Test.Cardano.Ledger.Core.JSON (roundTripJsonEraSpec)
 import Test.Cardano.Ledger.Era
 import qualified Test.Cardano.Ledger.Shelley.Binary.CddlSpec as Cddl
 import qualified Test.Cardano.Ledger.Shelley.BinarySpec as Binary
-import qualified Test.Cardano.Ledger.Shelley.Imp as Imp
 import Test.Cardano.Ledger.Shelley.JSON (roundTripJsonShelleyEraSpec)
-
-instance EraSpec ShelleyEra where
-  eraImpSpec era = do
-    Imp.shelleyToBabbageSpec era
-    Imp.spec era
+import Test.Cardano.Ledger.Shelley.Spec ()
 
 main :: IO ()
 main =

@@ -153,6 +153,7 @@ library testlib
     Test.Cardano.Ledger.Mary.Imp
     Test.Cardano.Ledger.Mary.Imp.UtxoSpec
     Test.Cardano.Ledger.Mary.ImpTest
+    Test.Cardano.Ledger.Mary.Spec
     Test.Cardano.Ledger.Mary.TreeDiff
 
   visibility: public

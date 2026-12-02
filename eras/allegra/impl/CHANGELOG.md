@@ -8,6 +8,7 @@
 
 ### `testlib`
 
+* Add `EraSpec` instance for `AllegraEra` into new `Test.Cardano.Ledger.Allegra.Spec` module
 * Add `Arbitrary` instance for `MempoolTx AllegraEra`
 * Replace the `DecCBOR` instance for `Tx TopTx AllegraEra` with one for `MempoolTx AllegraEra`
 
