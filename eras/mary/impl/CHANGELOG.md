@@ -8,6 +8,7 @@
 
 ### `testlib`
 
+* Add `EraSpec` instance for `MaryEra` into new `Test.Cardano.Ledger.Mary.Spec` module
 * Add `Arbitrary` instance for `MempoolTx MaryEra`
 * Replace the `DecCBOR` instance for `Tx TopTx MaryEra` with one for `MempoolTx MaryEra`
 * Move `mkTokenMintingTx` to `cardano-ledger-alonzo:testlib`

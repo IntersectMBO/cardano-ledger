@@ -24,6 +24,8 @@
 
 ### `testlib`
 
+
+* Add `EraSpec` instance for `AlonzoEra` into new `Test.Cardano.Ledger.Alonzo.Spec` module
 * Add `nonUnitReturnValueNoDatum` Plutus script to `plutusTestScripts`
 * Add `mkTestLedgerTxInfoWithScripts`
 * Restrict `mkTestLedgerTxInfo` to `TopTx` transactions

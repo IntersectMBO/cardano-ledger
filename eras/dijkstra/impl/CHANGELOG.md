@@ -113,6 +113,7 @@
 
 ### `testlib`
 
+* Add `EraSpec` instance for `DijkstraEra` into new `Test.Cardano.Ledger.Dijkstra.Spec` module
 * Add `submitBlockWithLeiosCert` and `submitFailingBlockWithLeiosCert`
 * Add `withForecastHorizon`
 * Add `Test.Cardano.Ledger.Dijkstra.Imp.EpochSpec`
