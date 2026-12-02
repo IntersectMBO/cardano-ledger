@@ -7,6 +7,7 @@
 {-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
+{-# LANGUAGE TypeOperators #-}
 {-# LANGUAGE UndecidableInstances #-}
 {-# LANGUAGE UndecidableSuperClasses #-}
 
@@ -30,6 +31,7 @@ module Cardano.Ledger.Dijkstra.Block.Endorser.ReBuilder (
 ) where
 
 import Cardano.Ledger.BaseTypes
+import Cardano.Ledger.Conway.BlockBody
 import Cardano.Ledger.Core
 import Cardano.Ledger.Dijkstra ()
 import Cardano.Ledger.Dijkstra.Block.Endorser (
@@ -38,7 +40,6 @@ import Cardano.Ledger.Dijkstra.Block.Endorser (
  )
 import Cardano.Ledger.Dijkstra.Era (DijkstraEra)
 import Cardano.Ledger.Dijkstra.PParams (DijkstraEraPParams)
-import Cardano.Ledger.Dijkstra.Rules (PredicateFailure)
 import Cardano.Ledger.Dijkstra.Rules.Eb (
   EbAlreadyApplied (..),
   EbAnnouncementHashMismatch (..),
@@ -56,13 +57,27 @@ import Cardano.Ledger.Dijkstra.Rules.EbLedgers (
   EbExUnitsTooBig,
   EbRefScriptsSizeTooBig,
   EbTxsSizeTooBig,
+  validateEbExUnits,
+  validateEbRefScriptsSize,
   validateEbTxsSize,
  )
 import Cardano.Ledger.Dijkstra.Rules.Ledger (DijkstraLedgerPredFailure)
 import Cardano.Ledger.Rules.ValidationMode
-import Cardano.Ledger.Shelley.API (ApplyTx (..), ValidatedTx)
+import Cardano.Ledger.Shelley.API (
+  ApplyTx (..),
+  LedgerEnv (..),
+  ValidatedTx,
+  extractValidatedTx,
+  getValidatedTxProtocolVersion,
+  getValidatedTxStAnnTx,
+  unsafeMakeValidatedTx,
+ )
 import Cardano.Ledger.Shelley.LedgerState
+import qualified Cardano.Ledger.Shelley.Rules as Shelley
 import Cardano.Ledger.State
+import Control.Monad (unless)
+import Control.Monad.Trans.Reader (runReader)
+import Control.State.Transition
 import Data.Bifunctor (first)
 import qualified Data.Foldable as Foldable
 import Data.List.NonEmpty (NonEmpty)
@@ -181,7 +196,7 @@ instance EraEndorserBlockReBuilder DijkstraEra where
   modifyEbReBuilderStateUTxO ebReBuilderState@EbReBuilderState {ebrbsNewEpochState} f =
     ebReBuilderState {ebrbsNewEpochState = ebrbsNewEpochState & utxoL %~ f}
 
-  snocTxEbReBuilder = error "snocTxEbReBuilder: not implemented yet"
+  snocTxEbReBuilder = snocTxEbReBuilderDijkstra
 
   finalizeEbReBuilder = finalizeEbReBuilderDijkstra
   mkEbReBuilderTxError = DijkstraEbReBuilderTxError
@@ -259,6 +274,124 @@ finalizeEbReBuilderDijkstra EbReBuilderState {ebrbsEbReferences, ebrbsTxs, ebrbs
     resolveTx txHash = case Map.lookup txHash ebrbsTxs of
       Nothing -> Failure $ pure txHash
       Just tx -> Success tx
+
+snocTxEbReBuilderDijkstra ::
+  forall era.
+  ( EraGov era
+  , EraEndorserBlockReBuilder era
+  , DijkstraEraPParams era
+  , HashAnnotated (Tx TopTx era) EraIndependentTx
+  , STS (EraRule "LEDGER" era)
+  , Environment (EraRule "LEDGER" era) ~ Shelley.LedgerEnv era
+  , State (EraRule "LEDGER" era) ~ LedgerStateWithLimits era
+  , Signal (EraRule "LEDGER" era) ~ StAnnTx TopTx era
+  , BaseM (EraRule "LEDGER" era) ~ ShelleyBase
+  , BlockBodyLimits era ~ ConwayBlockBodyLimits era
+  ) =>
+  Globals ->
+  EbReBuilderState era ->
+  Either (ValidatedTx era) (Tx TopTx era) ->
+  EbReBuilderResult era
+snocTxEbReBuilderDijkstra
+  globals
+  ebrbState@EbReBuilderState
+    { ebrbsTxHashes
+    , ebrbsTxSizes
+    , ebrbsTxs
+    , ebrbsBlockBodyLimits
+    , ebrbsNewEpochState
+    }
+  validatedOrTx =
+    either id id $ do
+      txIx <- toTxIx
+      -- run LEDGER rule first, to avoid returning ValidatedTx without running it
+      LedgerStateWithLimits newLedgerState newLimits <- runLedgerRule txIx
+      (claimedTxHash, claimedTxSize) <- lookupEbReference
+      validateClaimedSizeAndHash txIx claimedTxHash claimedTxSize
+      validateBlockLimits newLimits
+      pure $
+        EbReBuilderSuccess
+          ebrbState
+            { ebrbsTxs = Map.insert txHash tx ebrbsTxs
+            , ebrbsBlockBodyLimits = newLimits
+            , ebrbsNewEpochState = ebrbsNewEpochState & nesEsL . esLStateL .~ newLedgerState
+            }
+          validatedTx
+    where
+      expectedTxIx = Map.size ebrbsTxs
+      toTxIx :: Either (EbReBuilderResult era) TxIx
+      toTxIx =
+        maybe (Left (failWith (EbReBuilderNoSuchReference expectedTxIx))) Right $
+          txIxFromIntegral @Int @Maybe expectedTxIx
+      lookupEbReference ::
+        Either (EbReBuilderResult era) (SafeHash EraIndependentTx, Word32)
+      lookupEbReference =
+        maybe (Left (failWith (EbReBuilderNoSuchReference expectedTxIx))) Right $ do
+          hash <- ebrbsTxHashes S.!? expectedTxIx
+          size <- ebrbsTxSizes P.!? expectedTxIx
+          pure (hash, size)
+      runLedgerRule :: TxIx -> Either (EbReBuilderResult era) (LedgerStateWithLimits era)
+      runLedgerRule txIx = do
+        let stsOpts =
+              ApplySTSOpts
+                { asoAssertions = globalAssertionPolicy
+                , asoValidation = validationPolicy
+                , asoEvents = EPDiscard
+                }
+            runLedger =
+              flip runReader globals $
+                applySTSOptsEither @(EraRule "LEDGER" era)
+                  stsOpts
+                  (TRC (ledgerEnv, LedgerStateWithLimits ledgerState ebrbsBlockBodyLimits, stAnnTx))
+        case runLedger of
+          Left predFailures ->
+            Left (EbReBuilderTxError txIx (mkEbReBuilderTxError predFailures))
+          Right lswl -> Right lswl
+      validateBlockLimits :: ConwayBlockBodyLimits era -> Either (EbReBuilderResult era) ()
+      validateBlockLimits ConwayBlockBodyLimits {cbblTxsSize, cbblExUnits, cbblRefScriptsSize} = do
+        runTestEither (failWith . EbReBuilderTxsSizeTooBig) $ validateEbTxsSize pp cbblTxsSize
+        runTestEither (failWith . EbReBuilderExUnitsTooBig) $ validateEbExUnits pp cbblExUnits
+        runTestEither (failWith . EbReBuilderRefScriptsSizeTooBig) $
+          validateEbRefScriptsSize pp cbblRefScriptsSize
+      validateClaimedSizeAndHash ::
+        TxIx -> SafeHash EraIndependentTx -> Word32 -> Either (EbReBuilderResult era) ()
+      validateClaimedSizeAndHash txIx claimedTxHash claimedTxSize = do
+        unless (txHash == claimedTxHash) $
+          Left $
+            failWith $
+              EbReBuilderTxHashMismatch
+                txIx
+                Mismatch {mismatchSupplied = txHash, mismatchExpected = claimedTxHash}
+        let txSize = originalBytesSize32 tx
+        unless (txSize == claimedTxSize) $
+          Left $
+            failWith $
+              EbReBuilderTxSizeMismatch
+                txIx
+                Mismatch {mismatchSupplied = txSize, mismatchExpected = claimedTxSize}
+      pp = ebrbsNewEpochState ^. nesEsL . curPParamsEpochStateL
+      ledgerEnv =
+        Shelley.LedgerEnv
+          { ledgerSlotNo = ebrbsNewEpochState ^. nesLastTickSlotNoL
+          , ledgerEpochNo = Nothing
+          , ledgerIx = minBound -- this is not actually used in LEDGER rule starting with conway
+          , ledgerPp = pp
+          , ledgerAccount = ebrbsNewEpochState ^. chainAccountStateG
+          }
+      ledgerState = ebrbsNewEpochState ^. nesEsL . esLStateL
+      (validationPolicy, validatedTx) = case validatedOrTx of
+        Left vTx
+          | pvMajor (getValidatedTxProtocolVersion vTx) == pvMajor (pp ^. ppProtocolVersionL) ->
+              (ValidateSuchThat (notElem lblStatic), vTx)
+        Left vTx ->
+          (ValidateAll, mkValidatedTx (extractValidatedTx vTx))
+        Right topTx ->
+          (ValidateAll, mkValidatedTx topTx)
+      mkValidatedTx = unsafeMakeValidatedTx globals ledgerEnv ledgerState
+      stAnnTx = getValidatedTxStAnnTx validatedTx
+      tx = stAnnTx ^. txStAnnTxG
+      txHash = hashAnnotated tx
+      failWith e = EbReBuilderError e validatedTx
 
 data FullEbReBuilderError era
   = FullEbInitError !(EbReBuilderInitError era)
