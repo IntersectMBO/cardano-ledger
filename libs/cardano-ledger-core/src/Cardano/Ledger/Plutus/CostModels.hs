@@ -239,7 +239,7 @@ costModelInitParamCount lang =
     PlutusV3 -> 251
     PlutusV4 ->
       -- This number will continue to change until we are ready to hard fork into Dijkstra era
-      251
+      369
 
 -- | There is a difference in 6 parameter names between the ones appearing alonzo genesis
 -- files and the values returned by plutus via `P.showParamName` on the `ParamName` enum.

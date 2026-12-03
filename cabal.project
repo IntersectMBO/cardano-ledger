@@ -49,7 +49,7 @@ source-repository-package
 -- see CONTRIBUTING.md#to-update-the-referenced-agda-ledger-spec
 index-state:
   , hackage.haskell.org 2026-09-02T14:05:07Z
-  , cardano-haskell-packages 2026-10-16T13:16:21Z
+  , cardano-haskell-packages 2026-12-01T19:19:30Z
 
 packages:
   -- == Byron era ==
