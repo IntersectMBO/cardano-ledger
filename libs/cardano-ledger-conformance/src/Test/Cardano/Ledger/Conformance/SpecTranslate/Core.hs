@@ -17,7 +17,7 @@ module Test.Cardano.Ledger.Conformance.SpecTranslate.Core (
   committeeCredentialToStrictMaybe,
   verkeyToInteger,
   vkeyFromInteger,
-  verkeyFromInteger96,
+  verkeyFromInteger192,
   popFromInteger,
   popToInteger,
   vkeyToInteger,
@@ -181,8 +181,8 @@ integerToBytes s = naturalToBytes s . fromInteger
 verkeyToInteger :: DSIGNAlgorithm v => VerKeyDSIGN v -> Integer
 verkeyToInteger = bytesToInteger . rawEncodeFixedSized
 
-verkeyFromInteger96 :: DSIGNAlgorithm v => Integer -> Maybe (VerKeyDSIGN v)
-verkeyFromInteger96 = rawDecodeFixedSized . integerToBytes 96
+verkeyFromInteger192 :: DSIGNAlgorithm v => Integer -> Maybe (VerKeyDSIGN v)
+verkeyFromInteger192 = rawDecodeFixedSized . integerToBytes 192
 
 vkeyToInteger :: VKey kd -> Integer
 vkeyToInteger = verkeyToInteger . unVKey
@@ -194,7 +194,7 @@ popToInteger :: DSIGNAggregatable v => PossessionProofDSIGN v -> Integer
 popToInteger = bytesToInteger . rawEncodeFixedSized
 
 popFromInteger :: DSIGNAggregatable v => Integer -> Maybe (PossessionProofDSIGN v)
-popFromInteger = rawDecodeFixedSized . integerToBytes 48
+popFromInteger = rawDecodeFixedSized . integerToBytes 96
 
 signatureToInteger :: DSIGNAlgorithm v => SigDSIGN v -> Integer
 signatureToInteger = bytesToInteger . rawEncodeFixedSized

@@ -2,6 +2,7 @@
 
 ## 1.24.0.0
 
+* Change the CBOR encoding of `BlsKey` to uncompressed points, and decode them without the subgroup checks
 * Add `NFData` and `Generic` instances for `NoGenesis`
 * Remove `EraIndependentTxWits` as no longer needed.
 * Add `SafeToHash` instance for `ByteArray` and lazy `ByteString`
