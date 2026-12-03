@@ -424,25 +424,13 @@ dijkstraBbodyTransition = do
         )
 
   let bhSlot = block ^. slotNoBlockHeaderL
-
-  (firstSlot, curEpoch) <- liftSTS $ slotToEpochBoundary bhSlot
-
-  let txs = blockBody ^. txSeqBlockBodyL
-
-  ls' <-
-    trans @(EraRule "LEDGERS" era) $
-      TRC
-        ( Shelley.LedgersEnv bhSlot curEpoch pp account
-        , ls
-        , fromStrict txs
-        )
-
   case blockBody ^. perasCertBlockBodyL of
     SNothing -> pure ()
     SJust cert ->
       let nonce = block ^. prevNonceBlockHeaderL
        in validatePerasCert nonce PerasKey cert ?! injectFailure (PerasCertValidationFailed cert nonce)
 
+  let txs = blockBody ^. txSeqBlockBodyL
   case blockBody ^. leiosCertBlockBodyL of
     SNothing ->
       not (block ^. blockBodyContainsLeiosCertBlockHeaderL) ?! injectFailure LeiosCertMissing
@@ -468,6 +456,15 @@ dijkstraBbodyTransition = do
                 , ()
                 , cert
                 )
+
+  (firstSlot, curEpoch) <- liftSTS $ slotToEpochBoundary bhSlot
+  ls' <-
+    trans @(EraRule "LEDGERS" era) $
+      TRC
+        ( Shelley.LedgersEnv bhSlot curEpoch pp account
+        , ls
+        , fromStrict txs
+        )
 
   -- Record the EB announced in this block's header, if any. A block that announces nothing
   -- removes any prior announcement.
