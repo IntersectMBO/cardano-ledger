@@ -129,9 +129,8 @@ data EbReBuilderError era
   | -- | The supplied transaction is not the size the references declare for it.
     EbReBuilderTxSizeMismatch !TxIx !(Mismatch RelEQ Word32)
   | -- | No reference at this position: more transactions were supplied than the
-    -- announced references name. The position is an `Int` rather than a `TxIx`,
-    -- because it can also be out of `TxIx`'s range.
-    EbReBuilderNoSuchReference !Int
+    -- announced references name.
+    EbReBuilderNoSuchReference !TxIx
   | EbReBuilderTxsSizeTooBig !(EbTxsSizeTooBig era)
   | EbReBuilderExUnitsTooBig !(EbExUnitsTooBig era)
   | EbReBuilderRefScriptsSizeTooBig !(EbRefScriptsSizeTooBig era)
@@ -298,35 +297,52 @@ snocTxEbReBuilderDijkstra
     }
   validatedOrTx =
     either id id $ do
-      txIx <- toTxIx
-      -- run LEDGER rule first, to avoid returning ValidatedTx without running it
-      LedgerStateWithLimits newLedgerState newLimits <- runLedgerRule txIx
-      (claimedTxHash, claimedTxSize) <- lookupEbReference
-      validateClaimedSizeAndHash txIx claimedTxHash claimedTxSize
-      validateBlockLimits newLimits
+      let expectedTxIx = Map.size ebrbsTxs
+      let txIx = mkTxIxPartial (toInteger expectedTxIx)
+      let (validatedTx, validationPolicy) =
+            case validatedOrTx of
+              Left vTx
+                | pvMajor (getValidatedTxProtocolVersion vTx) == pvMajor (pp ^. ppProtocolVersionL) ->
+                    (vTx, ValidateSuchThat (notElem lblStatic))
+              Left vTx ->
+                let newVtx = unsafeMakeValidatedTx globals ledgerEnv ledgerState (extractValidatedTx vTx)
+                 in (newVtx, ValidateAll)
+              Right topTx ->
+                let newVtx = unsafeMakeValidatedTx globals ledgerEnv ledgerState topTx
+                 in (newVtx, ValidateAll)
+
+      LedgerStateWithLimits newLedgerState newLimits <-
+        runLedgerRule txIx (getValidatedTxStAnnTx validatedTx) validationPolicy
+
+      (claimedTxHash, claimedTxSize) <-
+        maybe
+          (Left (EbReBuilderError (EbReBuilderNoSuchReference txIx) validatedTx))
+          Right
+          (lookupEbReference expectedTxIx)
+      validateClaimedSizeAndHash txIx validatedTx claimedTxHash claimedTxSize
+      validateBlockLimits newLimits validatedTx
       pure $
         EbReBuilderSuccess
           ebrbState
-            { ebrbsTxs = Map.insert txHash tx ebrbsTxs
+            { ebrbsTxs = Map.insert claimedTxHash (extractValidatedTx validatedTx) ebrbsTxs
             , ebrbsBlockBodyLimits = newLimits
             , ebrbsNewEpochState = ebrbsNewEpochState & nesEsL . esLStateL .~ newLedgerState
             }
           validatedTx
     where
-      expectedTxIx = Map.size ebrbsTxs
-      toTxIx :: Either (EbReBuilderResult era) TxIx
-      toTxIx =
-        maybe (Left (failWith (EbReBuilderNoSuchReference expectedTxIx))) Right $
-          txIxFromIntegral @Int @Maybe expectedTxIx
       lookupEbReference ::
-        Either (EbReBuilderResult era) (SafeHash EraIndependentTx, Word32)
-      lookupEbReference =
-        maybe (Left (failWith (EbReBuilderNoSuchReference expectedTxIx))) Right $ do
-          hash <- ebrbsTxHashes S.!? expectedTxIx
-          size <- ebrbsTxSizes P.!? expectedTxIx
-          pure (hash, size)
-      runLedgerRule :: TxIx -> Either (EbReBuilderResult era) (LedgerStateWithLimits era)
-      runLedgerRule txIx = do
+        Int ->
+        Maybe (SafeHash EraIndependentTx, Word32)
+      lookupEbReference expectedTxIx = do
+        hash <- ebrbsTxHashes S.!? expectedTxIx
+        size <- ebrbsTxSizes P.!? expectedTxIx
+        pure (hash, size)
+      runLedgerRule ::
+        TxIx ->
+        StAnnTx TopTx era ->
+        ValidationPolicy ->
+        Either (EbReBuilderResult era) (LedgerStateWithLimits era)
+      runLedgerRule txIx stAnnTx validationPolicy = do
         let stsOpts =
               ApplySTSOpts
                 { asoAssertions = globalAssertionPolicy
@@ -342,28 +358,37 @@ snocTxEbReBuilderDijkstra
           Left predFailures ->
             Left (EbReBuilderTxError txIx (mkEbReBuilderTxError predFailures))
           Right lswl -> Right lswl
-      validateBlockLimits :: ConwayBlockBodyLimits era -> Either (EbReBuilderResult era) ()
-      validateBlockLimits ConwayBlockBodyLimits {cbblTxsSize, cbblExUnits, cbblRefScriptsSize} = do
-        runTestEither (failWith . EbReBuilderTxsSizeTooBig) $ validateEbTxsSize pp cbblTxsSize
-        runTestEither (failWith . EbReBuilderExUnitsTooBig) $ validateEbExUnits pp cbblExUnits
-        runTestEither (failWith . EbReBuilderRefScriptsSizeTooBig) $
+      validateBlockLimits ::
+        ConwayBlockBodyLimits era -> ValidatedTx era -> Either (EbReBuilderResult era) ()
+      validateBlockLimits ConwayBlockBodyLimits {cbblTxsSize, cbblExUnits, cbblRefScriptsSize} validatedTx = do
+        runTestEither (\e -> EbReBuilderError (EbReBuilderTxsSizeTooBig e) validatedTx) $
+          validateEbTxsSize pp cbblTxsSize
+        runTestEither (\e -> EbReBuilderError (EbReBuilderExUnitsTooBig e) validatedTx) $
+          validateEbExUnits pp cbblExUnits
+        runTestEither (\e -> EbReBuilderError (EbReBuilderRefScriptsSizeTooBig e) validatedTx) $
           validateEbRefScriptsSize pp cbblRefScriptsSize
       validateClaimedSizeAndHash ::
-        TxIx -> SafeHash EraIndependentTx -> Word32 -> Either (EbReBuilderResult era) ()
-      validateClaimedSizeAndHash txIx claimedTxHash claimedTxSize = do
+        TxIx -> ValidatedTx era -> SafeHash EraIndependentTx -> Word32 -> Either (EbReBuilderResult era) ()
+      validateClaimedSizeAndHash txIx validatedTx claimedTxHash claimedTxSize = do
+        let tx = extractValidatedTx validatedTx
+            txHash = hashAnnotated tx
         unless (txHash == claimedTxHash) $
           Left $
-            failWith $
-              EbReBuilderTxHashMismatch
-                txIx
-                Mismatch {mismatchSupplied = txHash, mismatchExpected = claimedTxHash}
+            EbReBuilderError
+              ( EbReBuilderTxHashMismatch
+                  txIx
+                  Mismatch {mismatchSupplied = txHash, mismatchExpected = claimedTxHash}
+              )
+              validatedTx
         let txSize = originalBytesSize32 tx
         unless (txSize == claimedTxSize) $
           Left $
-            failWith $
-              EbReBuilderTxSizeMismatch
-                txIx
-                Mismatch {mismatchSupplied = txSize, mismatchExpected = claimedTxSize}
+            EbReBuilderError
+              ( EbReBuilderTxSizeMismatch
+                  txIx
+                  Mismatch {mismatchSupplied = txSize, mismatchExpected = claimedTxSize}
+              )
+              validatedTx
       pp = ebrbsNewEpochState ^. nesEsL . curPParamsEpochStateL
       ledgerEnv =
         Shelley.LedgerEnv
@@ -374,19 +399,6 @@ snocTxEbReBuilderDijkstra
           , ledgerAccount = ebrbsNewEpochState ^. chainAccountStateG
           }
       ledgerState = ebrbsNewEpochState ^. nesEsL . esLStateL
-      (validationPolicy, validatedTx) = case validatedOrTx of
-        Left vTx
-          | pvMajor (getValidatedTxProtocolVersion vTx) == pvMajor (pp ^. ppProtocolVersionL) ->
-              (ValidateSuchThat (notElem lblStatic), vTx)
-        Left vTx ->
-          (ValidateAll, mkValidatedTx (extractValidatedTx vTx))
-        Right topTx ->
-          (ValidateAll, mkValidatedTx topTx)
-      mkValidatedTx = unsafeMakeValidatedTx globals ledgerEnv ledgerState
-      stAnnTx = getValidatedTxStAnnTx validatedTx
-      tx = stAnnTx ^. txStAnnTxG
-      txHash = hashAnnotated tx
-      failWith e = EbReBuilderError e validatedTx
 
 data FullEbReBuilderError era
   = FullEbInitError !(EbReBuilderInitError era)
