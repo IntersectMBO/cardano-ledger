@@ -23,7 +23,7 @@ mempool_transaction =
   ]
   / [transaction_body, transaction_witness_set, true, auxiliary_data/ nil]
 
-kes_signature = bytes .size 448
+kes_signature = definite_bytes .size 448
 
 ; 0: Plutus v1
 ; 1: Plutus v2
@@ -33,7 +33,7 @@ language = 0 .. 3
 
 potential_languages = 0 .. 255
 
-signkey_kes = bytes .size 64
+signkey_kes = definite_bytes .size 64
 
 certificate =
   [  delegation_to_stake_pool_cert
@@ -79,13 +79,15 @@ block_number = uint .size 8
 
 slot = uint .size 8
 
-hash32 = bytes .size 32
+hash32 = definite_bytes .size 32
 
-vkey = bytes .size 32
+definite_bytes = bytes
 
-vrf_vkey = bytes .size 32
+vkey = definite_bytes .size 32
 
-vrf_cert = [bytes .size 64, bytes .size 80]
+vrf_vkey = definite_bytes .size 32
+
+vrf_cert = [definite_bytes .size 64, definite_bytes .size 80]
 
 operational_cert =
   [ hot_vkey        : kes_vkey
@@ -94,13 +96,13 @@ operational_cert =
   , sigma           : signature
   ]
 
-kes_vkey = bytes .size 32
+kes_vkey = definite_bytes .size 32
 
 sequence_number = uint .size 8
 
 kes_period = uint .size 8
 
-signature = bytes .size 64
+signature = definite_bytes .size 64
 
 header_version_info =
   [ highest_supported_major_version : uint .size 4
@@ -188,7 +190,7 @@ alonzo_transaction_output = [address, amount : value, ? datum_hash : hash32]
 ;      1110: account address: keyhash28
 ;      1111: account address: scripthash28
 ; 1001-1101: future formats
-address = bytes
+address = definite_bytes
 
 value = coin/ [coin, multiasset<positive_coin>]
 
@@ -209,9 +211,9 @@ policy_id = script_hash
 ;   "\x04" for Plutus V4 scripts
 script_hash = hash28
 
-hash28 = bytes .size 28
+hash28 = definite_bytes .size 28
 
-asset_name = bytes .size (0 .. 32)
+asset_name = definite_bytes .size (0 .. 32)
 
 positive_coin = 1 .. max_word64
 
@@ -226,7 +228,7 @@ babbage_transaction_output =
 
 datum_option = [0, hash32// 1, data]
 
-data = #6.24(bytes .cbor plutus_data)
+data = #6.24(definite_bytes .cbor plutus_data)
 
 plutus_data =
   constr<plutus_data>
@@ -384,11 +386,11 @@ big_uint = #6.2(bounded_bytes)
 ;  ( reminder: in CBOR, the indefinite-length encoding of
 ;  bytestrings consists of a token #2.31 followed by a sequence
 ;  of definite-length encoded bytestrings and a stop code )
-bounded_bytes = bytes .size (0 .. 64)
+bounded_bytes = definite_bytes .size (0 .. 64)
 
 big_nint = #6.3(bounded_bytes)
 
-script_ref = #6.24(bytes .cbor script)
+script_ref = #6.24(definite_bytes .cbor script)
 
 ; Dijkstra supports five script types:
 ;   0: Native scripts with guard support (7 variants)
@@ -448,17 +450,17 @@ credential = [0, addr_keyhash// 1, script_hash]
 
 ; Alonzo introduces Plutus smart contracts.
 ; Plutus V1 scripts are opaque bytestrings.
-plutus_v1_script = bytes
+plutus_v1_script = definite_bytes
 
 ; Babbage introduces Plutus V2 with improved cost model
 ; and additional builtins.
-plutus_v2_script = bytes
+plutus_v2_script = definite_bytes
 
 ; Conway introduces Plutus V3 with support for new governance features.
-plutus_v3_script = bytes
+plutus_v3_script = definite_bytes
 
 ; Dijkstra introduces Plutus V4.
-plutus_v4_script = bytes
+plutus_v4_script = definite_bytes
 
 certificates = nonempty_oset<certificate>
 
@@ -489,7 +491,10 @@ pool_params =
 vrf_keyhash = hash32
 
 ; BLS key
-bls_key = [bls_pubkey : bytes .size 96, bls_possession_proof : bytes .size 48]
+bls_key =
+  [ bls_pubkey           : definite_bytes .size 96
+  , bls_possession_proof : definite_bytes .size 48
+  ]
 
 ; A unit interval is a number in the range between 0 and 1, which
 ; means there are two extra constraints:
@@ -501,7 +506,7 @@ bls_key = [bls_pubkey : bytes .size 96, bls_possession_proof : bytes .size 48]
 ; (see: https://github.com/input-output-hk/cuddle/issues/30).
 unit_interval = #6.30([uint, uint])
 
-reward_account = bytes
+reward_account = definite_bytes
 
 relay = [single_host_addr// single_host_name// multi_host_name]
 
@@ -509,21 +514,23 @@ single_host_addr = (0, port/ nil, ipv4/ nil, ipv6/ nil)
 
 port = uint .le 65535
 
-ipv4 = bytes .size 4
+ipv4 = definite_bytes .size 4
 
-ipv6 = bytes .size 16
+ipv6 = definite_bytes .size 16
 
 ; dns_name: An A or AAAA DNS record
 single_host_name = (1, port/ nil, dns_name)
 
-dns_name = text .size (0 .. 128)
+dns_name = definite_text .size (0 .. 128)
+
+definite_text = text
 
 ; dns_name: An SRV DNS record
 multi_host_name = (2, dns_name)
 
-pool_metadata = [url, bytes]
+pool_metadata = [url, definite_bytes]
 
-url = text .size (0 .. 128)
+url = definite_text .size (0 .. 128)
 
 pool_retirement_cert = (4, pool_keyhash, epoch)
 
@@ -885,17 +892,15 @@ vkeywitness = [vkey, signature]
 bootstrap_witness =
   [ public_key : vkey
   , signature  : signature
-  , chain_code : bytes .size 32
-  , attributes : bytes
+  , chain_code : definite_bytes .size 32
+  , attributes : definite_bytes
   ]
 
 ; Dijkstra uses map format only for redeemers.
 ; The flat array format has been removed.
-redeemers =
-  { + [tag : redeemer_tag, index : redeemer_index] => [ data     : plutus_data
-                                                      , ex_units : ex_units
-                                                      ]
-  }
+redeemers = {+ redeemer_key => redeemer_value}
+
+redeemer_key = [tag : redeemer_tag, index : redeemer_index]
 
 redeemer_tag =
   0 ; spend
@@ -907,6 +912,8 @@ redeemer_tag =
   / 6 ; guarding
 
 redeemer_index = uint .size 4
+
+redeemer_value = [data : plutus_data, ex_units : ex_units]
 
 ; auxiliary_data supports three serialization formats:
 ;   1. metadata (raw) - Supported since Shelley
@@ -946,13 +953,14 @@ starting_account_balance_intervals =
   {+ reward_account => account_balance_interval}
 
 leios_certificate =
-  [ signers   : bytes .size (0 .. 8192) ;bitfield with up to 65536 entries
+  [ signers   : definite_bytes .size ( 0 .. 8192
+                                     ) ;bitfield with up to 65536 entries
   , signature : leios_signature
   ]
 
-leios_signature = bytes .size 48
+leios_signature = definite_bytes .size 48
 
-peras_certificate = bytes
+peras_certificate = definite_bytes
 
 ; A non-empty map in which the order of entries is significant
 ; and must be preserved. Duplicate keys are not allowed.

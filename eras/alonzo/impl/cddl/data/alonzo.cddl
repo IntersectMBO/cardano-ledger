@@ -33,13 +33,15 @@ block_number = uint .size 8
 
 slot = uint .size 8
 
-hash32 = bytes .size 32
+hash32 = definite_bytes .size 32
 
-vkey = bytes .size 32
+definite_bytes = bytes
 
-vrf_vkey = bytes .size 32
+vkey = definite_bytes .size 32
 
-vrf_cert = [bytes, bytes .size 80]
+vrf_vkey = definite_bytes .size 32
+
+vrf_cert = [definite_bytes, definite_bytes .size 80]
 
 operational_cert =
   ( hot_vkey        : kes_vkey
@@ -48,19 +50,19 @@ operational_cert =
   , sigma           : signature
   )
 
-kes_vkey = bytes .size 32
+kes_vkey = definite_bytes .size 32
 
 sequence_number = uint .size 8
 
 kes_period = uint .size 8
 
-signature = bytes .size 64
+signature = definite_bytes .size 64
 
 protocol_version = (major_protocol_version, uint .size 4)
 
 major_protocol_version = 0 .. 7
 
-kes_signature = bytes .size 448
+kes_signature = definite_bytes .size 448
 
 transaction_body =
   {   0  : set<transaction_input>
@@ -117,11 +119,13 @@ transaction_output = [address, amount : value, ? datum_hash : hash32]
 ;      1110: account address: keyhash28
 ;      1111: account address: scripthash28
 ; 1001-1101: future formats
-address = bytes
+address = definite_bytes
 
-value = coin/ [coin, multiasset<uint>]
+value = coin/ value_pair
 
 coin = uint
+
+value_pair = [coin, multiasset<uint>]
 
 multiasset<a0> = {* policy_id => {+ asset_name => a0}}
 
@@ -138,9 +142,9 @@ policy_id = script_hash
 ;   "\x04" for Plutus V4 scripts
 script_hash = hash28
 
-hash28 = bytes .size 28
+hash28 = definite_bytes .size 28
 
-asset_name = bytes .size (0 .. 32)
+asset_name = definite_bytes .size (0 .. 32)
 
 certificate =
   [  account_registration_cert
@@ -195,7 +199,7 @@ vrf_keyhash = hash32
 ; (see: https://github.com/input-output-hk/cuddle/issues/30).
 unit_interval = #6.30([uint, uint])
 
-reward_account = bytes
+reward_account = definite_bytes
 
 relay = [single_host_addr// single_host_name// multi_host_name]
 
@@ -203,9 +207,9 @@ single_host_addr = (0, port/ nil, ipv4/ nil, ipv6/ nil)
 
 port = uint .le 65535
 
-ipv4 = bytes .size 4
+ipv4 = definite_bytes .size 4
 
-ipv6 = bytes .size 16
+ipv6 = definite_bytes .size 16
 
 ; dns_name: An A or AAAA DNS record
 single_host_name = (1, port/ nil, dns_name)
@@ -215,7 +219,7 @@ dns_name = text .size (0 .. 64)
 ; dns_name: An SRV DNS record
 multi_host_name = (2, dns_name)
 
-pool_metadata = [url, bytes]
+pool_metadata = [url, definite_bytes]
 
 url = text .size (0 .. 64)
 
@@ -420,13 +424,13 @@ script_invalid_hereafter = (5, slot)
 bootstrap_witness =
   [ public_key : vkey
   , signature  : signature
-  , chain_code : bytes
-  , attributes : bytes
+  , chain_code : definite_bytes
+  , attributes : definite_bytes
   ]
 
 ; Alonzo introduces Plutus smart contracts.
 ; Plutus V1 scripts are opaque bytestrings.
-plutus_v1_script = bytes
+plutus_v1_script = definite_bytes
 
 plutus_data =
   constr<plutus_data>
@@ -584,7 +588,7 @@ big_uint = #6.2(bounded_bytes)
 ;  ( reminder: in CBOR, the indefinite-length encoding of
 ;  bytestrings consists of a token #2.31 followed by a sequence
 ;  of definite-length encoded bytestrings and a stop code )
-bounded_bytes = bytes .size (0 .. 64)
+bounded_bytes = definite_bytes .size (0 .. 64)
 
 big_nint = #6.3(bounded_bytes)
 
@@ -633,5 +637,5 @@ auxiliary_data_map =
 transaction =
   [transaction_body, transaction_witness_set, bool, auxiliary_data/ nil]
 
-signkey_kes = bytes .size 64
+signkey_kes = definite_bytes .size 64
 
