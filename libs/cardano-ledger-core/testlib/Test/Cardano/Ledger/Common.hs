@@ -61,6 +61,7 @@ module Test.Cardano.Ledger.Common (
   aesonGoldenSpec,
   goldenForToJSON,
   roundTripAesonProperty,
+  roundTripAesonSpec,
 
   -- * Miscellanous helpers
   tracedDiscard,
@@ -255,3 +256,9 @@ roundTripAesonProperty expected = property $ do
   -- There is no need to go through `ByteString` if we fully force the `Value`.
   produced <- expectRightDeep $ Aeson.parseEither Aeson.parseJSON jsonValue
   produced `shouldBeExpr` expected
+
+roundTripAesonSpec ::
+  forall a.
+  (Eq a, NFData a, ToExpr a, Aeson.ToJSON a, Aeson.FromJSON a, Arbitrary a, Show a, Typeable a, HasCallStack) =>
+  Spec
+roundTripAesonSpec = prop (show (typeRep $ Proxy @a)) $ roundTripAesonProperty @a
