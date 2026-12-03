@@ -90,12 +90,10 @@ import Cardano.Ledger.Huddle.Gen qualified as Gen
 import Control.Monad (forM_, unless, when)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (traverse_)
-import Data.Maybe (fromMaybe)
 import Data.Proxy (Proxy (..))
 import Data.Traversable (forM)
 import Data.Word (Word64)
 import GHC.TypeLits (KnownSymbol)
-import Test.QuickCheck qualified as QC
 import Text.Heredoc
 import Prelude hiding ((/))
 
@@ -705,7 +703,7 @@ conwayRedeemer pname p =
 
 generateMaybeTaggedSet :: Int -> CBORGen Term -> CBORGen Term
 generateMaybeTaggedSet nElems gen = do
-  elems <- fromMaybe QC.discard <$> withAntiGen (antiVectorOfUnique nElems) gen
+  elems <- withAntiGen (antiVectorOfUnique nElems) gen
   elemsArr <- twiddleArray elems
   tagged <- arbitrary
   if tagged

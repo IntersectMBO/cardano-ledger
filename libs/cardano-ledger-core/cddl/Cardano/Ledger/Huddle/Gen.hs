@@ -63,6 +63,7 @@ module Cardano.Ledger.Huddle.Gen (
   antiVectorOfUniqueOn,
 
   -- * Helpers
+  injectElement,
   withDefiniteOnly,
 ) where
 
@@ -112,32 +113,38 @@ scale f m = sized $ \sz -> resize (f sz) m
 shuffle :: MonadGen m => [a] -> m [a]
 shuffle = liftGen . QC.shuffle
 
+injectElement :: MonadGen m => a -> [a] -> m [a]
+injectElement e es = do
+  i <- choose (0, length es)
+  let
+    (l, r) = splitAt i es
+  pure $ mconcat [l, [e], r]
+
 -- Term generators
 
 -- | Generate a list of @n@ pairwise-distinct elements. Returns 'Nothing' if
 -- the underlying generator could not produce enough distinct elements within
 -- the per-element retry budget.
-antiVectorOfUnique :: Eq a => Int -> AntiGen a -> AntiGen (Maybe [a])
+antiVectorOfUnique :: Eq a => Int -> AntiGen a -> AntiGen [a]
 antiVectorOfUnique = antiVectorOfUniqueBy (==)
 
 -- | Like 'antiVectorOfUnique', but compares elements by a key projection.
-antiVectorOfUniqueOn :: Eq b => (a -> b) -> Int -> AntiGen a -> AntiGen (Maybe [a])
+antiVectorOfUniqueOn :: Eq b => (a -> b) -> Int -> AntiGen a -> AntiGen [a]
 antiVectorOfUniqueOn key = antiVectorOfUniqueBy ((==) `on` key)
 
 -- | Like 'antiVectorOfUnique', but takes a user-supplied equivalence relation.
-antiVectorOfUniqueBy :: (a -> a -> Bool) -> Int -> AntiGen a -> AntiGen (Maybe [a])
-antiVectorOfUniqueBy eq n gen = do
-  disallowDuplicates <- faultyBool True
-  let
-    isUnique elems x = not $ disallowDuplicates && any (eq x) elems
+antiVectorOfUniqueBy :: (a -> a -> Bool) -> Int -> AntiGen a -> AntiGen [a]
+antiVectorOfUniqueBy eq n gen = scaleWeight (/ fromIntegral n) $ go n []
+  where
     go m elems
-      | m <= 0 = pure $ Just elems
+      | m <= 0 = pure elems
+      | not (null elems) = do
+          let isUnique x = not $ any (eq x) elems
+          e <- (gen `commitSuchThat` isUnique) ||! elements elems
+          go (m - 1) (e : elems)
       | otherwise = do
-          mx <- gen `commitSuchThatMaybe` isUnique elems
-          case mx of
-            Nothing -> pure Nothing
-            Just x -> go (m - 1) (x : elems)
-  go n []
+          e <- gen
+          go (m - 1) (e : elems)
 
 -- Term validators
 
