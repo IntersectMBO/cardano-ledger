@@ -33,6 +33,7 @@ import Test.Cardano.Ledger.Binary.Cuddle (
   huddleRoundTripAnnCborSpec,
   huddleRoundTripCborSpec,
   huddleRoundTripGenValidate,
+  noTwiddle,
   specWithHuddle,
  )
 import Test.Cardano.Ledger.Common
@@ -58,7 +59,9 @@ spec :: Spec
 spec = do
   describe "CDDL" $ do
     let v = eraProtVerHigh @DijkstraEra
-    describe "Huddle" $ specWithHuddle dijkstraCDDL $ do
+    -- TODO: remove `noTwiddle` once the CDDL test rework lands. The twiddler generates
+    -- indefinite-length bytes and text, which are no longer accepted by the decoders.
+    describe "Huddle" $ specWithHuddle dijkstraCDDL . noTwiddle $ do
       describe "TxsRB" $
         fullAnnGenCddlSpec @(BlockBody DijkstraEra) genSmallDijkstraTxsBlockBody v "block_body"
       describe "CertRB" $
