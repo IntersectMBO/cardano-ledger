@@ -2,6 +2,7 @@
 
 ## 1.24.0.0
 
+* Change the CBOR encoding of `BlsKey` to uncompressed points, and decode them without the subgroup checks
 * Make `neededTxInsForBlock` ignore `TxIn`s produced by sub-transactions
 * Add `neededTxIns` and `allTxIdsTx`
 * Add `Storable` instance for `SafeHash`
