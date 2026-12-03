@@ -26,7 +26,7 @@ import Test.Cardano.Ledger.Conformance.SpecTranslate (
 import Test.Cardano.Ledger.Conway.ImpTest ()
 
 instance ExecSpecRule "ENACT" ConwayEra where
-  type ExecContext "ENACT" ConwayEra = EpochNo
+  type TranslateContext "ENACT" ConwayEra = EpochNo
   type SpecEnvironment "ENACT" ConwayEra = Agda.EnactEnv
 
   translateInputs (TRC (_, st@EnactState {..}, sig@Conway.EnactSignal {..})) = do
@@ -43,4 +43,4 @@ instance ExecSpecRule "ENACT" ConwayEra where
           agdaSt
           agdaSig
 
-  runAgdaRule (SpecTRC env st sig) = unComputationResult $ Agda.enactStep env st sig
+  runAgdaRule _ (SpecTRC env st sig) = unComputationResult $ Agda.enactStep env st sig

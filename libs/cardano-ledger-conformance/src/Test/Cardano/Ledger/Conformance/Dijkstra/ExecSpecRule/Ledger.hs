@@ -12,7 +12,7 @@
 {-# LANGUAGE UndecidableInstances #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
-module Test.Cardano.Ledger.Conformance.Dijkstra.ExecSpecRule.Ledger (DijkstraLedgerExecContext (..)) where
+module Test.Cardano.Ledger.Conformance.Dijkstra.ExecSpecRule.Ledger (DijkstraLedgerTranslateContext (..)) where
 
 import Cardano.Ledger.Alonzo.Plutus.Context (ContextError)
 import Cardano.Ledger.Alonzo.Scripts (AsItem)
@@ -44,6 +44,7 @@ import Data.Functor.Identity (Identity)
 import qualified Data.TreeDiff.OMap as OMap
 import GHC.Generics (Generic)
 import Lens.Micro
+import Lens.Micro.Mtl (use)
 import qualified MAlonzo.Code.Ledger.Dijkstra.Foreign.API as Agda
 import qualified Test.Cardano.Ledger.Binary.TreeDiff as TD
 import Test.Cardano.Ledger.Common (NFData, ToExpr (..))
@@ -65,14 +66,14 @@ import Test.Cardano.Ledger.Conformance.SpecTranslate (
  )
 import Test.Cardano.Ledger.Constrained.Conway (UtxoExecContext (..))
 import Test.Cardano.Ledger.Dijkstra.Arbitrary ()
-import Test.Cardano.Ledger.Dijkstra.ImpTest ()
+import Test.Cardano.Ledger.Dijkstra.ImpTest (impGlobalsL)
 
-data DijkstraLedgerExecContext era
-  = DijkstraLedgerExecContext
-  { dlecGuardrailsScriptHash :: StrictMaybe ScriptHash
-  , dlecEnactState :: Conway.EnactState era
-  , dlecUtxoExecContext :: UtxoExecContext era
-  , dlecNetworkId :: Network
+data DijkstraLedgerTranslateContext era
+  = DijkstraLedgerTranslateContext
+  { dltcGuardrailsScriptHash :: StrictMaybe ScriptHash
+  , dltcEnactState :: Conway.EnactState era
+  , dltcUtxoTranslateContext :: UtxoExecContext era
+  , dltcNetworkId :: Network
   }
   deriving (Generic)
 
@@ -83,7 +84,7 @@ instance
   , NFData (TxAuxData era)
   , EraCertState era
   ) =>
-  NFData (DijkstraLedgerExecContext era)
+  NFData (DijkstraLedgerTranslateContext era)
 
 instance
   ( EraTx era
@@ -96,7 +97,7 @@ instance
   , EraCertState era
   , ToExpr (CertState era)
   ) =>
-  ToExpr (DijkstraLedgerExecContext era)
+  ToExpr (DijkstraLedgerTranslateContext era)
 
 -- | Note: 'TxInfoResult' is forced only to WHNF since it contains thunks/functions
 -- (via 'PlutusTxInfoResult') that cannot be fully evaluated.
@@ -204,37 +205,39 @@ instance
             ]
 
 instance ExecSpecRule "LEDGER" DijkstraEra where
-  type ExecContext "LEDGER" DijkstraEra = DijkstraLedgerExecContext DijkstraEra
+  type TranslateContext "LEDGER" DijkstraEra = DijkstraLedgerTranslateContext DijkstraEra
 
   translateInputs (TRC (env, st, sig)) = do
-    DijkstraLedgerExecContext {..} <- askSpecTransM
-    agdaEnv <- withCtxSpecTransM (dlecGuardrailsScriptHash, dlecEnactState) $ toSpecRep env
-    agdaSt <- withCtxSpecTransM dlecNetworkId $ toSpecRep st
+    DijkstraLedgerTranslateContext {..} <- askSpecTransM
+    agdaEnv <- withCtxSpecTransM (dltcGuardrailsScriptHash, dltcEnactState) $ toSpecRep env
+    agdaSt <- withCtxSpecTransM dltcNetworkId $ toSpecRep st
     agdaSig <- withCtxSpecTransM () $ toSpecRep sig
     pure $ SpecTRC agdaEnv agdaSt agdaSig
 
-  translateOutput _ = withSpecTransM dlecNetworkId . toSpecRep
+  translateOutput _ = withSpecTransM dltcNetworkId . toSpecRep
 
-  runAgdaRule trc =
+  runAgdaRule _ trc =
     let externalFunctions' = externalFunctions {Agda.extValidPlutusScript = Agda.txtopIsValid (strcSignal trc)}
      in runFromAgdaFunction (Agda.ledgerStep externalFunctions') trc
 
 instance ExecSpecTopLevelRule "LEDGER" DijkstraEra where
-  mkRuleExecContext globals (TRC (env, LedgerStateWithLimits state _, signal)) =
-    DijkstraLedgerExecContext
-      { dlecGuardrailsScriptHash =
-          state ^. lsUTxOStateL . utxosGovStateL . constitutionGovStateL . constitutionGuardrailsScriptHashL
-      , dlecEnactState = mkEnactState $ state ^. lsUTxOStateL . utxosGovStateL
-      , dlecUtxoExecContext =
-          UtxoExecContext
-            { uecTx = signal ^. txStAnnTxG
-            , uecUTxO = state ^. utxoL
-            , uecUtxoEnv =
-                Shelley.UtxoEnv
-                  { Shelley.ueSlot = env ^. Shelley.ledgerSlotNoL
-                  , Shelley.uePParams = state ^. lsUTxOStateL . utxosGovStateL . curPParamsGovStateL
-                  , Shelley.ueCertState = state ^. lsCertStateL
-                  }
-            }
-      , dlecNetworkId = networkId globals
-      }
+  mkRuleTranslateContext (TRC (env, LedgerStateWithLimits state _, signal)) = do
+    netId <- use (impGlobalsL . to networkId)
+    pure
+      DijkstraLedgerTranslateContext
+        { dltcGuardrailsScriptHash =
+            state ^. lsUTxOStateL . utxosGovStateL . constitutionGovStateL . constitutionGuardrailsScriptHashL
+        , dltcEnactState = mkEnactState $ state ^. lsUTxOStateL . utxosGovStateL
+        , dltcUtxoTranslateContext =
+            UtxoExecContext
+              { uecTx = signal ^. txStAnnTxG
+              , uecUTxO = state ^. utxoL
+              , uecUtxoEnv =
+                  Shelley.UtxoEnv
+                    { Shelley.ueSlot = env ^. Shelley.ledgerSlotNoL
+                    , Shelley.uePParams = state ^. lsUTxOStateL . utxosGovStateL . curPParamsGovStateL
+                    , Shelley.ueCertState = state ^. lsCertStateL
+                    }
+              }
+        , dltcNetworkId = netId
+        }

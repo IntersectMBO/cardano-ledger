@@ -7,7 +7,7 @@
 
 module Test.Cardano.Ledger.Conformance.ImpTest (withImpInitConformance, testConformance) where
 
-import Cardano.Ledger.BaseTypes (Globals, Version)
+import Cardano.Ledger.BaseTypes (Version)
 import Cardano.Ledger.Core (EraRule)
 import Control.State.Transition.Extended (STS (..), TRC (..))
 import Data.Bifunctor (Bifunctor (..))
@@ -17,7 +17,7 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import Data.TreeDiff.Pretty (ansiWlExpr)
 import GHC.TypeLits (symbolVal)
-import Lens.Micro.Mtl (view, (.=))
+import Lens.Micro.Mtl (use, view, (.=))
 import Prettyprinter
 import Prettyprinter.Render.Terminal
 import Test.Cardano.Ledger.Binary.TreeDiff (Pretty (..), ansiWlPretty, ediff, ppEditExpr)
@@ -34,6 +34,7 @@ import Test.Cardano.Ledger.Shelley.ImpTest (
   enableImpInitRunningInConformance,
   impAnn,
   impConformanceFailureL,
+  impGlobalsL,
   iteExpectedConformanceFailureL,
   logDoc,
   modifyImpInitPostEpochBoundaryHook,
@@ -80,32 +81,38 @@ testConformance ::
   ( ExecSpecRule rule era
   , ToExpr (Event (EraRule rule era))
   ) =>
-  Globals ->
+  ImpTestM era (TranslateContext rule era) ->
+  ImpTestM era (ExecContext rule era) ->
   TRC (EraRule rule era) ->
-  ExecContext rule era ->
   Either
     (NonEmpty (PredicateFailure (EraRule rule era)))
     (State (EraRule rule era), [Event (EraRule rule era)]) ->
   ImpTestM era ()
-testConformance globals trc@(TRC (env, state, signal)) ctx impRuleResult = do
+testConformance transCtxM exeCtxM trc@(TRC (env, state, signal)) impRuleResult = do
   impAnn ("Conformance check (" <> symbolVal (Proxy @rule) <> ")") $ do
+    transCtx <- impAnn "Building translation context" transCtxM
+    exeCtx <- impAnn "Building translation context" exeCtxM
+    globals <- use impGlobalsL
     logDoc "Translating inputs"
-    case runSpecTransM ctx (translateInputs trc) of
+    case runSpecTransM transCtx (translateInputs trc) of
       Left err -> failConformance $ "Failed to translate the inputs: " <> T.unpack err
       Right strc -> do
         specTRC@(SpecTRC specEnv specState specSignal) <- evaluateDeep strc
 
         logDoc "Evaluating Agda rule"
         agdaResponse' <-
-          fmap (second $ first specNormalize) . evaluateDeep $ runAgdaRuleWithDebug @rule @era specTRC
+          fmap (second $ first specNormalize) . evaluateDeep $
+            runAgdaRuleWithDebug @rule @era exeCtx specTRC
         let
           agdaResponse = fmap fst agdaResponse'
           agdaDebug = either (const "") snd agdaResponse'
 
         logDoc $
           vsep
-            [ "Context"
-            , indent 2 $ ansiExpr ctx
+            [ "Translation Context"
+            , indent 2 $ ansiExpr transCtx
+            , "Execution Context"
+            , indent 2 $ ansiExpr exeCtx
             , "Implementation"
             , indent 2 $
                 vsep
@@ -136,13 +143,14 @@ testConformance globals trc@(TRC (env, state, signal)) ctx impRuleResult = do
                       @rule
                       @era
                       globals
-                      ctx
+                      transCtx
+                      exeCtx
                       (TRC (env, state, signal))
                       (first (T.pack . show) impRuleResult)
                   ]
             ]
         logDoc "Translating the implementation output"
-        case traverse (runSpecTransM @era ctx . translateOutput trc . fst) impRuleResult of
+        case traverse (runSpecTransM @era transCtx . translateOutput trc . fst) impRuleResult of
           Left err ->
             failConformance $ "Failed to translate the implementation output: " <> T.unpack err
           Right impTranslated -> do
@@ -177,8 +185,9 @@ withImpInitConformance protVer =
     . modifyImpInitPostSubmitTxHook submitTxConformanceHook
     . modifyImpInitPostEpochBoundaryHook epochBoundaryConformanceHook
   where
-    submitTxConformanceHook globals trc =
-      testConformance globals trc (mkRuleExecContext globals trc)
+    submitTxConformanceHook trc =
+      testConformance (mkRuleTranslateContext trc) (mkRuleExecContext trc) trc
 
-    epochBoundaryConformanceHook globals trc implRes =
-      testConformance @"NEWEPOCH" @era globals trc (mkRuleExecContext globals trc) $ Right (implRes, [])
+    epochBoundaryConformanceHook trc implRes =
+      testConformance (mkRuleTranslateContext trc) (mkRuleExecContext trc) trc $
+        Right (implRes, [])

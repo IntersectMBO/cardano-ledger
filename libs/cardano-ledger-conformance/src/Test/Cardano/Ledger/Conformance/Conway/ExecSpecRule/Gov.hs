@@ -20,7 +20,7 @@ import Lens.Micro ((&), (.~), (^.))
 import qualified MAlonzo.Code.Ledger.Conway.Foreign.API as Agda
 import Test.Cardano.Ledger.Conformance.Conway.SpecTranslate ()
 import Test.Cardano.Ledger.Conformance.ExecSpecRule (
-  ExecSpecRule (ExecContext, runAgdaRule, translateInputs),
+  ExecSpecRule (TranslateContext, runAgdaRule, translateInputs),
   SpecTRC (SpecTRC),
  )
 import Test.Cardano.Ledger.Conformance.SpecTranslate (
@@ -33,9 +33,9 @@ import Test.Cardano.Ledger.Conway.Arbitrary ()
 import Test.Cardano.Ledger.Conway.ImpTest ()
 
 instance ExecSpecRule "GOV" ConwayEra where
-  type ExecContext "GOV" ConwayEra = EnactState ConwayEra
+  type TranslateContext "GOV" ConwayEra = EnactState ConwayEra
 
-  runAgdaRule (SpecTRC env st sig) = unComputationResult $ Agda.govStep env st sig
+  runAgdaRule _ (SpecTRC env st sig) = unComputationResult $ Agda.govStep env st sig
 
   translateInputs (TRC (env@Conway.GovEnv {Conway.gePParams}, st, sig)) = do
     enactState <- askSpecTransM

@@ -11,6 +11,8 @@ import Cardano.Ledger.BaseTypes (Globals (networkId), Network)
 import Cardano.Ledger.Dijkstra (DijkstraEra)
 import Control.State.Transition.Extended (TRC (..))
 import GHC.Generics (Generic)
+import Lens.Micro (to)
+import Lens.Micro.Mtl (use)
 import qualified MAlonzo.Code.Ledger.Dijkstra.Foreign.API as Agda
 import Test.Cardano.Ledger.Common (NFData, ToExpr (..))
 import Test.Cardano.Ledger.Conformance.Dijkstra.SpecTranslate ()
@@ -26,7 +28,7 @@ import Test.Cardano.Ledger.Conformance.SpecTranslate (
   withCtxSpecTransM,
   withSpecTransM,
  )
-import Test.Cardano.Ledger.Dijkstra.ImpTest ()
+import Test.Cardano.Ledger.Dijkstra.ImpTest (impGlobalsL)
 
 newtype DijkstraNewEpochExecContext era
   = DijkstraNewEpochExecContext
@@ -38,7 +40,7 @@ instance NFData (DijkstraNewEpochExecContext era)
 instance ToExpr (DijkstraNewEpochExecContext era)
 
 instance ExecSpecRule "NEWEPOCH" DijkstraEra where
-  type ExecContext "NEWEPOCH" DijkstraEra = DijkstraNewEpochExecContext DijkstraEra
+  type TranslateContext "NEWEPOCH" DijkstraEra = DijkstraNewEpochExecContext DijkstraEra
 
   translateInputs (TRC (env, st, sig)) = do
     DijkstraNewEpochExecContext {..} <- askSpecTransM
@@ -49,10 +51,9 @@ instance ExecSpecRule "NEWEPOCH" DijkstraEra where
 
   translateOutput _ = withSpecTransM dneecNetworkId . toSpecRep
 
-  runAgdaRule (SpecTRC env st sig) = unComputationResult_ $ Agda.newEpochStep env st sig
+  runAgdaRule _ (SpecTRC env st sig) = unComputationResult_ $ Agda.newEpochStep env st sig
 
 instance ExecSpecTopLevelRule "NEWEPOCH" DijkstraEra where
-  mkRuleExecContext globals _ =
-    DijkstraNewEpochExecContext
-      { dneecNetworkId = networkId globals
-      }
+  mkRuleTranslateContext _ = do
+    netId <- use (impGlobalsL . to networkId)
+    pure DijkstraNewEpochExecContext {dneecNetworkId = netId}

@@ -11,7 +11,7 @@
 {-# LANGUAGE UndecidableInstances #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
-module Test.Cardano.Ledger.Conformance.Conway.ExecSpecRule.Ledger (ConwayLedgerExecContext (..)) where
+module Test.Cardano.Ledger.Conformance.Conway.ExecSpecRule.Ledger (ConwayLedgerTranslateContext (..)) where
 
 import Cardano.Ledger.BaseTypes (StrictMaybe)
 import Cardano.Ledger.Conway (ConwayEra)
@@ -57,11 +57,11 @@ import Test.Cardano.Ledger.Constrained.Conway (UtxoExecContext (..))
 import Test.Cardano.Ledger.Conway.Arbitrary ()
 import Test.Cardano.Ledger.Shelley.Utils (runSTS)
 
-data ConwayLedgerExecContext era
-  = ConwayLedgerExecContext
-  { clecGuardrailsScriptHash :: StrictMaybe ScriptHash
-  , clecEnactState :: Conway.EnactState era
-  , clecUtxoExecContext :: UtxoExecContext era
+data ConwayLedgerTranslateContext era
+  = ConwayLedgerTranslateContext
+  { cltcGuardrailsScriptHash :: StrictMaybe ScriptHash
+  , cltcEnactState :: Conway.EnactState era
+  , cltcUtxoExecContext :: UtxoExecContext era
   }
   deriving (Generic)
 
@@ -72,7 +72,7 @@ instance
   , NFData (TxAuxData era)
   , EraCertState era
   ) =>
-  NFData (ConwayLedgerExecContext era)
+  NFData (ConwayLedgerTranslateContext era)
 
 instance
   ( EraTx era
@@ -85,30 +85,32 @@ instance
   , EraCertState era
   , ToExpr (CertState era)
   ) =>
-  ToExpr (ConwayLedgerExecContext era)
+  ToExpr (ConwayLedgerTranslateContext era)
 
 instance ExecSpecRule "LEDGER" ConwayEra where
-  type ExecContext "LEDGER" ConwayEra = ConwayLedgerExecContext ConwayEra
+  type TranslateContext "LEDGER" ConwayEra = ConwayLedgerTranslateContext ConwayEra
 
   translateInputs (TRC (env, st, sig)) = do
-    ConwayLedgerExecContext {..} <- askSpecTransM
-    agdaEnv <- withCtxSpecTransM (clecGuardrailsScriptHash, clecEnactState) $ toSpecRep env
+    ConwayLedgerTranslateContext {..} <- askSpecTransM
+    agdaEnv <- withCtxSpecTransM (cltcGuardrailsScriptHash, cltcEnactState) $ toSpecRep env
     agdaSt <- withCtxSpecTransM () $ toSpecRep st
     agdaSig <- withCtxSpecTransM () $ toSpecRep sig
     pure $ SpecTRC agdaEnv agdaSt agdaSig
 
-  runAgdaRule trc =
+  runAgdaRule _ trc =
     let externalFunctions' = externalFunctions {Agda.extValidPlutusScript = Agda.isValid (strcSignal trc)}
      in runFromAgdaFunction (Agda.ledgerStep externalFunctions') trc
 
   extraInfo
     globals
-    ConwayLedgerExecContext {..}
+    ConwayLedgerTranslateContext {..}
+    _
     (TRC (Shelley.LedgerEnv {..}, LedgerStateWithLimits LedgerState {..} _, sig))
     _ =
       extraInfo @"UTXOW" @ConwayEra
         globals
-        clecUtxoExecContext
+        cltcUtxoExecContext
+        ()
         (TRC (utxoEnv, lsUTxOState, sig))
         stFinal
       where
@@ -118,20 +120,21 @@ instance ExecSpecRule "LEDGER" ConwayEra where
             runSTS @"UTXOW" @ConwayEra globals utxoEnv lsUTxOState sig
 
 instance ExecSpecTopLevelRule "LEDGER" ConwayEra where
-  mkRuleExecContext _ (TRC (env, LedgerStateWithLimits state _, signal)) =
-    ConwayLedgerExecContext
-      { clecGuardrailsScriptHash =
-          state ^. lsUTxOStateL . utxosGovStateL . constitutionGovStateL . constitutionGuardrailsScriptHashL
-      , clecEnactState = mkEnactState $ state ^. lsUTxOStateL . utxosGovStateL
-      , clecUtxoExecContext =
-          UtxoExecContext
-            { uecTx = signal ^. txStAnnTxG
-            , uecUTxO = state ^. utxoL
-            , uecUtxoEnv =
-                Shelley.UtxoEnv
-                  { Shelley.ueSlot = env ^. Shelley.ledgerSlotNoL
-                  , Shelley.uePParams = state ^. lsUTxOStateL . utxosGovStateL . curPParamsGovStateL
-                  , Shelley.ueCertState = state ^. lsCertStateL
-                  }
-            }
-      }
+  mkRuleTranslateContext (TRC (env, LedgerStateWithLimits state _, signal)) =
+    pure
+      ConwayLedgerTranslateContext
+        { cltcGuardrailsScriptHash =
+            state ^. lsUTxOStateL . utxosGovStateL . constitutionGovStateL . constitutionGuardrailsScriptHashL
+        , cltcEnactState = mkEnactState $ state ^. lsUTxOStateL . utxosGovStateL
+        , cltcUtxoExecContext =
+            UtxoExecContext
+              { uecTx = signal ^. txStAnnTxG
+              , uecUTxO = state ^. utxoL
+              , uecUtxoEnv =
+                  Shelley.UtxoEnv
+                    { Shelley.ueSlot = env ^. Shelley.ledgerSlotNoL
+                    , Shelley.uePParams = state ^. lsUTxOStateL . utxosGovStateL . curPParamsGovStateL
+                    , Shelley.ueCertState = state ^. lsCertStateL
+                    }
+              }
+        }

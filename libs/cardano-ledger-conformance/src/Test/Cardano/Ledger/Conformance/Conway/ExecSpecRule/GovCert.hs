@@ -27,7 +27,7 @@ import Test.Cardano.Ledger.Conformance.SpecTranslate (
  )
 
 instance ExecSpecRule "GOVCERT" ConwayEra where
-  type ExecContext "GOVCERT" ConwayEra = ConwayCertExecContext ConwayEra
+  type TranslateContext "GOVCERT" ConwayEra = ConwayCertExecContext ConwayEra
 
   translateInputs (TRC (env, st, sig)) = do
     ConwayCertExecContext {..} <- askSpecTransM
@@ -36,6 +36,6 @@ instance ExecSpecRule "GOVCERT" ConwayEra where
     agdaSig <- withCtxSpecTransM () $ toSpecRep sig
     pure $ SpecTRC agdaEnv agdaSt agdaSig
 
-  runAgdaRule (SpecTRC env st sig) =
+  runAgdaRule _ (SpecTRC env st sig) =
     unComputationResult $
       Agda.govCertStep env st sig

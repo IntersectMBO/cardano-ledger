@@ -20,4 +20,4 @@ import Test.Cardano.Ledger.Conformance.ExecSpecRule (
 import Test.Cardano.Ledger.Conway.ImpTest ()
 
 instance ExecSpecRule "POOL" ConwayEra where
-  runAgdaRule = runFromAgdaFunction Agda.poolStep
+  runAgdaRule _ = runFromAgdaFunction Agda.poolStep

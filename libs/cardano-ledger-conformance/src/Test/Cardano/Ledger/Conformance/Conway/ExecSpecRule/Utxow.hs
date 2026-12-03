@@ -48,7 +48,7 @@ import Test.Cardano.Ledger.Conway.TreeDiff (showExpr)
 import Test.Cardano.Ledger.Shelley.Utils (runSTS)
 
 instance ExecSpecRule "UTXOW" ConwayEra where
-  type ExecContext "UTXOW" ConwayEra = UtxoExecContext ConwayEra
+  type TranslateContext "UTXOW" ConwayEra = UtxoExecContext ConwayEra
 
   translateInputs (TRC (env, st, sig)) = do
     agdaEnv <- withCtxSpecTransM () $ toSpecRep env
@@ -59,17 +59,17 @@ instance ExecSpecRule "UTXOW" ConwayEra where
   translateOutput _ =
     withSpecTransM (view utxoEnvCertStateL . uecUtxoEnv) . toSpecRep
 
-  runAgdaRule = runFromAgdaFunction (Agda.utxowStep externalFunctions)
+  runAgdaRule _ = runFromAgdaFunction (Agda.utxowStep externalFunctions)
 
-  extraInfo globals ctx trc@(TRC (env, st, sig)) _ =
+  extraInfo globals transCtx exeCtx trc@(TRC (env, st, sig)) _ =
     let
       result = either show T.unpack $ do
         agdaEnv <- runSpecTransM () $ toSpecRep @ConwayEra env
-        agdaSt <- runSpecTransM (uecUtxoEnv ctx ^. utxoEnvCertStateL) $ toSpecRep @ConwayEra st
+        agdaSt <- runSpecTransM (uecUtxoEnv transCtx ^. utxoEnvCertStateL) $ toSpecRep @ConwayEra st
         agdaSig <- runSpecTransM () $ toSpecRep @ConwayEra sig
         pure $ Agda.utxowDebug externalFunctions agdaEnv agdaSt agdaSig
       stFinal = first (T.pack . show) $ runSTS @"UTXO" @ConwayEra globals env st sig
-      utxoInfo = extraInfo @"UTXO" @ConwayEra globals ctx (coerce trc) stFinal
+      utxoInfo = extraInfo @"UTXO" @ConwayEra globals transCtx exeCtx (coerce trc) stFinal
      in
       PP.vcat
         [ "UTXOW"

@@ -7,6 +7,7 @@
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TupleSections #-}
 {-# LANGUAGE TypeApplications #-}
+{-# LANGUAGE TypeOperators #-}
 
 module Test.Cardano.Ledger.Conformance.Constrained where
 
@@ -15,20 +16,19 @@ import Constrained.API
 import Control.Monad.Cont (ContT (..))
 import Control.Monad.Trans (MonadTrans (..))
 import Control.State.Transition.Extended (STS (..), TRC (..))
-import Lens.Micro.Mtl (use)
-import Test.Cardano.Ledger.Conformance.ExecSpecRule (ExecSpecRule (..))
+import Test.Cardano.Ledger.Conformance (ExecSpecRule (..))
 import Test.Cardano.Ledger.Conformance.ImpTest (testConformance)
 import Test.Cardano.Ledger.Constrained.Conway.MiniTrace (
   ConstrainedGeneratorBundle (..),
  )
-import Test.Cardano.Ledger.Conway.ImpTest (ImpTestM, impAnn, impGlobalsL, tryRunImpRule)
+import Test.Cardano.Ledger.Conway.ImpTest (ImpTestM, impAnn, tryRunImpRule)
 import Test.Cardano.Ledger.Imp.Common
 import UnliftIO (MonadIO (..), evaluateDeep)
 
 conformsToImpl ::
   forall rule era.
-  (ExecSpecRule rule era, ToExpr (Event (EraRule rule era))) =>
-  Gen (ExecContext rule era, TRC (EraRule rule era)) ->
+  (ExecSpecRule rule era, ToExpr (Event (EraRule rule era)), ExecContext rule era ~ ()) =>
+  Gen (TranslateContext rule era, TRC (EraRule rule era)) ->
   Property
 conformsToImpl genInputs = property @(ImpTestM era ()) . (`runContT` pure) $ do
   let
@@ -42,16 +42,15 @@ conformsToImpl genInputs = property @(ImpTestM era ()) . (`runContT` pure) $ do
   deepEval st "state"
   deepEval sig "signal"
   impRes <- lift $ tryRunImpRule @rule @era env st sig
-  globals <- lift $ use impGlobalsL
-  lift $ testConformance @rule @era globals trc ctx impRes
+  lift $ testConformance @rule @era (pure ctx) (pure ()) trc impRes
 
 genFromBundle_ ::
   ( HasSpec (Environment (EraRule rule era))
   , HasSpec (State (EraRule rule era))
-  , Arbitrary (ExecContext rule era)
+  , Arbitrary (TranslateContext rule era)
   ) =>
   ConstrainedGeneratorBundle ctx rule era ->
-  Gen (ExecContext rule era, TRC (EraRule rule era))
+  Gen (TranslateContext rule era, TRC (EraRule rule era))
 genFromBundle_ x = genFromBundle x $ \_ _ _ _ -> arbitrary
 
 genFromBundle ::
@@ -63,9 +62,9 @@ genFromBundle ::
     Environment (EraRule rule era) ->
     State (EraRule rule era) ->
     Signal (EraRule rule era) ->
-    Gen (ExecContext rule era)
+    Gen (TranslateContext rule era)
   ) ->
-  Gen (ExecContext rule era, TRC (EraRule rule era))
+  Gen (TranslateContext rule era, TRC (EraRule rule era))
 genFromBundle ConstrainedGeneratorBundle {..} genExecContext = do
   ctx <- cgbContextGen
   env <- genFromSpec $ cgbEnvironmentSpec ctx
@@ -79,13 +78,14 @@ conformsToImplConstrained ::
   , ToExpr (Event (EraRule rule era))
   , HasSpec (Environment (EraRule rule era))
   , HasSpec (State (EraRule rule era))
+  , ExecContext rule era ~ ()
   ) =>
   ConstrainedGeneratorBundle ctx rule era ->
   ( ctx ->
     Environment (EraRule rule era) ->
     State (EraRule rule era) ->
     Signal (EraRule rule era) ->
-    Gen (ExecContext rule era)
+    Gen (TranslateContext rule era)
   ) ->
   Property
 conformsToImplConstrained bundle genExecContext =
@@ -96,7 +96,8 @@ conformsToImplConstrained_ ::
   , ToExpr (Event (EraRule rule era))
   , HasSpec (Environment (EraRule rule era))
   , HasSpec (State (EraRule rule era))
-  , Arbitrary (ExecContext rule era)
+  , Arbitrary (TranslateContext rule era)
+  , ExecContext rule era ~ ()
   ) =>
   ConstrainedGeneratorBundle ctx rule era ->
   Property

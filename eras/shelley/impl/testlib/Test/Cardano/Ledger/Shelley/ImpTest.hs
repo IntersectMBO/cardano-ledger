@@ -399,8 +399,8 @@ instance ShelleyEraImp era => ImpSpec (LedgerSpec era) where
         { impInitEnv =
             ImpTestEnv
               { iteFixup = fixupTx
-              , itePostSubmitTxHook = \_ _ _ -> pure ()
-              , itePostEpochBoundaryHook = \_ _ _ -> pure ()
+              , itePostSubmitTxHook = \_ _ -> pure ()
+              , itePostEpochBoundaryHook = \_ _ -> pure ()
               , iteRunningInConformance = False
               , iteExpectedConformanceFailure = False
               }
@@ -850,8 +850,7 @@ shelleyModifyImpInitProtVer ver =
 
 modifyImpInitPostSubmitTxHook ::
   forall era.
-  ( Globals ->
-    TRC (EraRule "LEDGER" era) ->
+  ( TRC (EraRule "LEDGER" era) ->
     Either
       (NonEmpty (PredicateFailure (EraRule "LEDGER" era)))
       (State (EraRule "LEDGER" era), [Event (EraRule "LEDGER" era)]) ->
@@ -868,8 +867,7 @@ modifyImpInitPostSubmitTxHook f =
       }
 
 withPostSubmitTxHook ::
-  ( Globals ->
-    TRC (EraRule "LEDGER" era) ->
+  ( TRC (EraRule "LEDGER" era) ->
     Either
       (NonEmpty (PredicateFailure (EraRule "LEDGER" era)))
       (State (EraRule "LEDGER" era), [Event (EraRule "LEDGER" era)]) ->
@@ -882,12 +880,11 @@ withPostSubmitTxHook f = local $ itePostSubmitTxHookL .~ f
 withDisabledPostSubmitTxHook ::
   ImpTestM era a ->
   ImpTestM era a
-withDisabledPostSubmitTxHook = withPostSubmitTxHook $ \_ _ _ -> pure ()
+withDisabledPostSubmitTxHook = withPostSubmitTxHook $ \_ _ -> pure ()
 
 modifyImpInitPostEpochBoundaryHook ::
   forall era.
-  ( Globals ->
-    TRC (EraRule "NEWEPOCH" era) ->
+  ( TRC (EraRule "NEWEPOCH" era) ->
     State (EraRule "NEWEPOCH" era) ->
     ImpTestM era ()
   ) ->
@@ -1055,14 +1052,12 @@ impWitsVKeyNeeded pState txBody = do
 data ImpTestEnv era = ImpTestEnv
   { iteFixup :: Tx TopTx era -> ImpTestM era (Tx TopTx era)
   , itePostSubmitTxHook ::
-      Globals ->
       TRC (EraRule "LEDGER" era) ->
       Either
         (NonEmpty (PredicateFailure (EraRule "LEDGER" era)))
         (State (EraRule "LEDGER" era), [Event (EraRule "LEDGER" era)]) ->
       ImpTestM era ()
   , itePostEpochBoundaryHook ::
-      Globals ->
       TRC (EraRule "NEWEPOCH" era) ->
       State (EraRule "NEWEPOCH" era) ->
       ImpTestM era ()
@@ -1077,8 +1072,7 @@ itePostSubmitTxHookL ::
   forall era.
   Lens'
     (ImpTestEnv era)
-    ( Globals ->
-      TRC (EraRule "LEDGER" era) ->
+    ( TRC (EraRule "LEDGER" era) ->
       Either
         (NonEmpty (PredicateFailure (EraRule "LEDGER" era)))
         (State (EraRule "LEDGER" era), [Event (EraRule "LEDGER" era)]) ->
@@ -1090,8 +1084,7 @@ itePostEpochBoundaryHookL ::
   forall era.
   Lens'
     (ImpTestEnv era)
-    ( Globals ->
-      TRC (EraRule "NEWEPOCH" era) ->
+    ( TRC (EraRule "NEWEPOCH" era) ->
       State (EraRule "NEWEPOCH" era) ->
       ImpTestM era ()
     )
@@ -1501,7 +1494,7 @@ trySubmitTx tx = do
 
   -- Check for conformance
   let trc = TRC (lEnv, lStateWithLimits, stAnnTx)
-  asks itePostSubmitTxHook >>= (\f -> f globals trc res)
+  asks itePostSubmitTxHook >>= (\f -> f trc res)
 
   case res of
     Left predFailures -> do
@@ -2021,7 +2014,7 @@ passEpoch = do
           if newEpochNo > curEpochNo
             then do
               newNES <- getsNES id
-              asks itePostEpochBoundaryHook >>= (\f -> f globals (TRC ((), oldNES, newEpochNo)) newNES)
+              asks itePostEpochBoundaryHook >>= (\f -> f (TRC ((), oldNES, newEpochNo)) newNES)
             else tickUntilNewEpoch
         else do
           impCurSlotNoL += 1

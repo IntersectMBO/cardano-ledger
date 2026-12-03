@@ -19,6 +19,6 @@ import Test.Cardano.Ledger.Conformance.SpecTranslate (
 import Test.Cardano.Ledger.Conway.ImpTest ()
 
 instance ExecSpecRule "NEWEPOCH" ConwayEra where
-  runAgdaRuleWithDebug (SpecTRC env st sig) = unComputationResult_ $ Agda.newEpochStep env st sig
+  runAgdaRuleWithDebug _ (SpecTRC env st sig) = unComputationResult_ $ Agda.newEpochStep env st sig
 
 instance ExecSpecTopLevelRule "NEWEPOCH" ConwayEra

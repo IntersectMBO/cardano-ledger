@@ -41,7 +41,7 @@ import Test.Cardano.Ledger.Conway.ImpTest ()
 import Test.Cardano.Ledger.Conway.TreeDiff (ansiExpr, tableDoc)
 
 instance ExecSpecRule "RATIFY" ConwayEra where
-  runAgdaRule (SpecTRC env st sig) = unComputationResult_ $ Agda.ratifyStep env st sig
+  runAgdaRule _ (SpecTRC env st sig) = unComputationResult_ $ Agda.ratifyStep env st sig
 
   translateInputs (TRC (env, st@RatifyState {..}, sig@(RatifySignal actions))) =
     do
@@ -53,7 +53,7 @@ instance ExecSpecRule "RATIFY" ConwayEra where
   translateOutput (TRC (_, _, RatifySignal actions)) =
     withCtxSpecTransM (toList actions) . toSpecRep
 
-  extraInfo _ _ trc@(TRC (env@RatifyEnv {..}, st@RatifyState {..}, RatifySignal actions)) _ =
+  extraInfo _ transCtx _ trc@(TRC (env@RatifyEnv {..}, st@RatifyState {..}, RatifySignal actions)) _ =
     PP.vsep $ specExtraInfo : (actionAcceptedRatio <$> toList actions)
     where
       members = foldMap' (committeeMembers @ConwayEra) $ ensCommittee rsEnactState
@@ -63,7 +63,7 @@ instance ExecSpecRule "RATIFY" ConwayEra where
       specExtraInfo =
         PP.vsep
           [ "Spec extra info:"
-          , either PP.viaShow ansiExpr $ runSpecTransM () $ translateInputs @_ @ConwayEra trc
+          , either PP.viaShow ansiExpr $ runSpecTransM transCtx $ translateInputs @_ @ConwayEra trc
           ]
       pv = st ^. rsEnactStateL . ensProtVerL
       actionAcceptedRatio gas@GovActionState {..} =
