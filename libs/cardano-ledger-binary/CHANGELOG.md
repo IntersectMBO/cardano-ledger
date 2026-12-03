@@ -3,6 +3,7 @@
 ## 1.10.2.0
 
 * Add `serializeShortlived`
+* Change `decodeBytes` and `decodeByteArray` to accept only definite-length encodings, including starting with protocol version 12
 * Add `decodeNonEmptyMapNoDuplicatesAnn`
 * Rename `decodeMapTraverse` to `decodeMapTraverseWithDuplicates`
 

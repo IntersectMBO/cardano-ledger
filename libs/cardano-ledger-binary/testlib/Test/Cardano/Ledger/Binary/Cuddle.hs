@@ -64,6 +64,8 @@ import Codec.CBOR.Pretty (prettyHexEnc)
 import qualified Codec.CBOR.Pretty as CBOR
 import qualified Codec.CBOR.Term as CBOR
 import qualified Codec.CBOR.Write as CBOR
+import Data.Bifunctor (bimap)
+import qualified Data.ByteString.Lazy as LBS
 import Data.Data (Proxy (..))
 import Data.Either (isLeft)
 import qualified Data.Text as T
@@ -112,7 +114,9 @@ huddleDecoderEquivalenceProp ::
   HuddleEnv ->
   Property
 huddleDecoderEquivalenceProp version ruleName env = property $ do
-  term <- runAntiGen . runCBORGen (toGenConfig env) . generateFromName $ Name ruleName
+  term <-
+    runAntiGen . fmap forceDefiniteBytes . runCBORGen (toGenConfig env) . generateFromName $
+      Name ruleName
   let encoding = CBOR.encodeTerm term
       initCborBytes = CBOR.toLazyByteString encoding
   pure $ decoderEquivalenceExpectation @a version initCborBytes
@@ -141,7 +145,9 @@ huddleRoundTripCborProp version ruleName env =
   let lbl = label $ Proxy @a
       trip = cborTrip @a
    in property $ do
-        term <- runAntiGen . runCBORGen (toGenConfig env) . generateFromName $ Name ruleName
+        term <-
+          runAntiGen . fmap forceDefiniteBytes . runCBORGen (toGenConfig env) . generateFromName $
+            Name ruleName
         pure $ roundTripExample lbl version version trip term
 
 huddleRoundTripCborSpec ::
@@ -169,7 +175,9 @@ huddleRoundTripAnnCborProp version ruleName env =
   let lbl = label $ Proxy @(Annotator a)
       trip = cborTrip @a
    in property $ do
-        term <- runAntiGen . runCBORGen (toGenConfig env) . generateFromName $ Name ruleName
+        term <-
+          runAntiGen . fmap forceDefiniteBytes . runCBORGen (toGenConfig env) . generateFromName $
+            Name ruleName
         pure $ roundTripAnnExample lbl version version trip term
 
 huddleRoundTripAnnCborSpec ::
@@ -197,6 +205,19 @@ toGenConfig HuddleEnv {..} =
     , gcRoot = mapIndex heRoot
     }
 
+-- | Replace indefinite-length bytestrings produced by the twiddler with definite-length ones,
+-- since `decodeBytes` only accepts the latter.
+--
+-- TODO: remove once the `jj/definite-bytes` PR is merged
+forceDefiniteBytes :: CBOR.Term -> CBOR.Term
+forceDefiniteBytes (CBOR.TBytesI bs) = CBOR.TBytes $ LBS.toStrict bs
+forceDefiniteBytes (CBOR.TList xs) = CBOR.TList $ map forceDefiniteBytes xs
+forceDefiniteBytes (CBOR.TListI xs) = CBOR.TListI $ map forceDefiniteBytes xs
+forceDefiniteBytes (CBOR.TMap kvs) = CBOR.TMap $ map (bimap forceDefiniteBytes forceDefiniteBytes) kvs
+forceDefiniteBytes (CBOR.TMapI kvs) = CBOR.TMapI $ map (bimap forceDefiniteBytes forceDefiniteBytes) kvs
+forceDefiniteBytes (CBOR.TTagged t x) = CBOR.TTagged t $ forceDefiniteBytes x
+forceDefiniteBytes t = t
+
 huddleAntiCborProp ::
   forall a.
   DecCBOR a =>
@@ -205,7 +226,9 @@ huddleAntiCborProp ::
   HuddleEnv ->
   Property
 huddleAntiCborProp version ruleName env@HuddleEnv {heRoot} = property @(Gen Property) $ do
-  mTerm <- zapAntiGenResult 1 . runCBORGen (toGenConfig env) . generateFromName $ Name ruleName
+  mTerm <-
+    zapAntiGenResult 1 . fmap forceDefiniteBytes . runCBORGen (toGenConfig env) . generateFromName $
+      Name ruleName
   case mTerm of
     zr@ZapResult {..}
       | zrZapped > 0 -> do
