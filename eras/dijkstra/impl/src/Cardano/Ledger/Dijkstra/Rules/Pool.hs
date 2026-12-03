@@ -21,8 +21,8 @@ module Cardano.Ledger.Dijkstra.Rules.Pool (
   poolTransition,
 ) where
 
-import Cardano.Crypto.DSIGN (verifyPossessionProofDSIGN)
 import Cardano.Crypto.Hash.Class (hashSize)
+import Cardano.Crypto.Leios (verifyLeiosPossessionProof)
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Binary (
   DecCBOR (..),
@@ -240,11 +240,11 @@ poolTransition = do
       let checkBlsKeyPoP ownBlsKeys =
             forM_ newBlsKey $ \blsKey@BlsKey {blsPubKey, blsPossessionProof} ->
               -- we don't want to run the check on a key that is the same as
-              -- the active or the pending one: we already checked those
+              -- the pending one: we already checked it
               checkFailOnLeftStatic
                 ( if newBlsKey `elem` ownBlsKeys
                     then Right ()
-                    else verifyPossessionProofDSIGN blsPubKey blsPossessionProof
+                    else () <$ verifyLeiosPossessionProof blsPubKey blsPossessionProof
                 )
                 $ const (BlsKeyInvalidProofOfPossession sppId blsKey)
           newBlsKeyHash = hashBlsKey <$> newBlsKey
@@ -280,14 +280,13 @@ poolTransition = do
           let activeVrf = stakePoolState ^. spsVrfL
               mbFutureParams = Map.lookup sppId psFutureStakePoolParams
               mbFutureVrf = (^. sppVrfL) <$> mbFutureParams
-              activeBlsKey = bksKey <$> stakePoolState ^. spsBlsKeyL
               futureBlsKey = sppBlsKey =<< maybeToStrictMaybe mbFutureParams
               -- The only reference to this VRF key hash, if any, must be the
               -- pool's own, held through its active or its future parameters.
               expectedOccurrences
                 | sppVrf == activeVrf || mbFutureVrf == Just sppVrf = Just (knownNonZeroBounded @1)
                 | otherwise = Nothing
-          checkBlsKeyPoP [activeBlsKey, futureBlsKey]
+          checkBlsKeyPoP [futureBlsKey]
           Map.lookup sppVrf psVRFKeyHashes
             == expectedOccurrences
               ?! injectFailure (VRFKeyHashAlreadyRegistered sppId sppVrf)
@@ -306,7 +305,7 @@ poolTransition = do
                           | otherwise = id
                      in addNewOccurrence . removeOldOccurrence
                 | otherwise = id
-              activeBlsKeyHash = hashBlsKey <$> activeBlsKey
+              activeBlsKeyHash = hashLeiosVerificationKey . bksKey <$> stakePoolState ^. spsBlsKeyL
               newFutureBlsKeyHash = hashBlsKey <$> futureBlsKey
               -- The re-registration replaces the future parameters, which releases their BLS key,
               -- unless the active parameters use it as well. If the re-registration uses that
