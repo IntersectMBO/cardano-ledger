@@ -53,6 +53,7 @@
 
 ### `testlib`
 
+* Add `roundTripAesonSpec`
 * Add `EraSpecConstraint` type family, `allErasSpec` and `eraOnwardsSpec` to `EraSpec`
 * Add `Test.Cardano.Ledger.Hashes` module with new helpers: `safeToHashSpec` and `hashAnnotatedSpec`
 * Replace the `Arbitrary (Tx TopTx era)` and `DecCBOR (Tx TopTx era)` constraints on `roundTripCoreEraTypesSpec` with `Arbitrary (MempoolTx era)`, `EncCBOR (MempoolTx era)`, `DecCBOR (MempoolTx era)` and `DecCBOR (Annotator (MempoolTx era))`

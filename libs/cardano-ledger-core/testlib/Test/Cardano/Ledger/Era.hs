@@ -28,7 +28,7 @@ import Cardano.Ledger.Plutus (CostModels)
 import Cardano.Ledger.State
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Functor.Identity
-import Data.Kind (Type, Constraint)
+import Data.Kind (Constraint, Type)
 import qualified Data.Map.Strict as Map
 import Data.Typeable
 import GHC.TypeLits (Symbol, symbolVal)
@@ -147,13 +147,16 @@ class
 class (EraTest era, EraSpecConstraint era era) => EraSpec era where
   -- | This type family should always be set to `[EraName]EraTest` type class upon instantiation
   type EraSpecConstraint era :: Type -> Constraint
+
   type EraSpecConstraint era = EraTest
 
   -- | Spec that is applicable to current and all prior eras. Must not be overridden, except for Shelley era.
   allErasSpec :: (forall anyEra. EraSpecConstraint era anyEra => Proxy anyEra -> Spec)
   default allErasSpec ::
     EraSpec (PreviousEra era) =>
-    (forall anyEra. (EraSpecConstraint (PreviousEra era) anyEra, EraSpecConstraint era anyEra) => Proxy anyEra -> Spec)
+    ( forall anyEra.
+      (EraSpecConstraint (PreviousEra era) anyEra, EraSpecConstraint era anyEra) => Proxy anyEra -> Spec
+    )
   allErasSpec anyEra = do
     allErasSpec @(PreviousEra era) anyEra
     eraOnwardsSpec @era anyEra
@@ -197,20 +200,13 @@ ledgerEraTestMain extraEraSpec =
             (eraProtVerLow @era)
             (UnsafeMkMempoolTx (exampleTx @era))
       describe "JSON" $ do
-        prop (show $ typeRep $ Proxy @(NativeScript era)) $
-          roundTripAesonProperty @(NativeScript era)
-        prop (show $ typeRep $ Proxy @(Script era)) $
-          roundTripAesonProperty @(Script era)
-        prop (show $ typeRep $ Proxy @(TxAuxData era)) $
-          roundTripAesonProperty @(TxAuxData era)
-        prop (show $ typeRep $ Proxy @(TxWits era)) $
-          roundTripAesonProperty @(TxWits era)
-        prop (show $ typeRep $ Proxy @(TxOut era)) $
-          roundTripAesonProperty @(TxOut era)
-        prop (show $ typeRep $ Proxy @(TxBody TopTx era)) $
-          roundTripAesonProperty @(TxBody TopTx era)
-        prop (show $ typeRep $ Proxy @(Tx TopTx era)) $
-          roundTripAesonProperty @(Tx TopTx era)
+        roundTripAesonSpec @(NativeScript era)
+        roundTripAesonSpec @(Script era)
+        roundTripAesonSpec @(TxAuxData era)
+        roundTripAesonSpec @(TxWits era)
+        roundTripAesonSpec @(TxOut era)
+        roundTripAesonSpec @(TxBody TopTx era)
+        roundTripAesonSpec @(Tx TopTx era)
       describe "HashAnnotated" $ do
         hashAnnotatedSpec @(TxBody TopTx era) @EraIndependentTxBody
         hashAnnotatedSpec @(TxAuxData era) @EraIndependentTxAuxData
