@@ -32,6 +32,8 @@ module Cardano.Ledger.Huddle.Gen (
   genText,
   genTerm,
   forceDefinite,
+  validateAgainstRule,
+  validateAgainstRuleM,
 
   -- * Term validators
   module CustomValidator,

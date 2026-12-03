@@ -115,6 +115,7 @@ library cddl
     cardano-ledger-allegra,
     cardano-ledger-core:cddl,
     cardano-ledger-shelley:cddl,
+    mtl,
     heredoc,
 
 executable generate-cddl

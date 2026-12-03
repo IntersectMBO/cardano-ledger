@@ -2,6 +2,7 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE MultiParamTypeClasses #-}
 {-# LANGUAGE OverloadedLists #-}
 {-# LANGUAGE OverloadedStrings #-}
@@ -31,7 +32,9 @@ import Cardano.Ledger.Huddle.Gen hiding (sized)
 import qualified Cardano.Ledger.Huddle.Gen as Gen
 import Cardano.Ledger.Shelley.HuddleSpec
 import Control.Monad (replicateM)
+import Control.Monad.Reader (asks)
 import Data.Foldable (forM_)
+import Data.Maybe (fromJust)
 import Data.Proxy (Proxy (..))
 import Data.Word (Word64)
 import Text.Heredoc
@@ -354,12 +357,44 @@ instance HuddleRule1 "set" AllegraEra where
 
 allegraMetadatumRule :: HuddleRule "metadatum" era => Proxy "metadatum" -> Proxy era -> Rule
 allegraMetadatumRule pname p =
-  pname
-    =.= huddleRule1 @"assoc_map" p (huddleRule @"metadatum" p)
-    / sarr [0 <+ a (allegraMetadatumRule pname p)]
-    / VInt
-    / (VBytes `sized` (0 :: Word64, 64 :: Word64))
-    / (VText `sized` (0 :: Word64, 64 :: Word64))
+  withCBORGen (SingleTerm <$> generator) $
+    pname
+      =.= huddleRule1 @"assoc_map" p (huddleRule @"metadatum" p)
+      / sarr [0 <+ a (allegraMetadatumRule pname p)]
+      / VInt
+      / (VBytes `sized` (0 :: Word64, 64 :: Word64))
+      / (VText `sized` (0 :: Word64, 64 :: Word64))
+  where
+    badGen = do
+      root <- asks $ gcRoot . geConfig
+      rule <- fromJust <$> lookupCddl "metadatum"
+      let
+        failsValidation term = isInvalid $ validateAgainstRule root term rule
+      genTerm `commitSuchThat` failsValidation
+    generator = Gen.sized $ \case
+      sz
+        | sz > 1 -> oneof [leafGen, branchGen] ||! badGen
+        | otherwise -> leafGen ||! badGen
+    intGen = TInt <$> arbitrary
+    genSize = choose (0, 64) |! Gen.sized (\sz -> choose (65, max 65 sz))
+    bytesGen = twiddleBytes =<< genNBytes =<< genSize
+    textGen = twiddleText =<< genNBytesText =<< genSize
+    leafGen =
+      oneof
+        [ intGen
+        , bytesGen
+        , textGen
+        ]
+    assocMapGen = scale (`div` 2) $ generateFromName "%assoc_map<metadatum>"
+    arrayGen = Gen.sized $ \sz -> do
+      n <- choose (0, sz)
+      es <- replicateMNorm n $ scale (`div` 2) generator
+      twiddleArray es
+    branchGen =
+      oneof
+        [ assocMapGen
+        , arrayGen
+        ]
 
 instance HuddleRule "metadatum" AllegraEra where
   huddleRuleNamed = allegraMetadatumRule
