@@ -466,6 +466,9 @@ plutusTestScripts lang =
            PlutusArgs (PV1.toData $ transScriptHash $ hashPlutusScript $ alwaysSucceedsNoDatum lang) Nothing
          | plutusLanguage lang >= PlutusV4
          ]
+      ++ [ mkScriptTestEntry (mintBurnSameTxScript lang) $ PlutusArgs (P.Constr 0 []) Nothing
+         | plutusLanguage lang >= PlutusV4
+         ]
 
 malformedPlutus :: Plutus l
 malformedPlutus = Plutus (PlutusBinary "invalid")

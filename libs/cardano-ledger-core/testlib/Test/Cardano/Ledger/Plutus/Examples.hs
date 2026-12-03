@@ -21,6 +21,7 @@ module Test.Cardano.Ledger.Plutus.Examples (
   inputsOverlapsWithRefInputs,
   inputSpendingGuard,
   partialWithdrawalVestingScript,
+  mintBurnSameTxScript,
 ) where
 
 import Cardano.Ledger.Plutus.Language (Plutus (..), PlutusBinary (..), SLanguage (..))
@@ -1381,4 +1382,62 @@ partialWithdrawalVestingScript =
       , "800c8a4006452003229001914800c8a400644653001375c04b30010239bac0219bac01f9bac01d9bab01b9bac0"
       , "199bab0179bab0159bab013808cdd6007cdd5806cdd5805cdd5804cdd5803cdd6002cc00400e6eb4c0dc009027"
       , "18143ad000008a40065001300330110014a0043754004264c6600c9201035054350049a931"
+      ]
+
+-- | Script for a token minted and burned within the same batch, acting as both its minting
+-- policy and its net-zero guard
+-- When minting or burning, succeeds if it is a required top-level guard of the (sub-)tx
+-- When guarding at the top level, succeeds if every token of its policy is burned exactly
+-- as much as it is minted across the whole batch
+-- Fails when guarding inside a sub-tx, on malformed arguments or for any other purpose
+mintBurnSameTxScript :: SLanguage l -> Plutus l
+mintBurnSameTxScript =
+  decodeHexPlutus . mconcat . \case
+    SPlutusV1 -> error "Script not available in PlutusV1"
+    SPlutusV2 -> error "Script not available in PlutusV2"
+    SPlutusV3 -> error "Script not available in PlutusV3"
+    -- ScriptHash "1849ed43b00a1101a80421876e9095df7f561e3f8c0ddcbf0420eb5c"
+    -- Preprocessed PlutusV4 Script:
+    -- @@@
+    -- mintBurnSameTxScript_0 :: PlutusTx.Builtins.Internal.BuiltinData ->
+    --                           PlutusTx.Builtins.Internal.BuiltinUnit
+    -- mintBurnSameTxScript_0 scriptContextData_1 = PlutusTx.Prelude.check GHC.Base.$ (case PlutusTx.IsData.Class.unsafeFromBuiltinData scriptContextData_1 of
+    --                                                                                 {PlutusLedgerApi.V4.Data.Contexts.ScriptContext txInfo_2
+    --                                                                                                                                 (PlutusLedgerApi.V1.Scripts.Redeemer _redeemer_3)
+    --                                                                                                                                 scriptInfo_4
+    --                                                                                                                                 ownHash_5 -> case scriptInfo_4 of
+    --                                                                                                                                              {PlutusLedgerApi.V4.Data.Contexts.MintingScript _cs_6 -> PlutusTx.Data.AssocMap.member (PlutusLedgerApi.V1.Data.Credential.ScriptCredential ownHash_5) (PlutusLedgerApi.V4.Data.Contexts.txInfoRequiredTopLevelGuards txInfo_2);
+    --                                                                                                                                               PlutusLedgerApi.V4.Data.Contexts.GuardingScript _ix_7
+    --                                                                                                                                                                                               (GHC.Maybe.Just topTxInfo_8) -> let {ttis_9 = PlutusLedgerApi.V4.Data.Contexts.topTxInfoSimplified topTxInfo_8;
+    --                                                                                                                                                                                                                                    ownCs_10 = PlutusLedgerApi.V1.Data.Value.CurrencySymbol GHC.Base.$ PlutusLedgerApi.V1.Scripts.getScriptHash ownHash_5;
+    --                                                                                                                                                                                                                                    mintedValues_11 = PlutusTx.List.filter (\(cs_12,
+    --                                                                                                                                                                                                                                                                              _,
+    --                                                                                                                                                                                                                                                                              _) -> cs_12 PlutusTx.Eq.Class.== ownCs_10) GHC.Base.$ (PlutusLedgerApi.V1.Data.Value.flattenValue GHC.Base.$ PlutusLedgerApi.V3.Data.MintValue.mintValueMinted (PlutusLedgerApi.V4.Data.Contexts.ttisMints ttis_9));
+    --                                                                                                                                                                                                                                    burnedValues_13 = PlutusTx.List.filter (\(cs_14,
+    --                                                                                                                                                                                                                                                                              _,
+    --                                                                                                                                                                                                                                                                              _) -> cs_14 PlutusTx.Eq.Class.== ownCs_10) GHC.Base.$ (PlutusLedgerApi.V1.Data.Value.flattenValue GHC.Base.$ PlutusLedgerApi.V3.Data.MintValue.mintValueBurned (PlutusLedgerApi.V4.Data.Contexts.ttisBurns ttis_9))}
+    --                                                                                                                                                                                                                                in mintedValues_11 PlutusTx.Eq.Class.== burnedValues_13;
+    --                                                                                                                                               PlutusLedgerApi.V4.Data.Contexts.GuardingScript _ix_15
+    --                                                                                                                                                                                               (GHC.Maybe.Nothing) -> GHC.Types.False;
+    --                                                                                                                                               _ -> GHC.Types.False}})
+    -- @@@
+    SPlutusV4 ->
+      [ "5903230102009800aba3aba0aba1ab9cabd8488888c8c8c8c8c8a64dd6000c8a40064520032232323232323293"
+      , "370e90004800c8800993370e90064800c880094a19900191000a4526600e4002602e0032329800914801488a40"
+      , "12445266e3c01800e943266e3c01400a94266e1c01000426602a520032223371e00601c3007330082933710900"
+      , "0000e00580080086600244444444444444444401c4d330152900191119b8f00300e1803998041194800e005800"
+      , "c800c00a66e052000002066e2000520003300122222222222222222200d26540584526eb0c068cc06120063758"
+      , "007229001914800c8a4006452003229001914800c8a4006452003229001914800c8a4006452003229001914800"
+      , "c8a40064520032298009bac0229bac0209bac01e9bac01c9bab01a9bab0189bac0169bab0149bab0128084dd60"
+      , "074dd60064dd60054dd58044dd58034dd60024cc0b1d68014dd6981e000a04800005280980149bac00c914800c"
+      , "8a4006452003229001914800c8a4006452003229001914800c8a4006452003229001914800c8a4006452003229"
+      , "001914800c88dd580600000375400e646002002452003293375e66e95200233017375200e97ae0900191001246"
+      , "600800800324a2a5011980640026002eba46eac006002806888ca600246eac00646e9800646526030003800800"
+      , "b0024c005d6c8dd4000c01200280120048008888c8c0040048a4006526008600d200322001488cc070cdd84801"
+      , "c88008600e0046600a00a00323300400400152f5bded8c022900194004c00cc04c00528010dd71807800899319"
+      , "804249035054350049a930c8c00400488a400600522900291194c0040220030044021300100280366002ebaeb6"
+      , "0028041009044644600400264600200245200322801c004c01a400a440049802c80148800499802002000b0001"
+      , "9180080091114800c00a4520052293370e9000000e6002011007c00e00200f002800a00c801a010cc00402200f"
+      , "006801a010046446004002646002002452003800488ca4c01800e003801801c004330040040011919800800890"
+      , "0091091148016400694644941229003a50914998038020015286600200f003800aa660120122400201"
       ]
