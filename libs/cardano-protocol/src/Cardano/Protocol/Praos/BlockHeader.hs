@@ -206,18 +206,33 @@ instance Crypto crypto => EncCBOR (HeaderBody crypto) where
 
 instance Crypto crypto => DecCBOR (HeaderBody crypto) where
   decCBOR =
-    decodeRecordNamed "HeaderBody" (const 10) $
-      HeaderBody
-        <$> decCBOR
-        <*> decCBOR
-        <*> decCBOR
-        <*> decCBOR
-        <*> decodeFixedSized
-        <*> decCBOR
-        <*> decCBOR
-        <*> decCBOR
-        <*> (unCBORGroup <$> decCBOR)
-        <*> decCBOR
+    ifDecoderVersionAtLeast (natVersion @12) decoder $ do
+      decode $
+        RecD HeaderBody
+          <! From
+          <! From
+          <! From
+          <! From
+          <! D decodeFixedSized
+          <! From
+          <! From
+          <! From
+          <! mapCoder unCBORGroup From
+          <! From
+    where
+      decoder =
+        decodeRecordNamed "HeaderBody" (const 10) $
+          HeaderBody
+            <$> decCBOR
+            <*> decCBOR
+            <*> decCBOR
+            <*> decCBOR
+            <*> decodeFixedSized
+            <*> decCBOR
+            <*> decCBOR
+            <*> decCBOR
+            <*> (unCBORGroup <$> decCBOR)
+            <*> decCBOR
 
 instance Crypto crypto => EncCBOR (HeaderRaw crypto) where
   encCBOR (HeaderRaw body sig) =
