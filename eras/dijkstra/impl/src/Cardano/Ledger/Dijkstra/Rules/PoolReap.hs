@@ -10,6 +10,7 @@ module Cardano.Ledger.Dijkstra.Rules.PoolReap (
   POOLREAP,
 ) where
 
+import Cardano.Crypto.Leios (unsafeProveLeiosVerificationKey)
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Coin (Coin, CompactForm)
 import Cardano.Ledger.Compactible (fromCompact)
@@ -135,10 +136,11 @@ poolReapTransition = do
               ( Map.zipWithMatched $ \_ futureParams currentState ->
                   mkStakePoolState
                     e
-                    -- the pool keeps the epoch its voting key was registered in unless the re-registration actually rotates it
-                    (currentState ^. spsBlsKeyL)
+                    (currentState ^. spsBlsKeyStateL)
                     (currentState ^. spsDepositL)
                     (currentState ^. spsDelegatorsL)
+                    -- the pool keeps the epoch its voting key was registered in unless the re-registration actually rotates it
+                    (unsafeProveLeiosVerificationKey . blsPubKey <$> sppBlsKey futureParams)
                     futureParams
               )
               (ps0 ^. psFutureStakePoolParamsL)

@@ -519,7 +519,7 @@ applyPoolRegistrations pState tx = do
           | otherwise ->
               ps
                 & psStakePoolsL
-                  %~ Map.insert (sppId spp) (mkStakePoolState epochNo SNothing deposit mempty spp)
+                  %~ Map.insert (sppId spp) (mkStakePoolState epochNo SNothing deposit mempty SNothing spp)
         _ -> ps
   pure $ foldl' register pState (tx ^. bodyTxL . certsTxBodyL)
 

@@ -53,7 +53,7 @@ expectStakePoolParams ::
 expectStakePoolParams kh expected = impAnn "expectStakePoolParams" $ do
   actual <- lookupStakePoolParams kh
   let sppAccountIdL = sppAccountAddressL . accountAddressIdL
-      spsBlsPubKeyL = spsBlsKeyL . to (fmap $ unproveLeiosVerificationKey . bksKey)
+      spsBlsPubKeyL = spsBlsKeyStateL . to (fmap $ unproveLeiosVerificationKey . bksKey)
       sppBlsPubKeyL = sppBlsKeyL . to (fmap blsPubKey)
   impAnn "accountId" $
     (view spsAccountIdL <$> actual) `shouldBeExpr` (view sppAccountIdL <$> expected)

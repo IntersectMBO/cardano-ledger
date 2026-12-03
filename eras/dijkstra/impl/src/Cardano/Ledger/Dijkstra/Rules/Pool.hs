@@ -275,7 +275,7 @@ poolTransition = do
               & psStakePoolsL
                 %~ Map.insert
                   sppId
-                  (mkStakePoolState cEpoch SNothing (pp ^. ppPoolDepositCompactL) mempty stakePoolParams)
+                  (mkStakePoolState cEpoch SNothing (pp ^. ppPoolDepositCompactL) mempty leiosKey stakePoolParams)
               & psVRFKeyHashesL %~ addVRFKeyHashOccurrence sppVrf
               & psBlsKeyHashesL %~ trackNewBlsKeyHash
         -- re-register Pool
@@ -306,7 +306,7 @@ poolTransition = do
                           | otherwise = id
                      in addNewOccurrence . removeOldOccurrence
                 | otherwise = id
-              activeBlsKeyHash = hashLeiosVerificationKey . bksKey <$> stakePoolState ^. spsBlsKeyL
+              activeBlsKeyHash = hashLeiosVerificationKey . bksKey <$> spsBlsKey stakePoolState
               newFutureBlsKeyHash =
                 hashBlsKey <$> (sppBlsKey =<< maybeToStrictMaybe mbFutureParams)
               -- The re-registration replaces the future parameters, which releases their BLS key,

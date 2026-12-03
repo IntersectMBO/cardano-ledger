@@ -29,7 +29,8 @@ spec = do
          ) ->
           let poolId = sppId stakePoolParams
               network = aaNetworkId $ sppAccountAddress stakePoolParams
-              stakePoolState = mkStakePoolState epochNo blsKeyState deposit delegs stakePoolParams
+              provenKey = either error SJust . verifyBlsKey =<< sppBlsKey stakePoolParams
+              stakePoolState = mkStakePoolState epochNo blsKeyState deposit delegs provenKey stakePoolParams
               stakePoolParams' = stakePoolStateToStakePoolParams network poolId stakePoolState
               -- The BLS key doesn't round trip because the state doesn't store the proof-of-possession
               stakePoolParams'' = stakePoolParams' {sppBlsKey = sppBlsKey stakePoolParams}
@@ -66,13 +67,20 @@ blsKeyUpdateProp msg keyInStateSpec keyInParamsSpec expectedOutcome =
                 freshBlsKey = deriveBlsKey freshSigningKey
                 keyInParams = case keyInParamsSpec of
                   NoParamsKey -> SNothing
-                  SameAsStateKey -> SJust currentBlsKey
-                  FreshKey -> SJust freshBlsKey
+                  SameAsStateKey -> SJust (currentVerifiedKey, currentBlsKey)
+                  FreshKey -> SJust (freshVerifiedKey, freshBlsKey)
                 mbBlsKeyState = case keyInStateSpec of
                   NoStateKey -> SNothing
                   HasStateKey -> SJust $ BlsKeyState currentVerifiedKey prevEpoch
                 updatedBlsKeyState =
-                  spsBlsKey $ mkStakePoolState newEpoch mbBlsKeyState deposit delegs $ spp {sppBlsKey = keyInParams}
+                  spsBlsKey $
+                    mkStakePoolState
+                      newEpoch
+                      mbBlsKeyState
+                      deposit
+                      delegs
+                      (fst <$> keyInParams)
+                      (spp {sppBlsKey = snd <$> keyInParams})
                 expectedBlsKeyState = case expectedOutcome of
                   NoKeyRegistration -> SNothing
                   OriginalRegistration -> mbBlsKeyState

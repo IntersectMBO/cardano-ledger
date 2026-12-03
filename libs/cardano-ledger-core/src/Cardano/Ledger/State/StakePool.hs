@@ -35,7 +35,7 @@ module Cardano.Ledger.State.StakePool (
 
   -- * Lenses
   spsVrfL,
-  spsBlsKeyL,
+  spsBlsKeyStateL,
   spsPledgeL,
   spsCostL,
   spsMarginL,
@@ -81,6 +81,7 @@ module Cardano.Ledger.State.StakePool (
   blsPossessionProofL,
   hashBlsKey,
   hashLeiosVerificationKey,
+  verifyBlsKey,
   StakePoolRelay (..),
   SizeOfPoolRelays (..),
   SizeOfPoolOwners (..),
@@ -103,7 +104,7 @@ import Cardano.Crypto.Leios (
   LeiosProofOfPossession,
   LeiosVerificationKey,
   unLeiosVerificationKey,
-  unsafeProveLeiosVerificationKey,
+  verifyLeiosPossessionProof,
  )
 import Cardano.Ledger.Address (AccountAddress (..), AccountId (..))
 import Cardano.Ledger.BaseTypes (
@@ -209,8 +210,8 @@ data StakePoolState = StakePoolState
 spsVrfL :: Lens' StakePoolState (VRFVerKeyHash StakePoolVRF)
 spsVrfL = lens spsVrf (\sps u -> sps {spsVrf = u})
 
-spsBlsKeyL :: Lens' StakePoolState (StrictMaybe BlsKeyState)
-spsBlsKeyL = lens spsBlsKey $ \sps blsKey -> sps {spsBlsKey = blsKey}
+spsBlsKeyStateL :: Lens' StakePoolState (StrictMaybe BlsKeyState)
+spsBlsKeyStateL = lens spsBlsKey $ \sps blsKey -> sps {spsBlsKey = blsKey}
 
 spsPledgeL :: Lens' StakePoolState Coin
 spsPledgeL = lens spsPledge $ \sps c -> sps {spsPledge = c}
@@ -320,12 +321,14 @@ mkStakePoolState ::
   StrictMaybe BlsKeyState ->
   CompactForm Coin ->
   Set (Credential Staking) ->
+  -- | The proven version of `sppBlsKey spp`, if known
+  StrictMaybe (LeiosVerificationKey ProvenPossession) ->
   StakePoolParams era ->
   StakePoolState
-mkStakePoolState epochNo mbCurrentBlsKeyState deposit delegators spp =
+mkStakePoolState epochNo mbCurrentBlsKeyState deposit delegators mbNewBlsKey spp =
   StakePoolState
     { spsVrf = sppVrf spp
-    , spsBlsKey = registerBlsKey <$> sppBlsKey spp
+    , spsBlsKey = registerBlsKey =<< sppBlsKey spp
     , spsPledge = sppPledge spp
     , spsCost = sppCost spp
     , spsMargin = sppMargin spp
@@ -339,13 +342,15 @@ mkStakePoolState epochNo mbCurrentBlsKeyState deposit delegators spp =
   where
     -- A key the pool already holds keeps its original registration epoch; anything
     -- else starts a fresh lifetime.
-    registerBlsKey newBlsKey
+    registerBlsKey ppBlsKey
       | SJust currentBlsKeyState <- mbCurrentBlsKeyState
-      , unLeiosVerificationKey (bksKey currentBlsKeyState) == unLeiosVerificationKey (blsPubKey newBlsKey) =
-          currentBlsKeyState
-      | otherwise = do
-          let blsk = unsafeProveLeiosVerificationKey $ blsPubKey newBlsKey
-           in BlsKeyState {bksKey = blsk, bksRegisteredIn = epochNo}
+      , bksKey currentBlsKeyState `sameKey` blsPubKey ppBlsKey =
+          SJust currentBlsKeyState
+      | SJust newBlsKey <- mbNewBlsKey
+      , newBlsKey `sameKey` blsPubKey ppBlsKey =
+          SJust BlsKeyState {bksKey = newBlsKey, bksRegisteredIn = epochNo}
+      | otherwise = SNothing
+    sameKey a b = unLeiosVerificationKey a == unLeiosVerificationKey b
 
 -- | Convert 'StakePoolState' back to 'StakePoolParams' by providing the pool ID.
 -- This is useful when you need to reconstruct the full parameters from
@@ -545,6 +550,9 @@ hashBlsKey = hashLeiosVerificationKey . blsPubKey
 
 hashLeiosVerificationKey :: LeiosVerificationKey pp -> BlsVerKeyHash
 hashLeiosVerificationKey = BlsVerKeyHash . hashVerKeyDSIGN . unLeiosVerificationKey
+
+verifyBlsKey :: BlsKey -> Either String (LeiosVerificationKey ProvenPossession)
+verifyBlsKey (BlsKey vk pop) = verifyLeiosPossessionProof vk pop
 
 instance ToJSON (LeiosVerificationKey pp) where
   toJSON = toJSON . Text.decodeLatin1 . B16.encode . rawEncodeFixedSized
