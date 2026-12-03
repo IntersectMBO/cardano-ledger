@@ -24,6 +24,8 @@ module Test.Cardano.Ledger.Alonzo.ImpTest (
   malformedPlutus,
   addCollateralInput,
   makeCollateralInput,
+  makeFixupCollateralInput,
+  requiredCollateral,
   txWithMaxRedeemers,
   impGetPlutusContexts,
   alonzoFixupTx,
@@ -83,7 +85,7 @@ import Cardano.Ledger.Alonzo.TxWits (unRedeemersL, unTxDatsL)
 import Cardano.Ledger.Alonzo.UTxO (AlonzoScriptsNeeded (..), plutusScriptsWithContextStAnnTx)
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Binary (EncCBOR, serialize)
-import Cardano.Ledger.Coin (Coin (..))
+import Cardano.Ledger.Coin (Coin (..), coinPerByteL, partialCompactCoinL, rationalToCoinViaCeiling)
 import Cardano.Ledger.Credential (Credential (..), StakeReference (..))
 import Cardano.Ledger.Mary.Value
 import Cardano.Ledger.Plutus (
@@ -161,12 +163,76 @@ scriptTestContexts :: forall era. AlonzoEraImp era => Map ScriptHash ScriptTestC
 scriptTestContexts = foldMap (`withSLanguage` plutusTestScripts) $ eraLanguages @era
 
 makeCollateralInput :: ShelleyEraImp era => ImpTestM era TxIn
-makeCollateralInput = do
-  -- TODO: make more accurate
-  let collateral = Coin 30_000_000
+makeCollateralInput = makeCollateralInputOf defaultCollateral
+
+-- | Collateral provided by `makeCollateralInput`, and the least that
+-- `makeFixupCollateralInput` provides. Tests that set a collateral return
+-- without collateral inputs rely on it, because `makeFixupCollateralInput` does
+-- not account for the collateral return.
+defaultCollateral :: Coin
+defaultCollateral = Coin 30_000_000
+
+makeCollateralInputOf :: ShelleyEraImp era => Coin -> ImpTestM era TxIn
+makeCollateralInputOf collateral = do
   addr <- freshKeyAddr_
   withFixup fixupTx $ sendCoinTo addr collateral
 
+-- | Make a collateral input that covers the fee that the fixup sets on @tx@, as
+-- required by `validateInsufficientCollateral`, but never less than
+-- `defaultCollateral`.
+--
+-- The collateral input is made before the fee is known: making it spends the
+-- root `TxIn`, so `addCollateralInput` runs before `addRootTxIn`, and the fee
+-- depends on what the fixup adds afterwards. So it covers an upper bound of the
+-- fee instead:
+--
+-- * `alonzoFixupFees` charges every redeemer `ppMaxTxExUnitsL`, and so does
+--   `txWithMaxRedeemers` here. The redeemers and the reference scripts are
+--   already known for @tx@, so this part of the fee is exact.
+-- * The inputs, outputs and witnesses that the fixup adds afterwards only change
+--   the size of @tx@, so the size fee is charged for `ppMaxTxSizeL` bytes, the
+--   size of the largest valid transaction.
+-- * `fixupMinFee` and `fixupFeeOf` compute the fee as `fixupFees` does.
+--
+-- The bound holds as long as:
+--
+-- * the fixup adds no redeemers or reference scripts after `addCollateralInput`,
+-- * the final transaction is no larger than `ppMaxTxSizeL`, which the ledger
+--   requires anyway, and
+-- * `fixupFees` does not add the change to the fee, which it only does when the
+--   change is below the minimum UTxO, while the root `TxIn` is well funded.
+makeFixupCollateralInput :: AlonzoEraImp era => Tx TopTx era -> ImpTestM era TxIn
+makeFixupCollateralInput tx = do
+  pp <- getsPParams id
+  txWithMaxExUnits <- txWithMaxRedeemers tx
+  Coin minFee <- fixupMinFee txWithMaxExUnits
+  let Coin feePerByte = pp ^. ppTxFeePerByteL . coinPerByteL . partialCompactCoinL
+      missingBytes = toInteger (pp ^. ppMaxTxSizeL) - toInteger (txWithMaxExUnits ^. sizeTxF)
+      maxFee = fixupFeeOf tx . Coin $ minFee + max 0 missingBytes * feePerByte
+  makeCollateralInputOf . max defaultCollateral $ requiredCollateral pp maxFee
+
+-- | Collateral that `validateInsufficientCollateral` requires for a transaction
+-- with fee: the least @c@ with @c * 100 >= fee * ppCollateralPercentageL@.
+requiredCollateral :: AlonzoEraPParams era => PParams era -> Coin -> Coin
+requiredCollateral pp (Coin fee) =
+  rationalToCoinViaCeiling $
+    (fromIntegral (pp ^. ppCollateralPercentageL) * fee) %. knownNonZero @100
+
+-- | Add a collateral input to @tx@ when it runs Plutus scripts and has no
+-- collateral inputs yet.
+--
+-- The collateral has to cover the fee, as required by
+-- `validateInsufficientCollateral`, so it cannot be a constant.
+-- `alonzoFixupFees` charges every redeemer `ppMaxTxExUnitsL`, so the fee grows
+-- with the number of redeemers, and also with the reference scripts and the
+-- protocol parameters.
+--
+-- A transaction whose fee outgrows a constant collateral fails with
+-- `InsufficientCollateral` before its scripts run, and a test that generates
+-- the number of redeemers then fails only for some seeds (a.k.a. flaky). So the
+-- collateral input is made by `makeFixupCollateralInput`, which covers the fee
+-- that the fixup sets on @tx@.
+-- See https://github.com/IntersectMBO/cardano-ledger/issues/6313
 addCollateralInput ::
   AlonzoEraImp era =>
   Tx TopTx era ->
@@ -179,7 +245,7 @@ addCollateralInput tx
         then pure tx
         else do
           impAnn "addCollateralInput" $ do
-            collateralInput <- makeCollateralInput
+            collateralInput <- makeFixupCollateralInput tx
             pure $ tx & bodyTxL . collateralInputsTxBodyL <>~ Set.singleton collateralInput
 
 impLookupPlutusScript ::

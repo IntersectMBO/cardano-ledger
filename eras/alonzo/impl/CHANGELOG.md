@@ -42,6 +42,7 @@
 * Change `mkTxWithPlutusAndBootstrapAddress` and `mkTokenMintingTx` to return `AnyLevelTx`
 * Add `DecCBOR` instances for `PlutusData` and `Data`
 * Add `mkTokenMintingTx`
+* Add `makeFixupCollateralInput` and `requiredCollateral`, and use `makeFixupCollateralInput` in `addCollateralInput` to cover the fee set by the fixup
 
 ## 1.18.0.0
 
