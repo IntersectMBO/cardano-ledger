@@ -1553,11 +1553,7 @@ decodeStringDefinite = fromPlainDecoder C.decodeString
 {-# INLINE decodeStringDefinite #-}
 
 decodeString :: Decoder s Text.Text
-decodeString =
-  ifDecoderVersionAtLeast
-    (natVersion @12)
-    decodeStringDefOrIndef
-    decodeStringDefinite
+decodeString = decodeStringDefinite
 {-# INLINE decodeString #-}
 
 decodeStringCanonical :: Decoder s Text.Text
