@@ -225,8 +225,8 @@ constr pname =
     generator ref = do
       t <-
         liftAntiGen $
-          oneof [choose (121, 127), choose (1280, 1400)]
-            |! oneof [choose (0, 120), choose (128, 1279), choose (1401, 0xffffffffffffffff)]
+          oneof [pure 102, choose (121, 127), choose (1280, 1400)]
+            |! oneof [choose (0, 101), choose (103, 120), choose (128, 1279), choose (1401, 0xffffffffffffffff)]
       let
         unwrapElems = traverse $ \case
           SingleTerm e -> pure e
@@ -235,9 +235,9 @@ constr pname =
         scale (`div` 2) $
           if t == 102
             then do
-              uInt <- TInt <$> choose (0, 2 ^ (64 :: Int) - 1)
-              elems <- twiddleArray =<< unwrapElems =<< listOf (generateFromGRef ref)
-              pure . SingleTerm <$> twiddleArray [uInt, elems]
+              index <- TInteger <$> choose (0, toInteger (maxBound :: Word64))
+              fields <- twiddleArray =<< unwrapElems =<< listOf (generateFromGRef ref)
+              pure [SingleTerm index, SingleTerm fields]
             else listOf $ generateFromGRef ref
       singleElems <- unwrapElems elems
       SingleTerm . TTagged t <$> twiddleArray singleElems
@@ -636,8 +636,14 @@ instance
           | otherwise -> leafGen ||! badGen
       leafGen =
         oneof
-          [ generateFromName "big_int"
+          [ bigIntGen
           , generateFromName "bounded_bytes"
+          ]
+      bigIntGen =
+        oneof
+          [ TInt <$> arbitrary
+          , generateFromName "big_uint"
+          , generateFromName "big_nint"
           ]
       genArray = Gen.sized $ \sz -> do
         n <- choose (0, sz)
