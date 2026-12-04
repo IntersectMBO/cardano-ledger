@@ -12,7 +12,6 @@ import qualified Test.Cardano.Ledger.Babbage.GoldenTranslation as GoldenTranslat
 import Test.Cardano.Ledger.Babbage.Spec ()
 import qualified Test.Cardano.Ledger.Babbage.TxInfoSpec as TxInfo
 import Test.Cardano.Ledger.Common
-import Test.Cardano.Ledger.Core.JSON (roundTripJsonEraSpec)
 import Test.Cardano.Ledger.Era
 
 main :: IO ()
@@ -23,7 +22,6 @@ main =
     GoldenSpec.spec
     BinarySpec.spec
     CddlSpec.spec
-    roundTripJsonEraSpec @BabbageEra
     describe "CostModels" $ do
       CostModelsSpec.spec @BabbageEra
     describe "TxWits" $ do

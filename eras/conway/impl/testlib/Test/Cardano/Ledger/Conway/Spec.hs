@@ -26,7 +26,6 @@ import qualified Test.Cardano.Ledger.Conway.Imp as Imp
 import Test.Cardano.Ledger.Conway.ImpTest (ConwayEraImp)
 import qualified Test.Cardano.Ledger.Conway.Proposals as Proposals
 import qualified Test.Cardano.Ledger.Conway.SPORatifySpec as SPORatifySpec
-import Test.Cardano.Ledger.Core.JSON (roundTripJsonEraSpec)
 
 instance EraSpec ConwayEra where
   type EraSpecConstraint ConwayEra = ConwayEraTest
@@ -44,7 +43,6 @@ spec =
     DRepRatify.spec @era
     CommitteeRatify.spec @era
     SPORatifySpec.spec @era
-    roundTripJsonEraSpec @era
     Golden.spec @era
     Golden.goldenListRedeemers @era
     describe "CostModels" $ do

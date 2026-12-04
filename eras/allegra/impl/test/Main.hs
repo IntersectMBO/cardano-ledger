@@ -8,7 +8,6 @@ import qualified Test.Cardano.Ledger.Allegra.Binary.Golden as Golden
 import qualified Test.Cardano.Ledger.Allegra.BinarySpec as BinarySpec
 import qualified Test.Cardano.Ledger.Allegra.ScriptsSpec as ScriptsSpec
 import Test.Cardano.Ledger.Allegra.Spec ()
-import Test.Cardano.Ledger.Core.JSON (roundTripJsonEraSpec)
 import Test.Cardano.Ledger.Era
 
 main :: IO ()
@@ -17,5 +16,4 @@ main =
     BinarySpec.spec
     CddlSpec.spec
     ScriptsSpec.spec
-    roundTripJsonEraSpec @AllegraEra
     Golden.spec @AllegraEra

@@ -35,6 +35,7 @@ import Cardano.Ledger.Core (PParams, TranslationContext, emptyPParams, fromEraCB
 import Cardano.Ledger.Keys
 import Cardano.Ledger.Shelley.Era (ShelleyEra)
 import Cardano.Ledger.Shelley.Genesis (ShelleyGenesis (..))
+import Control.DeepSeq (NFData)
 import Data.Aeson (FromJSON (..), ToJSON (..), withObject, (.:), (.=))
 import Data.Map (Map)
 import qualified Data.Map as Map
@@ -50,6 +51,8 @@ data FromByronTranslationContext = FromByronTranslationContext
   }
   deriving (Eq, Show, Generic)
   deriving (ToJSON) via KeyValuePairs FromByronTranslationContext
+
+instance NFData FromByronTranslationContext
 
 instance ToCBOR FromByronTranslationContext where
   toCBOR x@(FromByronTranslationContext _ _ _) =

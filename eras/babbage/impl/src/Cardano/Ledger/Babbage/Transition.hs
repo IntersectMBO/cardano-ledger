@@ -12,6 +12,7 @@ import Cardano.Ledger.Babbage.State ()
 import Cardano.Ledger.Babbage.Translation ()
 import Cardano.Ledger.Genesis (NoGenesis (..))
 import Cardano.Ledger.Shelley.Transition
+import Control.DeepSeq (NFData)
 import Lens.Micro
 import NoThunks.Class (NoThunks (..))
 
@@ -19,7 +20,7 @@ instance EraTransition BabbageEra where
   newtype TransitionConfig BabbageEra = BabbageTransitionConfig
     { btcAlonzoTransitionConfig :: TransitionConfig AlonzoEra
     }
-    deriving (Show, Eq, NoThunks)
+    deriving (Show, Eq, NoThunks, NFData)
 
   mkTransitionConfig NoGenesis = BabbageTransitionConfig
 

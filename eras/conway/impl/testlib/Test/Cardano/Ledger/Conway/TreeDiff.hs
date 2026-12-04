@@ -17,6 +17,7 @@ import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Conway (ApplyTxError (..), ConwayEra)
 import Cardano.Ledger.Conway.BlockBody (ConwayBlockBodyLimits)
 import Cardano.Ledger.Conway.Core
+import Cardano.Ledger.Conway.Genesis
 import Cardano.Ledger.Conway.Governance
 import Cardano.Ledger.Conway.PParams
 import Cardano.Ledger.Conway.Rules
@@ -26,6 +27,7 @@ import Cardano.Ledger.Conway.TxBody
 import Cardano.Ledger.Conway.TxCert
 import Cardano.Ledger.Conway.TxInfo (ConwayContextError)
 import Cardano.Ledger.HKD
+import Cardano.Ledger.Shelley.Transition
 import Control.State.Transition.Extended (STS (..))
 import Data.Functor.Identity
 import qualified Data.TreeDiff.OMap as OMap
@@ -368,3 +370,11 @@ instance
   ToExpr (ConwayBbodyPredFailure era)
 
 instance ToExpr (Tx TopTx ConwayEra)
+
+instance ToExpr (UpgradeConwayPParams Identity)
+
+instance ToExpr ConwayExtraConfig
+
+instance ToExpr ConwayGenesis
+
+instance ToExpr (TransitionConfig ConwayEra)
