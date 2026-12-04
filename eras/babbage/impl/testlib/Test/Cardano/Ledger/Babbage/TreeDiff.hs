@@ -19,6 +19,7 @@ import Cardano.Ledger.Babbage (BabbageEra)
 import Cardano.Ledger.Babbage.Core
 import Cardano.Ledger.Babbage.PParams
 import Cardano.Ledger.Babbage.Rules
+import Cardano.Ledger.Babbage.Transition
 import Cardano.Ledger.Babbage.TxBody
 import Cardano.Ledger.Babbage.TxInfo (BabbageContextError (..))
 import Cardano.Ledger.BaseTypes
@@ -95,3 +96,5 @@ instance
   ToExpr (BabbageUtxowPredFailure era)
 
 instance ToExpr (Tx TopTx BabbageEra)
+
+deriving instance ToExpr (TransitionConfig BabbageEra)

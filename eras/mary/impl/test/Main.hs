@@ -4,7 +4,6 @@ module Main where
 
 import Cardano.Ledger.Mary (MaryEra)
 import qualified Test.Cardano.Ledger.Allegra.Binary.Golden as Golden
-import Test.Cardano.Ledger.Core.JSON (roundTripJsonEraSpec)
 import Test.Cardano.Ledger.Era
 import qualified Test.Cardano.Ledger.Mary.Binary.CddlSpec as CddlSpec
 import qualified Test.Cardano.Ledger.Mary.BinarySpec as BinarySpec
@@ -17,5 +16,4 @@ main =
     ValueSpec.spec
     BinarySpec.spec
     CddlSpec.spec
-    roundTripJsonEraSpec @MaryEra
     Golden.spec @MaryEra

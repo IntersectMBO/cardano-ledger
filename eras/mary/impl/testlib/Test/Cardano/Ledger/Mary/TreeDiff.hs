@@ -13,6 +13,7 @@ module Test.Cardano.Ledger.Mary.TreeDiff (
 
 import Cardano.Ledger.Core
 import Cardano.Ledger.Mary (MaryEra)
+import Cardano.Ledger.Mary.Transition
 import Cardano.Ledger.Mary.Value
 import Test.Cardano.Ledger.Allegra.TreeDiff
 
@@ -33,3 +34,5 @@ deriving newtype instance ToExpr (CompactForm MaryValue)
 instance ToExpr (TxBody TopTx MaryEra)
 
 instance ToExpr (Tx TopTx MaryEra)
+
+deriving instance ToExpr (TransitionConfig MaryEra)

@@ -117,7 +117,7 @@ instance Arbitrary (TxBody TopTx DijkstraEra) where
       <*> arbitrary
       <*> arbitrary
 
-instance Arbitrary (UpgradeDijkstraPParams Identity DijkstraEra) where
+instance Arbitrary (UpgradeDijkstraPParams Identity) where
   arbitrary =
     UpgradeDijkstraPParams
       <$> arbitrary

@@ -260,6 +260,15 @@ roundTripAesonProperty expected = property $ do
 -- | Same as `roundTripAesonProperty`, but as a `Spec` with type's name for the test case.
 roundTripAesonSpec ::
   forall a.
-  (Eq a, NFData a, ToExpr a, Aeson.ToJSON a, Aeson.FromJSON a, Arbitrary a, Show a, Typeable a, HasCallStack) =>
+  ( Eq a
+  , NFData a
+  , ToExpr a
+  , Aeson.ToJSON a
+  , Aeson.FromJSON a
+  , Arbitrary a
+  , Show a
+  , Typeable a
+  , HasCallStack
+  ) =>
   Spec
 roundTripAesonSpec = prop (show (typeRep $ Proxy @a)) $ roundTripAesonProperty @a
