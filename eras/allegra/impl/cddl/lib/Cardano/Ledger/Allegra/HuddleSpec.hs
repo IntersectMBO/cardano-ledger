@@ -32,7 +32,6 @@ import Cardano.Ledger.Huddle.Gen hiding (sized)
 import qualified Cardano.Ledger.Huddle.Gen as Gen
 import Cardano.Ledger.Shelley.HuddleSpec
 import Control.Monad (replicateM)
-import Control.Monad.Reader (asks)
 import Data.Foldable (forM_)
 import Data.Maybe (fromJust)
 import Data.Proxy (Proxy (..))
@@ -365,12 +364,7 @@ allegraMetadatumRule pname p =
       / (VBytes `sized` (0 :: Word64, 64 :: Word64))
       / (VText `sized` (0 :: Word64, 64 :: Word64))
   where
-    badGen = do
-      root <- asks $ gcRoot . geConfig
-      rule <- fromJust <$> lookupCddl "metadatum"
-      let
-        failsValidation term = isInvalid $ validateAgainstRule root term rule
-      genTerm `commitSuchThat` failsValidation
+    badGen = genMismatchingValue . fromJust =<< lookupCddl "metadatum"
     generator = Gen.sized $ \case
       sz
         | sz > 1 -> oneof [leafGen, branchGen] ||! badGen

@@ -34,6 +34,7 @@ module Cardano.Ledger.Huddle.Gen (
   forceDefinite,
   validateAgainstRule,
   validateAgainstRuleM,
+  genMismatchingValue,
 
   -- * Term validators
   module CustomValidator,
@@ -81,7 +82,7 @@ import Codec.CBOR.Cuddle.CBOR.Validator (
   validateNoDuplicates,
  )
 import Codec.CBOR.Cuddle.CDDL (Name (..))
-import Codec.CBOR.Cuddle.CDDL.CTree (nintMin, uintMax)
+import Codec.CBOR.Cuddle.CDDL.CTree (CTree, nintMin, uintMax)
 import Codec.CBOR.Cuddle.CDDL.Custom.Core as CustomCore
 import Codec.CBOR.Cuddle.CDDL.Custom.Generator as CustomGen
 import Codec.CBOR.Cuddle.CDDL.Custom.Validator as CustomValidator
@@ -209,6 +210,13 @@ forceDefinite = \case
     toTextTerm <- pure (TString . LT.toStrict) |! pure TStringI
     pure $ SingleTerm $ toTextTerm s
   x -> pure x
+
+genMismatchingValue :: CTree GenPhase -> CBORGen Term
+genMismatchingValue rule = do
+  root <- getRoot
+  let
+    failsValidation term = isInvalid $ validateAgainstRule root term rule
+  genTerm `commitSuchThat` failsValidation
 
 validateDefinite :: TermValidator -> TermValidator
 validateDefinite prev term =
