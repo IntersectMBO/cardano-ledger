@@ -752,7 +752,23 @@ maybeTaggedNonemptyOset pname = mkMaybeTaggedSet pname 1
 -- for duplicate elements.
 maybeTaggedNonemptyList :: IsType0 a => Proxy "nonempty_list" -> a -> GRuleCall
 maybeTaggedNonemptyList pname = binding $ \x ->
-  pname =.= tag 258 (arr [1 <+ a x]) / sarr [1 <+ a x]
+  withCBORGen (generator x) $
+    pname =.= tag 258 (arr [1 <+ a x]) / sarr [1 <+ a x]
+  where
+    generator ref = do
+      nElems <- liftAntiGen . Gen.sized $ \sz ->
+        let sz' = max 1 sz in antiChoose (1, sz') (0, sz')
+      elems <-
+        replicateMNorm nElems $
+          scale (`div` 2) $
+            unwrapSingleOrError <$> generateFromGRef ref
+      tagged <- arbitrary
+      term <- twiddleArray elems
+      let
+        taggedTerm
+          | tagged = TTagged 258 term
+          | otherwise = term
+      pure $ SingleTerm taggedTerm
 
 instance HuddleRule "bounded_bytes" ConwayEra where
   huddleRuleNamed = boundedBytesRule
