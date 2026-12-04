@@ -46,7 +46,7 @@ import Cardano.Ledger.Alonzo.Tx (
   IsPhase2Valid (..),
  )
 import Cardano.Ledger.Alonzo.TxWits (AlonzoEraTxWits (..), unRedeemersL)
-import Cardano.Ledger.BaseTypes (StrictMaybe (..), ToKeyValuePairs (..), integralToBounded)
+import Cardano.Ledger.BaseTypes (StrictMaybe (..), ToKeyValuePairs (..))
 import Cardano.Ledger.Binary (
   Annotator,
   DecCBOR (..),
@@ -61,7 +61,6 @@ import Cardano.Ledger.Binary (
   encodeNullStrictMaybe,
   encodePreEncoded,
   peekTokenType,
-  serialize,
  )
 import Cardano.Ledger.Binary.Coders (Encode (..), encode, (!>))
 import Cardano.Ledger.Conway.Tx (AlonzoEraTx (..), Tx (..), getConwayMinFeeTx)
@@ -93,19 +92,15 @@ import Cardano.Ledger.Plutus.ExUnits (ExUnits)
 import Cardano.Ledger.Shelley.Tx (shelleyTxEqRaw)
 import Cardano.Ledger.State
 import Control.DeepSeq (NFData (..), deepseq)
-import Control.Monad.Trans.Fail.String (errorFail)
 import Data.Aeson (FromJSON (..), ToJSON (..), withObject, (.:), (.=))
 import qualified Data.Aeson as Aeson
-import qualified Data.ByteString.Lazy as LBS
-import Data.Int (Int64)
 import Data.List.NonEmpty (NonEmpty)
 import qualified Data.Map.Strict as Map
 import Data.Set (Set)
 import qualified Data.Set as Set
 import Data.Typeable (Typeable)
-import Data.Word (Word32)
 import GHC.Generics (Generic)
-import Lens.Micro (Lens', SimpleGetter, lens, to, (&), (.~), (^.))
+import Lens.Micro (Lens', lens, to, (&), (.~), (^.))
 import NoThunks.Class (InspectHeap (..), NoThunks)
 
 data DijkstraTopTxRaw era = DijkstraTopTxRaw
@@ -333,7 +328,7 @@ instance EraTx DijkstraEra where
   auxDataTxL = dijkstraTxL . auxDataDijkstraTxL
   {-# INLINE auxDataTxL #-}
 
-  sizeTxF = dijkstraTxL . sizeDijkstraTxF
+  sizeTxF = to sizeTxForFeeCalculation
   {-# INLINE sizeTxF #-}
 
   validateNativeScript = validateDijkstraNativeScript
@@ -384,25 +379,6 @@ auxDataDijkstraTxL =
         DijkstraTopTx t -> \x -> DijkstraTopTx (t & auxDataDijkstraTopTxL .~ x)
         tx@DijkstraSubTx {} -> \x -> tx {dstAuxData = x}
     )
-
-toCBORForSizeComputation :: EraTx era => DijkstraTx l era -> Encoding
-toCBORForSizeComputation tx =
-  encodeListLen 3
-    <> encCBOR (tx ^. bodyDijkstraTxL)
-    <> encCBOR (tx ^. witsDijkstraTxL)
-    <> encodeNullStrictMaybe encCBOR (tx ^. auxDataDijkstraTxL)
-
-sizeDijkstraTxF ::
-  forall era l.
-  EraTx era =>
-  SimpleGetter (DijkstraTx l era) Word32
-sizeDijkstraTxF =
-  to $
-    errorFail
-      . integralToBounded @Int64 @Word32
-      . LBS.length
-      . serialize (eraProtVerLow @era)
-      . toCBORForSizeComputation
 
 dijkstraTxEqRaw ::
   ( STxLevel l era ~ STxBothLevels l era
