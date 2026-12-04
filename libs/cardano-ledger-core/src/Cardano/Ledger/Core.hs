@@ -198,7 +198,7 @@ class
 
   -- | For fee calculation and estimations of impact on block space
   -- To replace `sizeTxF` after it has been proved equivalent to it .
-  sizeTxForFeeCalculation :: (HasCallStack, SafeToHash (TxWits era), Typeable l) => Tx l era -> Word32
+  sizeTxForFeeCalculation :: HasCallStack => Tx l era -> Word32
   sizeTxForFeeCalculation tx =
     errorFail $
       integralToBounded @Int @Word32 $
@@ -517,6 +517,7 @@ class
   , NFData (TxWits era)
   , ToJSON (TxWits era)
   , FromJSON (TxWits era)
+  , SafeToHash (TxWits era)
   ) =>
   EraTxWits era
   where
