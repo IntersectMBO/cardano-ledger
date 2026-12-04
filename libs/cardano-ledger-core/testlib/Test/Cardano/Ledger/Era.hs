@@ -82,6 +82,7 @@ class
   , ToExpr (TxCert era)
   , ToExpr (Value era)
   , ToExpr (CompactForm (Value era))
+  , ToExpr (TranslationContext era)
   , -- ToExpr State
     ToExpr (CertState era)
   , ToExpr (GovState era)
@@ -101,6 +102,7 @@ class
   , -- TranslationContext
     Eq (TranslationContext era)
   , Show (TranslationContext era)
+  , NFData (TranslationContext era)
   , Typeable (TranslationContext era)
   , ToJSON (TranslationContext era)
   , FromJSON (TranslationContext era)
@@ -146,7 +148,6 @@ class
 class (EraTest era, EraSpecConstraint era era) => EraSpec era where
   -- | This type family should always be set to `[EraName]EraTest` type class upon instantiation
   type EraSpecConstraint era :: Type -> Constraint
-  type EraSpecConstraint era = EraTest
 
   -- | Spec that is applicable to current and all prior eras. Must not be overridden, except for Shelley era.
   allErasSpec :: (forall anyEra. EraSpecConstraint era anyEra => Proxy anyEra -> Spec)
@@ -198,13 +199,21 @@ ledgerEraTestMain extraEraSpec =
             (eraProtVerLow @era)
             (UnsafeMkMempoolTx (exampleTx @era))
       describe "JSON" $ do
-        roundTripAesonSpec @(NativeScript era)
-        roundTripAesonSpec @(Script era)
-        roundTripAesonSpec @(TxAuxData era)
-        roundTripAesonSpec @(TxWits era)
-        roundTripAesonSpec @(TxOut era)
-        roundTripAesonSpec @(TxBody TopTx era)
-        roundTripAesonSpec @(Tx TopTx era)
+        describe "RoundTrip" $ do
+          roundTripAesonSpec @(NativeScript era)
+          roundTripAesonSpec @(Script era)
+          roundTripAesonSpec @(TxAuxData era)
+          roundTripAesonSpec @(TxWits era)
+          roundTripAesonSpec @(TxOut era)
+          roundTripAesonSpec @(TxBody TopTx era)
+          roundTripAesonSpec @(Tx TopTx era)
+          roundTripAesonSpec @(TranslationContext era)
+          roundTripAesonSpec @(StakePoolParams era)
+          roundTripAesonSpec @(PParams era)
+          roundTripAesonSpec @(PParamsUpdate era)
+        describe "Golden" $ do
+          aesonGoldenSpec (mkEraFullPath @era) "golden/pparams.json" (examplePParams @era)
+          aesonGoldenSpec (mkEraFullPath @era) "golden/pparams-update.json" (examplePParamsUpdate @era)
       describe "Era-specific spec" extraEraSpec
 
 -- | This is a helper function that uses `mkTestAccountState` to register an account.

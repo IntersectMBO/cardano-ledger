@@ -2,6 +2,8 @@
 
 ## 1.19.0.0
 
+* Add `NFData` for `TransitionConfig AlonzoEra`
+* Add `Generic` instance for `AlonzoExtraConfig`
 * Change `validateExUnits` to take `PParams` and the total `ExUnits` of the block instead of the transactions, and to return a `Test` instead of a `Rule`
 * Add `asatUTxO` field to `AlonzoStAnnTx`
 * Replace the `Tx l era` argument of `validateExUnitsTooBigUTxO` with `StAnnTx TopTx era`
@@ -22,7 +24,7 @@
 
 ### `testlib`
 
-
+* Add `ToExpr` instance for `UpgradeAlonzoPParams`, `AlonzoExtraConfig` and `AlonzoGenesis`
 * Add `EraSpec` instance for `AlonzoEra` into new `Test.Cardano.Ledger.Alonzo.Spec` module
 * Add `nonUnitReturnValueNoDatum` Plutus script to `plutusTestScripts`
 * Add `mkTestLedgerTxInfoWithScripts`

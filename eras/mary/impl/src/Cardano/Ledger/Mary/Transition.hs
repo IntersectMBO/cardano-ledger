@@ -12,6 +12,7 @@ import Cardano.Ledger.Mary.Era
 import Cardano.Ledger.Mary.State ()
 import Cardano.Ledger.Mary.Translation ()
 import Cardano.Ledger.Shelley.Transition
+import Control.DeepSeq (NFData)
 import Lens.Micro
 import NoThunks.Class (NoThunks (..))
 
@@ -19,7 +20,7 @@ instance EraTransition MaryEra where
   newtype TransitionConfig MaryEra = MaryTransitionConfig
     { mtcAllegraTransitionConfig :: TransitionConfig AllegraEra
     }
-    deriving (Show, Eq, NoThunks)
+    deriving (Show, Eq, NoThunks, NFData)
 
   mkTransitionConfig NoGenesis = MaryTransitionConfig
 

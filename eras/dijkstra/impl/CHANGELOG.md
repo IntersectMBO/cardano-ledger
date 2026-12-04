@@ -2,6 +2,8 @@
 
 ## 0.6.0.0
 
+* Add `NFData` for `TransitionConfig DijkstraEra`
+* Remove redundant `era` parameter from `UpgradeDijkstraPParams`
 * Add `EraEndorserBlockReBuilder` class and `DijkstraEra` instance
 * Add `EbReBuilderState`, `EbReBuilderResult`, `EbReBuilderInitError`, `EbReBuilderError` and `EbReBuilderFinalizerError`
 * Add `reBuildFullEndorserBlock` and `FullEbReBuilderError`
@@ -102,6 +104,8 @@
 
 ### `testlib`
 
+* Add `ToExpr` instance for `TransitionConfig DijkstraEra`, `UpgradeDijkstraPParams` and `DijkstraGenesis`
+* Add `InjectRuleFailure "EB"` superclasses for `EbTxsSizeTooBig`, `EbExUnitsTooBig` and `EbRefScriptsSizeTooBig` to `DijkstraEraImp`, and `Arbitrary` and `ToExpr` instances for them
 * Add `EraSpec` instance for `DijkstraEra` into new `Test.Cardano.Ledger.Dijkstra.Spec` module
 * Add `InjectRuleFailure "EB"` superclasses for `EbTxsSizeTooBig`, `EbExUnitsTooBig` and `EbRefScriptsSizeTooBig` to `DijkstraEraImp`, and `Arbitrary` and `ToExpr` instances for them
 * Add `EraEndorserBlockBuilder` superclass to `DijkstraEraImp`

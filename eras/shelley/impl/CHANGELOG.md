@@ -2,6 +2,8 @@
 
 ## 1.21.0.0
 
+* Add `NFData (TransitionConfig era)` constraint to `EraTransition`
+* Add `NFData` instance for `FromByronTranslationContext` and `TransitionConfig ShelleyEra`
 * Add `unsafeMakeValidatedTxFromStAnnTx`
 * Replace `Tx TopTx era` and `UTxO era` arguments of `validateFeeTooSmallUTxO` with `StAnnTx TopTx era`
 * Add `mkShelleyBlockEnv`
@@ -37,6 +39,9 @@
 
 ### `testlib`
 
+* Remove `Test.Cardano.Ledger.Shelley.JSON` module
+* Add `ToExpr (TransitionConfig era)` constraint to `ShelleyEraTest` type class
+* Add `ToExpr` instance for `FromByronTranslationContext`, `InjectionData`, `ShelleyGenesis`, `ShelleyGenesisStaking`, `ShelleyExtraConfig` `NominalDiffTimeMicro` and `TransitionConfig ShelleyEra`.
 * Add `EraSpec` instance for `ShelleyEra` into new `Test.Cardano.Ledger.Shelley.Spec` module
 * Rename `trySubmitMempoolTx` to `tryApplyMempoolTx`
 * Add `tickToCurSlot`

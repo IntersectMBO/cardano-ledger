@@ -14,6 +14,7 @@ build-type: Simple
 data-files:
   cddl/data/allegra.cddl
   golden/*.cbor
+  golden/*.json
 
 extra-source-files: CHANGELOG.md
 

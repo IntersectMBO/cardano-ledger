@@ -16,6 +16,7 @@ module Test.Cardano.Ledger.Allegra.TreeDiff (
 import Cardano.Ledger.Allegra (AllegraEra, Tx (..))
 import Cardano.Ledger.Allegra.Rules
 import Cardano.Ledger.Allegra.Scripts
+import Cardano.Ledger.Allegra.Transition
 import Cardano.Ledger.Allegra.TxAuxData
 import Cardano.Ledger.Allegra.TxBody
 import Cardano.Ledger.Core
@@ -78,3 +79,5 @@ instance
   ToExpr (AllegraUtxoEvent era)
 
 deriving newtype instance ToExpr (Tx TopTx AllegraEra)
+
+deriving instance ToExpr (TransitionConfig AllegraEra)

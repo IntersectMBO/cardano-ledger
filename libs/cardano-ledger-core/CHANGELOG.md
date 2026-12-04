@@ -2,6 +2,7 @@
 
 ## 1.24.0.0
 
+* Add `NFData` and `Generic` instances for `NoGenesis`
 * Add `Storable` instance for `SafeHash`
 * Add `SafeToHash (TxWits era)` superclass constraint to `EraTxWits` type class
 * Add `originalBytesSize32` to `Cardano.Ledger.Hashes`
@@ -48,6 +49,9 @@
 
 ### `testlib`
 
+* Add `ToExpr (TranslationContext era)` and `NFData (TranslationContext era)` superclass constraints to `EraTest`
+* Remove `Test.Cardano.Ledger.Core.JSON` module
+* Add `ToExpr` instance for `NoGenesis` and `PositiveUnitInterval`
 * Add `roundTripAesonSpec`
 * Add `EraSpecConstraint` type family, `allErasSpec` and `eraOnwardsSpec` to `EraSpec`
 * Replace the `Arbitrary (Tx TopTx era)` and `DecCBOR (Tx TopTx era)` constraints on `roundTripCoreEraTypesSpec` with `Arbitrary (MempoolTx era)`, `EncCBOR (MempoolTx era)`, `DecCBOR (MempoolTx era)` and `DecCBOR (Annotator (MempoolTx era))`
