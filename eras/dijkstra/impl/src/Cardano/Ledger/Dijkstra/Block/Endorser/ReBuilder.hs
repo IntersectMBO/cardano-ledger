@@ -156,7 +156,7 @@ data EbReBuilderResult era
   | -- | The endorser block is inconsistent with its announced references.
     EbReBuilderError !(EbReBuilderError era) !(ValidatedTx era)
   | -- | The transaction itself did not validate.
-    EbReBuilderTxError !TxIx !(EbReBuilderTxError era)
+    EbReBuilderTxError !Int !(EbReBuilderTxError era)
   deriving (Generic)
 
 instance
@@ -308,8 +308,8 @@ snocTxEbReBuilderDijkstra globals ebrbState@EbReBuilderState {..} validatedOrTx 
       case validatedOrTx of
         Left vTx
           | pvMajor (getValidatedTxProtocolVersion vTx) == pvMajor (pp ^. ppProtocolVersionL) -> do
-              (claimedTxHash, claimedTxSize) <- lookupEbReference vTx
-              validateClaimedSizeAndHash vTx claimedTxHash claimedTxSize
+              (txIx, claimedTxHash, claimedTxSize) <- lookupEbReference vTx
+              validateClaimedSizeAndHash txIx vTx claimedTxHash claimedTxSize
               runLedgerRule (getValidatedTxStAnnTx vTx) (ValidateSuchThat (notElem lblStatic))
         _ -> do
           let stAnnTx =
@@ -321,8 +321,8 @@ snocTxEbReBuilderDijkstra globals ebrbState@EbReBuilderState {..} validatedOrTx 
                   mempty
                   tx
           res@(_, vTx) <- runLedgerRule stAnnTx ValidateAll
-          (claimedTxHash, claimedTxSize) <- lookupEbReference vTx
-          validateClaimedSizeAndHash vTx claimedTxHash claimedTxSize
+          (txIx, claimedTxHash, claimedTxSize) <- lookupEbReference vTx
+          validateClaimedSizeAndHash txIx vTx claimedTxHash claimedTxSize
           pure res
     validateBlockLimits newLimits validatedTx
     let newEbReBuilderState =
@@ -336,18 +336,15 @@ snocTxEbReBuilderDijkstra globals ebrbState@EbReBuilderState {..} validatedOrTx 
     tx = either extractValidatedTx id validatedOrTx
     txHash = hashAnnotated tx
     expectedTxIx = Map.size ebrbsTxs
-    txIx = mkTxIxPartial (toInteger expectedTxIx)
     lookupEbReference ::
       ValidatedTx era ->
-      Either (EbReBuilderResult era) (SafeHash EraIndependentTx, Word32)
+      Either (EbReBuilderResult era) (TxIx, SafeHash EraIndependentTx, Word32)
     lookupEbReference vTx =
-      let mbHashAndSize = do
-            hash <- ebrbsTxHashes VS.!? expectedTxIx
-            size <- ebrbsTxSizes VP.!? expectedTxIx
-            pure (hash, size)
-       in case mbHashAndSize of
-            Nothing -> Left (EbReBuilderError (EbReBuilderNoSuchReference expectedTxIx) vTx)
-            Just res -> Right res
+      maybe (Left (EbReBuilderError (EbReBuilderNoSuchReference expectedTxIx) vTx)) Right $ do
+        txIx <- txIxFromIntegral expectedTxIx
+        hash <- ebrbsTxHashes VS.!? expectedTxIx
+        size <- ebrbsTxSizes VP.!? expectedTxIx
+        pure (txIx, hash, size)
     runLedgerRule ::
       StAnnTx TopTx era ->
       ValidationPolicy ->
@@ -366,7 +363,7 @@ snocTxEbReBuilderDijkstra globals ebrbState@EbReBuilderState {..} validatedOrTx 
                 (TRC (ledgerEnv, LedgerStateWithLimits ledgerState ebrbsBlockBodyLimits, stAnnTx))
       case runLedger of
         Left predFailures ->
-          Left (EbReBuilderTxError txIx (mkEbReBuilderTxError predFailures))
+          Left (EbReBuilderTxError expectedTxIx (mkEbReBuilderTxError predFailures))
         Right lswl -> Right (lswl, unsafeMakeValidatedTxFromStAnnTx ledgerEnv stAnnTx)
     validateBlockLimits ::
       ConwayBlockBodyLimits era -> ValidatedTx era -> Either (EbReBuilderResult era) ()
@@ -378,8 +375,8 @@ snocTxEbReBuilderDijkstra globals ebrbState@EbReBuilderState {..} validatedOrTx 
       runTestEither (\e -> EbReBuilderError (EbReBuilderRefScriptsSizeTooBig e) validatedTx) $
         validateEbRefScriptsSize pp cbblRefScriptsSize
     validateClaimedSizeAndHash ::
-      ValidatedTx era -> SafeHash EraIndependentTx -> Word32 -> Either (EbReBuilderResult era) ()
-    validateClaimedSizeAndHash validatedTx claimedTxHash claimedTxSize = do
+      TxIx -> ValidatedTx era -> SafeHash EraIndependentTx -> Word32 -> Either (EbReBuilderResult era) ()
+    validateClaimedSizeAndHash txIx validatedTx claimedTxHash claimedTxSize = do
       unless (txHash == claimedTxHash) $
         Left $
           EbReBuilderError
@@ -411,7 +408,7 @@ snocTxEbReBuilderDijkstra globals ebrbState@EbReBuilderState {..} validatedOrTx 
 data FullEbReBuilderError era
   = FullEbInitError !(EbReBuilderInitError era)
   | FullEbReBuilderError !(EbReBuilderError era)
-  | FullEbTxError !TxIx !(EbReBuilderTxError era)
+  | FullEbTxError !Int !(EbReBuilderTxError era)
   | FullEbFinalizerError !(EbReBuilderFinalizerError era)
   deriving (Generic)
 
