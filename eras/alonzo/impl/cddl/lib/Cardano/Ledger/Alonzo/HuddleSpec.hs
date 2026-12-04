@@ -39,6 +39,7 @@ import Cardano.Ledger.Mary.HuddleSpec
 import Control.Monad (unless, when)
 import Data.Bits (shiftR)
 import qualified Data.ByteString as BS
+import Data.Maybe (fromJust)
 import Data.Proxy (Proxy (..))
 import Data.Word (Word64)
 import Text.Heredoc
@@ -618,12 +619,36 @@ instance
   HuddleRule "plutus_data" era
   where
   huddleRuleNamed pname p =
-    pname
-      =.= huddleRule1 @"constr" p (huddleRule @"plutus_data" p)
-      / huddleRule1 @"assoc_map" p (huddleRule @"plutus_data" p)
-      / sarr [0 <+ a (huddleRule @"plutus_data" p)]
-      / huddleRule @"big_int" p
-      / huddleRule @"bounded_bytes" p
+    withCBORGen (SingleTerm <$> generator) $
+      pname
+        =.= huddleRule1 @"constr" p (huddleRule @"plutus_data" p)
+        / huddleRule1 @"assoc_map" p (huddleRule @"plutus_data" p)
+        / sarr [0 <+ a (huddleRule @"plutus_data" p)]
+        / huddleRule @"big_int" p
+        / huddleRule @"bounded_bytes" p
+    where
+      badGen = do
+        rule <- fromJust <$> lookupCddl "plutus_data"
+        genMismatchingValue rule
+      generator = Gen.sized $ \case
+        sz
+          | sz > 1 -> oneof [leafGen, branchGen] ||! badGen
+          | otherwise -> leafGen ||! badGen
+      leafGen =
+        oneof
+          [ generateFromName "big_int"
+          , generateFromName "bounded_bytes"
+          ]
+      genArray = Gen.sized $ \sz -> do
+        n <- choose (0, sz)
+        es <- replicateMNorm n (scale (`div` 2) generator)
+        twiddleArray es
+      branchGen =
+        oneof
+          [ generateFromName "%constr<plutus_data>"
+          , generateFromName "%assoc_map<plutus_data>"
+          , genArray
+          ]
 
 instance Era era => HuddleRule1 "constr" era where
   huddleRule1Named pname _ = constr pname
