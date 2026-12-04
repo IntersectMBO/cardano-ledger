@@ -191,10 +191,13 @@ instance
 -- not matter for the uniqueness, and a BLS key that has aged out stays in the
 -- state and still counts, as in `IsBLSUnique` of the Agda specification.
 --
--- The Dijkstra POOLREAP rule keeps these invariants at the epoch boundary: a
--- pool whose future VRF or BLS key hash differs from its active one releases
--- the active one once the future parameters are adopted, and a retired pool
--- releases the key hashes it uses.
+-- The Dijkstra POOLREAP and POOLUPDATE rules keep these invariants at the epoch
+-- boundary: a pool whose future VRF or BLS key hash differs from its active one
+-- releases the active one once the future parameters are adopted, and a retired
+-- pool releases the key hashes it uses. POOLREAP adopts the future parameters of
+-- the pools that retire and retires them, and POOLUPDATE adopts those of all
+-- other pools after SNAP. In between, the invariants hold with the future
+-- parameters of the remaining pools still pending.
 poolTransition ::
   forall rule era.
   ( EraPParams era

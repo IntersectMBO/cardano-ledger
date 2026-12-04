@@ -16,6 +16,7 @@ import Cardano.Ledger.Compactible (fromCompact)
 import Cardano.Ledger.Credential (Credential)
 import Cardano.Ledger.Dijkstra.Core
 import Cardano.Ledger.Dijkstra.Era (DijkstraEra, POOLREAP)
+import Cardano.Ledger.Dijkstra.Rules.PoolUpdate (recomputedKeyHashes, renderKeyHashes)
 import Cardano.Ledger.Shelley.LedgerState (UTxOState (..))
 import Cardano.Ledger.Shelley.Rules (
   ShelleyPoolreapEvent (..),
@@ -44,15 +45,26 @@ import qualified Data.Set as Set
 import Data.Void (Void)
 import Lens.Micro
 
--- The `POOLREAP` rule of the Dijkstra era mirrors the Shelley one, except for how it keeps
--- `psVRFKeyHashes` and `psBlsKeyHashes` in sync with the registered stake pools. Dropping
--- the VRF key hashes that a re-registration supersedes, the way Shelley does, loses the
--- references that other pools still hold to the same hash. Instead, every pool that
--- switches to a different VRF key hash releases a single reference to its active one,
--- just like every retired pool releases a single reference to the VRF key hash it uses.
--- The BLS key hashes that pools stop using in the same way are removed from
--- `psBlsKeyHashes`.
--- The `POOLREAP` rule type itself is declared in "Cardano.Ledger.Dijkstra.Era".
+-- The `POOLREAP` rule of the Dijkstra era mirrors the Shelley one, except for:
+-- 1. how it keeps `psVRFKeyHashes` and `psBlsKeyHashes` in sync with the
+-- registered stake pools, and
+-- 2. how it activates future stake pool parameters.
+--
+-- - `psVRFKeyHashes` and `psBlsKeyHashes`: Dropping the VRF key hashes that a
+-- re-registration supersedes, the way Shelley does, loses the references that
+-- other pools still hold to the same hash. Instead, every pool that switches to
+-- a different VRF key hash releases a single reference to its active one, just
+-- like every retired pool releases a single reference to the VRF key hash it
+-- uses. The BLS key hashes that pools stop using in the same way are removed
+-- from `psBlsKeyHashes`.
+--
+-- - Activation of future stake pool parameters: Unlike Shelley, we only
+-- activate the future parameters of the stake pools that retire. All other
+-- stake pools activate theirs in the `POOLUPDATE` rule, which runs after
+-- `SNAP`, whereas `POOLREAP` runs before it.
+-- It leaves their future parameters pending, together with the VRF and BLS key
+-- hash references they hold, so its post-condition checks the invariants with
+-- them still pending.
 type instance EraRuleEvent "POOLREAP" DijkstraEra = ShelleyPoolreapEvent DijkstraEra
 
 instance
@@ -72,34 +84,14 @@ instance
   transitionRules = [poolReapTransition]
 
   renderAssertionViolation av =
-    renderPoolReapViolation av <> foldMap renderKeyHashes (avState av)
+    renderPoolReapViolation av
+      <> foldMap (renderKeyHashes . (^. certPStateL) . prCertState) (avState av)
   assertions =
     poolReapAssertions
       <> [ PostCondition
              "VRF and BLS key hashes must match those recomputed from the stake pools (PoolReap)"
-             (\_trc -> uncurry (==) . recomputedKeyHashes)
+             (\_trc -> uncurry (==) . recomputedKeyHashes . (^. certPStateL) . prCertState)
          ]
-
--- | The pool state that @POOLREAP@ leaves behind, together with the same state with its VRF
--- and BLS key hashes recomputed from the stake pools that remain registered. Its
--- post-condition requires them to be equal.
-recomputedKeyHashes :: EraCertState era => ShelleyPoolreapState era -> (PState era, PState era)
-recomputedKeyHashes st = (ps, populateBlsKeyHashes (populateVRFKeyHashes ps))
-  where
-    ps = prCertState st ^. certPStateL
-
-renderKeyHashes :: EraCertState era => ShelleyPoolreapState era -> String
-renderKeyHashes st =
-  "\nVRF key hash counts (psVRFKeyHashes) = "
-    <> show (unNonZero <$> psVRFKeyHashes ps)
-    <> "\nVRF key hash counts recomputed from the stake pools (populateVRFKeyHashes) = "
-    <> show (unNonZero <$> psVRFKeyHashes recomputed)
-    <> "\nBLS key hashes (psBlsKeyHashes) = "
-    <> show (psBlsKeyHashes ps)
-    <> "\nBLS key hashes recomputed from the stake pools (populateBlsKeyHashes) = "
-    <> show (psBlsKeyHashes recomputed)
-  where
-    (ps, recomputed) = recomputedKeyHashes st
 
 poolReapTransition :: forall era. EraCertState era => TransitionRule (POOLREAP era)
 poolReapTransition = do
@@ -121,11 +113,14 @@ poolReapTransition = do
                 let key = activeKey sps in if key /= futureKey sppF then Just key else Nothing
             )
             (ps0 ^. psStakePoolsL)
-            (ps0 ^. psFutureStakePoolParamsL)
+            retiringFutureParams
         )
         <> (activeKey <$> Map.elems retiringPools)
 
-    -- activate future stakePools
+    -- the future parameters of the pools retiring this epoch, which they retire with
+    retiringFutureParams = Map.restrictKeys (ps0 ^. psFutureStakePoolParamsL) retired
+
+    -- activate future stakePools of the retiring pools
     ps =
       ps0
         { psStakePools =
@@ -141,16 +136,16 @@ poolReapTransition = do
                     (currentState ^. spsDelegatorsL)
                     futureParams
               )
-              (ps0 ^. psFutureStakePoolParamsL)
+              retiringFutureParams
               (ps0 ^. psStakePoolsL)
-        , psFutureStakePoolParams = Map.empty
+        , psFutureStakePoolParams = (ps0 ^. psFutureStakePoolParamsL) `Map.withoutKeys` retired
         }
     cs = cs0 & certPStateL .~ ps
 
     ds = cs ^. certDStateL
     -- The set of pools retiring this epoch
     retired :: Set (KeyHash StakePool)
-    retired = Set.fromDistinctAscList [k | (k, v) <- Map.toAscList (psRetiring ps), v == e]
+    retired = Set.fromDistinctAscList [k | (k, v) <- Map.toAscList (psRetiring ps0), v == e]
     -- The Map of pools retiring this epoch
     retiringPools :: Map.Map (KeyHash StakePool) StakePoolState
     retiringPools = Map.restrictKeys (psStakePools ps) retired

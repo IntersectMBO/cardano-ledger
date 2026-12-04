@@ -4,6 +4,7 @@
 
 * Add `Storable` instance for `SafeHash`
 * Change the CBOR encoding of `BlsKey` to uncompressed points, and decode them without the subgroup checks
+* Add `msLeiosCommitteeG` to `Cardano.Ledger.State.SnapShots`
 * Add `originalBytesSize32` to `Cardano.Ledger.Hashes`
 * Add `ebReferencesAnnouncementHashL` and `ebReferencesAnnouncementSizeL` to `Cardano.Ledger.Block`
 * Add `ebAnnouncementL`, `ebAnnouncementSlotNoL`, `ebAnnouncedInBlockHeaderL` and `ebIsAppliedL` to `Cardano.Ledger.State`

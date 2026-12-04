@@ -39,6 +39,11 @@ spec ::
   ) =>
   SpecWith (ImpInit (LedgerSpec era))
 spec = describe "POOL" $ do
+  -- TODO: Re-enable them after the spec is updated, by removing this override
+  -- https://github.com/IntersectMBO/cardano-ledger/issues/6266.
+  let disableInDijkstraConformanceIt
+        | eraProtVerLow @era >= natVersion @12 = disableInConformanceIt
+        | otherwise = it
   describe "Register and re-register pools" $ do
     it "register a pool with too low cost" $ do
       pv <- getsPParams ppProtocolVersionL
@@ -144,33 +149,35 @@ spec = describe "POOL" $ do
           expectPool khNew Nothing
       expectPool kh (Just vrf)
 
-    it "new pool parameters are adopted at the epoch boundary after re-registration" $ do
-      (kh, vrf) <- registerNewPool
-      -- Read the initial cost
-      pools <- psStakePools <$> getPState
-      initialCost <- case Map.lookup kh pools of
-        Just sps -> pure $ spsCost sps
-        Nothing -> assertFailure "Pool not found after registration"
-      -- Re-register with a different cost
-      pps <- poolParams kh vrf
-      let newCost = initialCost <> Coin 100
-          newPps = pps & sppCostL .~ newCost
-      submitAnyTx_ $ registerPoolTx newPps
-      -- Before epoch boundary, current pool still has old cost
-      pools' <- psStakePools <$> getPState
-      spsCost <$> Map.lookup kh pools' `shouldBe` Just initialCost
-      -- Future pool params should have the new cost
-      fps <- psFutureStakePoolParams <$> getPState
-      sppCost <$> Map.lookup kh fps `shouldBe` Just newCost
-      passEpoch
-      -- After epoch boundary, pool should have adopted the new cost
-      adoptedPools <- psStakePools <$> getPState
-      spsCost <$> Map.lookup kh adoptedPools `shouldBe` Just newCost
-      -- Future params should be cleared
-      fps' <- psFutureStakePoolParams <$> getPState
-      Map.lookup kh fps' `shouldBe` Nothing
+    disableInDijkstraConformanceIt
+      "new pool parameters are adopted at the epoch boundary after re-registration"
+      $ do
+        (kh, vrf) <- registerNewPool
+        -- Read the initial cost
+        pools <- psStakePools <$> getPState
+        initialCost <- case Map.lookup kh pools of
+          Just sps -> pure $ spsCost sps
+          Nothing -> assertFailure "Pool not found after registration"
+        -- Re-register with a different cost
+        pps <- poolParams kh vrf
+        let newCost = initialCost <> Coin 100
+            newPps = pps & sppCostL .~ newCost
+        submitAnyTx_ $ registerPoolTx newPps
+        -- Before epoch boundary, current pool still has old cost
+        pools' <- psStakePools <$> getPState
+        spsCost <$> Map.lookup kh pools' `shouldBe` Just initialCost
+        -- Future pool params should have the new cost
+        fps <- psFutureStakePoolParams <$> getPState
+        sppCost <$> Map.lookup kh fps `shouldBe` Just newCost
+        passEpoch
+        -- After epoch boundary, pool should have adopted the new cost
+        adoptedPools <- psStakePools <$> getPState
+        spsCost <$> Map.lookup kh adoptedPools `shouldBe` Just newCost
+        -- Future params should be cleared
+        fps' <- psFutureStakePoolParams <$> getPState
+        Map.lookup kh fps' `shouldBe` Nothing
 
-    it "re-register a pool and change its delegations in the same epoch" $ do
+    disableInDijkstraConformanceIt "re-register a pool and change its delegations in the same epoch" $ do
       (poolKh, _) <- registerNewPool
       (poolKh2, _) <- registerNewPool
       stakeCred <- KeyHashObj <$> freshKeyHash
@@ -223,7 +230,7 @@ spec = describe "POOL" $ do
           expectPool kh1 (Just vrf1)
           expectFuturePool kh1 Nothing
 
-    it "re-register a pool with its own VRF" $ do
+    disableInDijkstraConformanceIt "re-register a pool with its own VRF" $ do
       (kh, vrf) <- registerNewPool
       poolParams kh vrf >>= \pps -> submitAnyTx_ $ registerPoolTx pps
       expectPool kh (Just vrf)
@@ -232,7 +239,7 @@ spec = describe "POOL" $ do
       expectPool kh (Just vrf)
       expectFuturePool kh Nothing
 
-    it "re-register a pool with a fresh VRF" $ do
+    disableInDijkstraConformanceIt "re-register a pool with a fresh VRF" $ do
       (kh, vrf) <- registerNewPool
       vrfNew <- freshKeyHashVRF
       poolParams kh vrfNew >>= \pps -> submitAnyTx_ $ registerPoolTx pps
@@ -246,7 +253,7 @@ spec = describe "POOL" $ do
       poolParams khNew vrf >>= \pps -> submitAnyTx_ $ registerPoolTx pps
       expectVRFs [vrf, vrfNew]
 
-    it "register a new pool with the VRF of a re-registered pool " $ do
+    disableInDijkstraConformanceIt "register a new pool with the VRF of a re-registered pool " $ do
       pv <- getsPParams ppProtocolVersionL
       (kh, _) <- registerNewPool
       vrfNew <- freshKeyHashVRF
@@ -266,7 +273,7 @@ spec = describe "POOL" $ do
             (registerPoolTx pps)
             [injectFailure $ VRFKeyHashAlreadyRegistered khNew vrfNew]
 
-    it "after the epoch changes, reuse VRFs that get overwritten" $ do
+    disableInDijkstraConformanceIt "after the epoch changes, reuse VRFs that get overwritten" $ do
       (kh, vrf) <- registerNewPool
       vrf1 <- freshKeyHashVRF
       poolParams kh vrf1 >>= \pps -> submitAnyTx_ $ registerPoolTx pps
@@ -385,7 +392,7 @@ spec = describe "POOL" $ do
       expectPool kh (Just vrf)
       expectRetiring False kh
 
-    it "re-register a retiring pool with a fresh VRF" $ do
+    disableInDijkstraConformanceIt "re-register a retiring pool with a fresh VRF" $ do
       (kh, vrf) <- registerNewPool
       AnyLevelTx tx <- retirePoolTx kh (EpochInterval 10)
       submitAnyTx_ tx

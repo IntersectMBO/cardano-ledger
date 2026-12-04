@@ -55,6 +55,14 @@ spec ::
   ConwayEraImp era =>
   SpecWith (ImpInit (LedgerSpec era))
 spec = describe "DELEG" $ do
+  -- Tests that cross an epoch boundary with pending future stake pool
+  -- parameters are disabled in Dijkstra conformance: the Dijkstra spec still
+  -- adopts those parameters before SNAP, whereas POOLUPDATE adopts them after
+  -- it, as https://github.com/IntersectMBO/cardano-ledger/issues/6266 requires.
+  -- TODO: Re-enable them after the spec is updated, by removing this override
+  let disableInDijkstraConformanceIt
+        | eraProtVerLow @era >= natVersion @12 = disableInConformanceIt
+        | otherwise = it
   describe "Register stake credential" $ do
     it "With correct deposit" $ do
       expectedDeposit <- getsNES $ nesEsL . curPParamsEpochStateL . ppKeyDepositL
@@ -471,7 +479,7 @@ spec = describe "DELEG" $ do
       expectStakeCredNotRegistered cred
       expectNotDelegatedVote cred
 
-    it "Delegate, retire and re-register pool" $ do
+    disableInDijkstraConformanceIt "Delegate, retire and re-register pool" $ do
       expectedDeposit <- getsNES $ nesEsL . curPParamsEpochStateL . ppKeyDepositL
       cred <- KeyHashObj <$> freshKeyHash
       poolKh <- freshKeyHash

@@ -67,6 +67,8 @@ expectStakePoolParams kh expected = impAnn "expectStakePoolParams" $ do
   impAnn "relays" $ (view spsRelaysL <$> actual) `shouldBeExpr` (view sppRelaysL <$> expected)
   impAnn "metadata" $ (view spsMetadataL <$> actual) `shouldBeExpr` (view sppMetadataL <$> expected)
 
+-- TODO: Re-enable them after the spec is updated, by removing this override.
+-- https://github.com/IntersectMBO/cardano-ledger/issues/6266.
 spec :: forall era. DijkstraEraImp era => SpecWith (ImpInit (LedgerSpec era))
 spec = describe "SUBPOOL" $ do
   describe "Pool registration" $ do
@@ -418,7 +420,7 @@ spec = describe "SUBPOOL" $ do
       expectBlsKeyTaken kh2 newKey
       expectBlsKeys [key1, newKey]
 
-    it "a pending future key is released as soon as the pool replaces it" $ do
+    disableInConformanceIt "a pending future key is released as soon as the pool replaces it" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       futureKey <- freshBlsKey
@@ -435,7 +437,7 @@ spec = describe "SUBPOOL" $ do
       expectActiveBlsKey kh (SJust newFutureKey)
       expectBlsKeys [futureKey, newFutureKey]
 
-    it "the active key stays taken when the future parameters move away from it" $ do
+    disableInConformanceIt "the active key stays taken when the future parameters move away from it" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       reregisterBlsPool kh (SJust key)
@@ -448,7 +450,7 @@ spec = describe "SUBPOOL" $ do
       expectActiveBlsKey kh (SJust newKey)
       expectBlsKeys [newKey]
 
-    it "a key is released when its holder switches to a fresh one" $ do
+    disableInConformanceIt "a key is released when its holder switches to a fresh one" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       newKey <- freshBlsKey
@@ -465,7 +467,7 @@ spec = describe "SUBPOOL" $ do
       -- ... but only a single one
       expectBlsKeyTakenByNewPool key
 
-    it "a key is released when its holder drops it" $ do
+    disableInConformanceIt "a key is released when its holder drops it" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       reregisterBlsPool kh SNothing
