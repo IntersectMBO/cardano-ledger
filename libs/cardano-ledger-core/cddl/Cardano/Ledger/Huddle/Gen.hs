@@ -1,5 +1,6 @@
 {-# LANGUAGE AllowAmbiguousTypes #-}
 {-# LANGUAGE KindSignatures #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
@@ -20,11 +21,20 @@ module Cardano.Ledger.Huddle.Gen (
   genRule,
   generateFromName,
   generateFromGRef,
-  genArrayTerm,
-  genBytesTerm,
-  genStringTerm,
-  genMapTerm,
   unwrapSingleOrError,
+  twiddleArray,
+  twiddleMap,
+  twiddleText,
+  twiddleBytes,
+  genNBytes,
+  genBytes,
+  genNBytesText,
+  genText,
+  genTerm,
+  forceDefinite,
+  validateAgainstRule,
+  validateAgainstRuleM,
+  genMismatchingValue,
 
   -- * Term validators
   module CustomValidator,
@@ -38,6 +48,9 @@ module Cardano.Ledger.Huddle.Gen (
   validateStringTerm,
   validateMapTerm,
   unwrapSingle,
+  validateDefinite,
+  validateNoDuplicates,
+  validateAssocMap,
 
   -- * Lifted generators
   arbitrary,
@@ -49,18 +62,30 @@ module Cardano.Ledger.Huddle.Gen (
   antiVectorOfUnique,
   antiVectorOfUniqueBy,
   antiVectorOfUniqueOn,
+
+  -- * Helpers
+  injectElement,
+  withDefiniteOnly,
 ) where
 
 import Cardano.Ledger.Binary (Term (..))
-import Cardano.Ledger.Huddle (HuddleRule ())
-import Codec.CBOR.Cuddle.CBOR.Gen (generateFromGRef, generateFromName)
-import Codec.CBOR.Cuddle.CBOR.Validator (validateFromGRef, validateFromName)
+import Cardano.Ledger.Huddle (
+  HuddleRule (),
+  withOverrideGenerator,
+  withOverrideValidator,
+ )
+import Codec.CBOR.Cuddle.CBOR.Generator
+import Codec.CBOR.Cuddle.CBOR.Validator (
+  validateAssocMap,
+  validateFromGRef,
+  validateFromName,
+  validateNoDuplicates,
+ )
 import Codec.CBOR.Cuddle.CDDL (Name (..))
-import Codec.CBOR.Cuddle.CDDL.CTree (nintMin, uintMax)
+import Codec.CBOR.Cuddle.CDDL.CTree (CTree, nintMin, uintMax)
 import Codec.CBOR.Cuddle.CDDL.Custom.Core as CustomCore
 import Codec.CBOR.Cuddle.CDDL.Custom.Generator as CustomGen
 import Codec.CBOR.Cuddle.CDDL.Custom.Validator as CustomValidator
-import Control.Monad.Reader (asks)
 import Data.ByteString (ByteString)
 import qualified Data.ByteString.Lazy as LBS
 import Data.Function (on)
@@ -89,54 +114,38 @@ scale f m = sized $ \sz -> resize (f sz) m
 shuffle :: MonadGen m => [a] -> m [a]
 shuffle = liftGen . QC.shuffle
 
+injectElement :: MonadGen m => a -> [a] -> m [a]
+injectElement e es = do
+  i <- choose (0, length es)
+  let
+    (l, r) = splitAt i es
+  pure $ mconcat [l, [e], r]
+
 -- Term generators
 
 -- | Generate a list of @n@ pairwise-distinct elements. Returns 'Nothing' if
 -- the underlying generator could not produce enough distinct elements within
 -- the per-element retry budget.
-antiVectorOfUnique :: Eq a => Int -> AntiGen a -> AntiGen (Maybe [a])
+antiVectorOfUnique :: Eq a => Int -> AntiGen a -> AntiGen [a]
 antiVectorOfUnique = antiVectorOfUniqueBy (==)
 
 -- | Like 'antiVectorOfUnique', but compares elements by a key projection.
-antiVectorOfUniqueOn :: Eq b => (a -> b) -> Int -> AntiGen a -> AntiGen (Maybe [a])
+antiVectorOfUniqueOn :: Eq b => (a -> b) -> Int -> AntiGen a -> AntiGen [a]
 antiVectorOfUniqueOn key = antiVectorOfUniqueBy ((==) `on` key)
 
 -- | Like 'antiVectorOfUnique', but takes a user-supplied equivalence relation.
-antiVectorOfUniqueBy :: (a -> a -> Bool) -> Int -> AntiGen a -> AntiGen (Maybe [a])
-antiVectorOfUniqueBy eq n gen = do
-  disallowDuplicates <- faultyBool True
-  let
-    triesPerElement = 10 :: Int
-    go _ 0 _ = pure Nothing
-    go m tries elems
-      | m > 0 = do
-          x <- gen
-          if disallowDuplicates && any (eq x) elems
-            then go m (tries - 1) elems
-            else go (m - 1) triesPerElement (x : elems)
-      | otherwise = pure (Just elems)
-  go n triesPerElement []
-
-genArrayTerm :: [Term] -> CBORGen Term
-genArrayTerm es =
-  ifTwiddle (GenT.elements [TList es, TListI es]) (pure $ TList es)
-
-genBytesTerm :: ByteString -> CBORGen Term
-genBytesTerm bs =
-  ifTwiddle (GenT.elements [TBytes bs, TBytesI $ LBS.fromStrict bs]) (pure $ TBytes bs)
-
-genStringTerm :: T.Text -> CBORGen Term
-genStringTerm t =
-  ifTwiddle (GenT.elements [TString t, TStringI $ LT.fromStrict t]) (pure $ TString t)
-
-genMapTerm :: [(Term, Term)] -> CBORGen Term
-genMapTerm m =
-  ifTwiddle (GenT.elements [TMap m, TMapI m]) (pure $ TMap m)
-
-ifTwiddle :: CBORGen a -> CBORGen a -> CBORGen a
-ifTwiddle yes no = do
-  twiddle <- asks (gcTwiddle . geConfig)
-  if twiddle then yes else no
+antiVectorOfUniqueBy :: (a -> a -> Bool) -> Int -> AntiGen a -> AntiGen [a]
+antiVectorOfUniqueBy eq n gen = scaleWeight (/ fromIntegral n) $ go n []
+  where
+    go m elems
+      | m <= 0 = pure elems
+      | not (null elems) = do
+          let isUnique x = not $ any (eq x) elems
+          e <- (gen `commitSuchThat` isUnique) ||! elements elems
+          go (m - 1) (e : elems)
+      | otherwise = do
+          e <- gen
+          go (m - 1) (e : elems)
 
 -- Term validators
 
@@ -185,3 +194,42 @@ unwrapSingle _ = fail "Expected a single term"
 unwrapSingleOrError :: RuleTerm -> Term
 unwrapSingleOrError (SingleTerm x) = x
 unwrapSingleOrError _ = error "Expected a single term"
+
+forceDefinite :: RuleTerm -> CBORGen RuleTerm
+forceDefinite = \case
+  SingleTerm (TListI es) -> do
+    toListTerm <- pure TList |! pure TListI
+    pure $ SingleTerm $ toListTerm es
+  SingleTerm (TMapI kvs) -> do
+    toMapTerm <- pure TMap |! pure TMapI
+    pure $ SingleTerm $ toMapTerm kvs
+  SingleTerm (TBytesI bs) -> do
+    toBytesTerm <- pure (TBytes . LBS.toStrict) |! pure TBytesI
+    pure $ SingleTerm $ toBytesTerm bs
+  SingleTerm (TStringI s) -> do
+    toTextTerm <- pure (TString . LT.toStrict) |! pure TStringI
+    pure $ SingleTerm $ toTextTerm s
+  x -> pure x
+
+genMismatchingValue :: CTree GenPhase -> CBORGen Term
+genMismatchingValue rule = do
+  root <- getRoot
+  let
+    failsValidation term = isInvalid $ validateAgainstRule root term rule
+  genTerm `commitSuchThat` failsValidation
+
+validateDefinite :: TermValidator -> TermValidator
+validateDefinite prev term =
+  case term of
+    TBytesI _ -> failIndef
+    TListI _ -> failIndef
+    TStringI _ -> failIndef
+    TMapI _ -> failIndef
+    _ -> prev term
+  where
+    failIndef = fail "Expected definite-length encoding"
+
+withDefiniteOnly :: (HasGenerator a, HasValidator a) => a -> a
+withDefiniteOnly = withOverrideValidator validateDefinite . withOverrideGenerator go
+  where
+    go (TermGenerator gen con) = TermGenerator (forceDefinite =<< gen) (fmap go . con)
