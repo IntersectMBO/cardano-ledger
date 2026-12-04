@@ -108,6 +108,7 @@ data EbReBuilderState era = EbReBuilderState
   -- ^ Totals accumulated across the transactions applied so far.
   , ebrbsNewEpochState :: !(NewEpochState era)
   -- ^ The state the transactions applied so far have produced.
+  , ebrbsStAnnTxCache :: !(StAnnTxCache era)
   }
   deriving (Generic)
 
@@ -238,6 +239,7 @@ mkInitEbReBuilderStateDijkstra nes ebRefs =
           , ebrbsTxs = Map.empty
           , ebrbsBlockBodyLimits = mempty
           , ebrbsNewEpochState = nes
+          , ebrbsStAnnTxCache = mempty
           }
   where
     pp = nes ^. nesEsL . curPParamsEpochStateL
@@ -304,7 +306,7 @@ snocTxEbReBuilderDijkstra globals ebrbState@EbReBuilderState {..} validatedOrTx 
                   (systemStart globals)
                   pp
                   (ledgerState ^. utxoG)
-                  mempty
+                  ebrbsStAnnTxCache
                   tx
           res@(_, vTx) <- runLedgerRule stAnnTx ValidateAll
           (txIx, claimedTxHash, claimedTxSize) <- lookupEbReference vTx
@@ -316,6 +318,9 @@ snocTxEbReBuilderDijkstra globals ebrbState@EbReBuilderState {..} validatedOrTx 
             { ebrbsTxs = Map.insert txHash tx ebrbsTxs
             , ebrbsBlockBodyLimits = newLimits
             , ebrbsNewEpochState = ebrbsNewEpochState & nesEsL . esLStateL .~ newLedgerState
+            , ebrbsStAnnTxCache =
+                ebrbsStAnnTxCache
+                  <> getValidatedTxStAnnTx validatedTx ^. cacheStAnnTxG
             }
     pure (newEbReBuilderState, validatedTx)
   where
