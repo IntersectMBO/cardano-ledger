@@ -8,6 +8,7 @@
 
 module Test.Cardano.Ledger.Dijkstra.Imp.EpochSpec (spec) where
 
+import Cardano.Crypto.Leios (unproveLeiosVerificationKey, unsafeProveLeiosVerificationKey)
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Compactible (Compactible (..))
@@ -167,7 +168,9 @@ spec = describe "EPOCH" $ do
         submitTx_ $ regPoolTx newPps
         passEpoch
         sps <- expectJust . Map.lookup (sppId pps) . psStakePools =<< getPState
-        spsBlsKey sps `shouldBe` SJust (BlsKeyState newKey (succ (succ reRegisteredIn)))
+        spsBlsKey sps
+          `shouldBe` SJust
+            (BlsKeyState (unsafeProveLeiosVerificationKey (blsPubKey newKey)) (succ (succ reRegisteredIn)))
         isSeatedInMark oldKey `shouldReturn` True
         isSeatedInMark newKey `shouldReturn` False
         passEpoch
@@ -415,8 +418,10 @@ getDeposited = getsNES $ nesEsL . esLStateL . lsUTxOStateL . utxosDepositedL
 expectActiveParams :: DijkstraEraImp era => StakePoolParams era -> ImpTestM era ()
 expectActiveParams pps = do
   sps <- expectJust . Map.lookup (sppId pps) . psStakePools =<< getPState
+  -- The state keeps no proof of possession, so it yields no BLS key as parameters.
   stakePoolStateToStakePoolParams (aaNetworkId (sppAccountAddress pps)) (sppId pps) sps
-    `shouldBe` pps
+    `shouldBe` pps {sppBlsKey = SNothing}
+  unproveLeiosVerificationKey . bksKey <$> spsBlsKey sps `shouldBe` blsPubKey <$> sppBlsKey pps
 
 -- | The mark snapshot has the given parameters for the stake pool, both in its stake pool
 -- snapshot and in its stake distribution.
@@ -424,7 +429,7 @@ expectMarkParams :: StakePoolParams era -> ImpTestM era ()
 expectMarkParams pps = do
   spss <- expectJust =<< lookupMarkStakePoolSnapShot (sppId pps)
   spssVrf spss `shouldBe` sppVrf pps
-  bksKey <$> spssBlsKey spss `shouldBe` sppBlsKey pps
+  unproveLeiosVerificationKey . bksKey <$> spssBlsKey spss `shouldBe` blsPubKey <$> sppBlsKey pps
   spssPledge spss `shouldBe` sppPledge pps
   spssCost spss `shouldBe` sppCost pps
   spssMargin spss `shouldBe` sppMargin pps
@@ -500,4 +505,6 @@ isSeatedInSet blsKey =
   isSeated blsKey <$> getsNES (nesEsL . esSnapshotsL . ssStakeSetL . ssLeiosCommitteeL)
 
 isSeated :: BlsKey -> LeiosCommittee -> Bool
-isSeated blsKey = any ((== SJust (blsPubKey blsKey)) . seatVKey) . leiosCommitteeSeats
+isSeated blsKey =
+  any ((== SJust (blsPubKey blsKey)) . fmap unproveLeiosVerificationKey . seatVKey)
+    . leiosCommitteeSeats

@@ -138,7 +138,7 @@ poolUpdateTransition = do
         `Set.difference` Set.fromList
           [ blsKeyHash
           | SJust blsKeyHash <-
-              releasedKeys (fmap (hashBlsKey . bksKey) . spsBlsKey) (fmap hashBlsKey . sppBlsKey)
+              releasedKeys (fmap (hashLeiosVerificationKey . bksKey) . spsBlsKey) (fmap hashBlsKey . sppBlsKey)
           ]
   pure $
     ps
