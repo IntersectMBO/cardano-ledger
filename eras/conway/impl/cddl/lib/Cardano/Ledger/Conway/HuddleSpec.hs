@@ -1487,10 +1487,25 @@ instance HuddleRule "auxiliary_data" ConwayEra where
           |   3. auxiliary_data_map - Tagged map format, introduced in Alonzo
           |      Conway adds plutus_v3_script support at index 4
           |]
+      $ withCBORGen generator
       $ pname
         =.= huddleRule @"metadata" p
         / huddleRule @"auxiliary_data_array" p
         / huddleRule @"auxiliary_data_map" p
+    where
+      -- We need a custom generator here, because a zap that removes the tag
+      -- from auxiliary_data_map can still be valid when interpreted as metadata
+      generator =
+        SingleTerm
+          <$> oneof
+            [ generateFromName "metadata"
+            , generateFromName "auxiliary_data_array"
+            , genAuxiliaryDataMap
+            ]
+      isTagged = \case
+        TTagged {} -> True
+        _ -> False
+      genAuxiliaryDataMap = generateFromName "auxiliary_data_map" `commitSuchThat` isTagged
 
 instance HuddleRule1 "set" ConwayEra where
   huddleRule1Named pname _ = maybeTaggedSet pname
