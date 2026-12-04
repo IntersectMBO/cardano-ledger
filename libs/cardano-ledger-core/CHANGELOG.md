@@ -2,6 +2,7 @@
 
 ## 1.24.0.0
 
+* Add `NFData` and `Generic` instances for `NoGenesis`
 * Remove `EraIndependentTxWits` as no longer needed.
 * Add `SafeToHash` instance for `ByteArray` and lazy `ByteString`
 * Add optional `originalByteArray` to `SafeToHash`
@@ -53,6 +54,9 @@
 
 ### `testlib`
 
+* Add `ToExpr (TranslationContext era)` and `NFData (TranslationContext era)` superclass constraints to `EraTest`
+* Remove `Test.Cardano.Ledger.Core.JSON` module
+* Add `ToExpr` instance for `NoGenesis` and `PositiveUnitInterval`
 * Add `roundTripAesonSpec`
 * Add `EraSpecConstraint` type family, `allErasSpec` and `eraOnwardsSpec` to `EraSpec`
 * Add `Test.Cardano.Ledger.Hashes` module with new helpers: `safeToHashSpec` and `hashAnnotatedSpec`

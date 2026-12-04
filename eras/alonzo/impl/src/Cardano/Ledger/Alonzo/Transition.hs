@@ -24,6 +24,7 @@ import Cardano.Ledger.Mary.Transition (TransitionConfig (MaryTransitionConfig))
 import Cardano.Ledger.Plutus.CostModels (CostModels, CostModelsUpdate (..), updateCostModels)
 import Cardano.Ledger.Shelley.LedgerState
 import Cardano.Ledger.Shelley.Transition
+import Control.DeepSeq (NFData)
 import GHC.Generics
 import Lens.Micro
 import NoThunks.Class (NoThunks (..))
@@ -59,6 +60,8 @@ instance AlonzoEraTransition AlonzoEra where
   tcAlonzoGenesisL = tcTranslationContextL
 
 instance NoThunks (TransitionConfig AlonzoEra)
+
+instance NFData (TransitionConfig AlonzoEra)
 
 alonzoInjectCostModels ::
   AlonzoEraTransition era =>
