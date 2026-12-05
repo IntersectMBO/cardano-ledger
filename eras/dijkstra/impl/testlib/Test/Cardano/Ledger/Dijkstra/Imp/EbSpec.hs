@@ -107,7 +107,7 @@ spec = describe "EB" $ do
               st
               issuer
 
-      ebRefsSize eb = originalBytesSize $ eb ^. referencesEndorserBlockL
+      ebRefsSize eb = originalBytesSize32 $ eb ^. referencesEndorserBlockL
 
       applyEbWithoutValidation eb = do
         globals <- gets (^. impGlobalsL)
@@ -145,7 +145,7 @@ spec = describe "EB" $ do
         injectEbFailure $
           EbAnnouncementSizeMismatch
             Mismatch
-              { mismatchSupplied = ebRefsSize eb
+              { mismatchSupplied = fromIntegral @Word32 @Int $ ebRefsSize eb
               , mismatchExpected = fromIntegral @Word32 @Int announcedSize
               }
 
@@ -154,7 +154,7 @@ spec = describe "EB" $ do
           EbReferencesSizeTooBig
             Mismatch
               { mismatchSupplied = ebRefsSize eb
-              , mismatchExpected = fromIntegral @Word32 @Int maxEbRefsSize
+              , mismatchExpected = maxEbRefsSize
               }
 
       endorsedTxs eb = toList . unEbTransactions $ eb ^. transactionsEndorserBlockL
@@ -228,13 +228,13 @@ spec = describe "EB" $ do
           ]
     it "Succeeds when the EB references are exactly at the size limit" $ do
       (blockTxs, eb) <- genRBandEB
-      maxEbRefsSize <- integralToBounded @Int @Word32 $ ebRefsSize eb
+      let maxEbRefsSize = ebRefsSize eb
       _ <- submitAnnouncingRB blockTxs $ mkEbReferencesAnnouncement eb
       modifyPParams $ ppMaxEndorserBlockReferencesSizeL .~ maxEbRefsSize
       expectSameStateWithoutValidation eb
     it "Fails when the EB references exceed the size limit" $ do
       (blockTxs, eb) <- genRBandEB
-      maxEbRefsSize <- integralToBounded @Int @Word32 $ ebRefsSize eb - 1
+      let maxEbRefsSize = ebRefsSize eb - 1
       _ <- submitAnnouncingRB blockTxs $ mkEbReferencesAnnouncement eb
       modifyPParams $ ppMaxEndorserBlockReferencesSizeL .~ maxEbRefsSize
       impAnn "Submit EB" $ submitFailingEndorserBlock eb [referencesSizeTooBig eb maxEbRefsSize]
@@ -244,8 +244,8 @@ spec = describe "EB" $ do
     it "Errors without validation with every failure of the EB references, ignoring the slot" $ do
       (blockTxs, eb) <- genRBandEB
       wrongHash <- arbitrary
-      maxEbRefsSize <- integralToBounded @Int @Word32 $ ebRefsSize eb - 1
-      let announcedSize = ebReferencesAnnouncementSize (mkEbReferencesAnnouncement eb) + 1
+      let maxEbRefsSize = ebRefsSize eb - 1
+          announcedSize = ebReferencesAnnouncementSize (mkEbReferencesAnnouncement eb) + 1
       _ <-
         submitAnnouncingRB blockTxs $
           mkEbReferencesAnnouncement eb

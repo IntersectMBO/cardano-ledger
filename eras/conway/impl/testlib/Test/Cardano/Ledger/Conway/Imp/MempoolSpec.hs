@@ -102,7 +102,7 @@ submitFailingMempoolTx ::
   NonEmpty (PredicateFailure (EraRule "LEDGER" era)) ->
   ImpTestM era ()
 submitFailingMempoolTx tx expectedFailures = do
-  result <- trySubmitMempoolTx tx
+  result <- tryApplyMempoolTx tx
   case result of
     Left applyTxError -> applyTxError `shouldBeExpr` inject expectedFailures
     Right _ -> assertFailure $ "Expected a mempool rejection with: " <> show expectedFailures

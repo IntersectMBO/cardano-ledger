@@ -7,6 +7,7 @@ module Cardano.Ledger.Binary.Encoding (
   -- * Running decoders
   serialize,
   serialize',
+  serializeShortlived,
   serializeBuilder,
 
   -- ** Hash
@@ -32,7 +33,7 @@ import Cardano.Ledger.Binary.Version
 import Codec.CBOR.ByteArray.Sliced (fromByteArray)
 import qualified Data.ByteString as BS
 import Data.ByteString.Builder (Builder)
-import Data.ByteString.Builder.Extra (safeStrategy, toLazyByteStringWith)
+import Data.ByteString.Builder.Extra (safeStrategy, toLazyByteStringWith, untrimmedStrategy)
 import qualified Data.ByteString.Lazy as BSL
 import qualified Data.MemPack as MP
 
@@ -55,6 +56,22 @@ serialize version =
 --   The output is represented as a strict 'ByteString'.
 serialize' :: EncCBOR a => Version -> a -> BS.ByteString
 serialize' version = BSL.toStrict . serialize version
+
+-- | This is a serializer to be used for small or short lived types.
+-- For example, when encoding only for the purpose to find the size while
+-- immediate discarding of produced bytes
+serializeShortlived ::
+  EncCBOR a =>
+  -- | Approximate expected size
+  Int ->
+  Version ->
+  a ->
+  BSL.ByteString
+serializeShortlived approxSizeInBytes version =
+  toLazyByteStringWith strategy mempty . toBuilder version . encCBOR
+  where
+    strategy =
+      untrimmedStrategy (approxSizeInBytes * 2) (approxSizeInBytes * 4)
 
 -- | Serialize into a Builder. Useful if you want to throw other ByteStrings
 --   around it.

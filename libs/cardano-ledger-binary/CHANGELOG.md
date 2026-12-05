@@ -2,6 +2,7 @@
 
 ## 1.10.2.0
 
+* Add `serializeShortlived`
 * Add `decodeNonEmptyMapNoDuplicatesAnn`
 * Rename `decodeMapTraverse` to `decodeMapTraverseWithDuplicates`
 

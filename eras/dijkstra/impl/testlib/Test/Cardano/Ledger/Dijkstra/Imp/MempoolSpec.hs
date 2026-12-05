@@ -84,7 +84,7 @@ spec = describe "MEMPOOL" $ do
       txIn <- freshFundedTxIn
       (mempoolState, _) <-
         expectRight
-          =<< trySubmitMempoolTx (mkBasicTx $ mkBasicTxBody & inputsTxBodyL .~ [txIn])
+          =<< tryApplyMempoolTx (mkBasicTx $ mkBasicTxBody & inputsTxBodyL .~ [txIn])
       expectUTxOContent (mempoolState ^. utxoG) [(txIn, isNothing)]
 
   describe "Composite tests" $ do
@@ -107,7 +107,7 @@ spec = describe "MEMPOOL" $ do
       txIn <- freshFundedTxIn
       tx <- fixupTx $ mkBasicTx $ mkBasicTxBody & inputsTxBodyL .~ [txIn]
       withNoFixup $ do
-        (_, validatedTx) <- expectRight =<< trySubmitMempoolTx tx
+        (_, validatedTx) <- expectRight =<< tryApplyMempoolTx tx
         submitTx_ tx
         reapplyResult <- tryReapplyMempoolTx validatedTx
         expectMempoolRejection reapplyResult [AllInputsAreSpent]

@@ -136,6 +136,8 @@ class
   , ToCBOR (EbReferences era)
   , DecCBOR (Annotator (EbReferences era))
   , HashAnnotated (EbReferences era) EraIndependentEbReferences
+  , Eq (EndorserBlock era)
+  , Show (EndorserBlock era)
   ) =>
   EraEndorserBlock era
   where
