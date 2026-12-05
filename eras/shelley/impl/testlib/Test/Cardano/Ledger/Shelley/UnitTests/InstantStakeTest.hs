@@ -41,7 +41,8 @@ instantStakeIncludesRewards = do
     poolId2 = pool2 ^. sppIdL
     poolParamsMap = Map.fromList [(poolId1, pool1), (poolId2, pool2)]
   pState <-
-    arbitraryLens psStakePoolsL $ mkStakePoolState (EpochNo 0) SNothing mempty mempty <$> poolParamsMap
+    arbitraryLens psStakePoolsL $
+      mkStakePoolState (EpochNo 0) SNothing mempty mempty SNothing <$> poolParamsMap
   let
     initCertState :: CertState era
     initCertState = def & certPStateL .~ pState

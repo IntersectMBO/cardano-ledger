@@ -534,17 +534,18 @@ injectStakePools ::
   m (NewEpochState era)
 injectStakePools network fs source nes = do
   when (network == Mainnet) $ throwIO InjectionNotAllowedOnMainnet
-  let deposit = nes ^. nesEsL . curPParamsEpochStateL . ppPoolDepositCompactL
+  let
+    deposit = nes ^. nesEsL . curPParamsEpochStateL . ppPoolDepositCompactL
+    mkInitialPoolState pp =
+      case traverse verifyBlsKey $ pp ^. sppBlsKeyL of
+        Right mbBls -> Just $ mkStakePoolState (nes ^. nesELL) SNothing deposit mempty mbBls pp
+        Left _ -> Nothing
   poolsMap <-
     foldInjectionData
       fs
       source
-      ( \ !acc (poolId, poolParams) ->
-          Map.insert
-            poolId
-            (mkStakePoolState (nes ^. nesELL) SNothing deposit mempty poolParams)
-            acc
-      )
+      -- We silently reject any pool that has an invalid BLS key
+      (\ !acc (poolId, params) -> maybe id (Map.insert poolId) (mkInitialPoolState params) acc)
       -- Note: we start from empty map so this drops any pre-existing pools in the state
       Map.empty
   pure $ nes & nesEsL . esLStateL . lsCertStateL . certPStateL . psStakePoolsL .~ poolsMap
@@ -559,10 +560,14 @@ registerInitialStakePools ::
 registerInitialStakePools ShelleyGenesisStaking {sgsPools} nes =
   nes
     & nesEsL . esLStateL . lsCertStateL . certPStateL . psStakePoolsL
-      .~ ListMap.toMap
-        (mkStakePoolState (nes ^. nesELL) SNothing deposit mempty <$> sgsPools)
+      -- We silently reject any pool that has an invalid BLS key
+      .~ Map.mapMaybe mkInitialPoolState (ListMap.toMap sgsPools)
   where
     deposit = nes ^. nesEsL . curPParamsEpochStateL . ppPoolDepositCompactL
+    mkInitialPoolState pp =
+      case traverse verifyBlsKey $ pp ^. sppBlsKeyL of
+        Right mbBls -> Just $ mkStakePoolState (nes ^. nesELL) SNothing deposit mempty mbBls pp
+        Left _ -> Nothing
 {-# DEPRECATED registerInitialStakePools "Use `injectStakePools` instead" #-}
 
 -- | Register all staking credentials and apply delegations. Make sure StakePools that are being

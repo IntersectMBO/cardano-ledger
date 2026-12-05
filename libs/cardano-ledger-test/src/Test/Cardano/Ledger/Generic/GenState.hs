@@ -681,7 +681,7 @@ initialLedgerState gstate = LedgerState utxostate dpstate SNothing
             ( \poolId sps ->
                 let mbDelegs = Map.lookup poolId delegatorsPerStakePool
                     delegs = fromMaybe mempty mbDelegs
-                 in mkStakePoolState (EpochNo 0) SNothing poolDeposit delegs sps
+                 in mkStakePoolState (EpochNo 0) SNothing poolDeposit delegs SNothing sps
             )
             pools
         )
@@ -1101,7 +1101,7 @@ genRetirementHash = do
       -- add the Pool to the Model
       modifyModelStakePools
         ( Map.insert poolid $
-            mkStakePoolState (EpochNo 0) SNothing (pp ^. ppPoolDepositCompactL) mempty poolparams
+            mkStakePoolState (EpochNo 0) SNothing (pp ^. ppPoolDepositCompactL) mempty SNothing poolparams
         )
       modifyModelPoolDistr (Map.insert poolid stake)
       pure poolid
@@ -1120,8 +1120,9 @@ genPool = frequencyT [(10, genNew), (90, pickExisting)]
       modifyGenStateInitialStakePoolParams (Map.insert kh spp)
       modifyGenStateInitialPoolDistr (Map.insert kh ips)
       -- update the model
-      modifyModelStakePools
-        (Map.insert kh $ mkStakePoolState (EpochNo 0) SNothing (pparams ^. ppPoolDepositCompactL) mempty spp)
+      modifyModelStakePools $
+        Map.insert kh $
+          mkStakePoolState (EpochNo 0) SNothing (pparams ^. ppPoolDepositCompactL) mempty SNothing spp
       return (kh, spp)
     pickExisting = do
       psStakePools <- gets (mStakePools . gsModel)
