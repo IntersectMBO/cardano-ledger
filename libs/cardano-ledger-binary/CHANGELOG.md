@@ -2,6 +2,7 @@
 
 ## 1.10.2.0
 
+* Change `decodeBytes`, `decodeByteArray` and `decodeString` to reject indefinite-length encodings starting with protocol version 12
 * Add `decodeNonEmptyMapNoDuplicatesAnn`
 * Rename `decodeMapTraverse` to `decodeMapTraverseWithDuplicates`
 
