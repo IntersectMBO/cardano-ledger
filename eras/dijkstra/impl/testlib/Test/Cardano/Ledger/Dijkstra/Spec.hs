@@ -11,6 +11,12 @@ import Test.Cardano.Ledger.Dijkstra.ImpTest ()
 
 instance EraSpec DijkstraEra where
   type EraSpecConstraint DijkstraEra = DijkstraEraTest
+
+  eraOnwardsSpec (Proxy :: Proxy era) = do
+    describe "JSON" $ do
+      roundTripAesonSpec @(Tx SubTx era)
+      roundTripAesonSpec @(TxBody SubTx era)
+
   eraImpSpec era = do
     Imp.dijkstraOnlySpec
     Imp.spec era

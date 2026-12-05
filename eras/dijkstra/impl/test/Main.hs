@@ -47,11 +47,6 @@ main =
     Cddl.spec
     GenesisSpec.spec
     GoldenSpec.spec
-    describe "JSON" $ do
-      prop (show $ typeRep $ Proxy @(TxBody SubTx DijkstraEra)) $
-        roundTripAesonProperty @(TxBody SubTx DijkstraEra)
-      prop (show $ typeRep $ Proxy @(Tx SubTx DijkstraEra)) $
-        roundTripAesonProperty @(Tx SubTx DijkstraEra)
     describe "TxInfo" $ do
       BabbageTxInfo.spec @DijkstraEra
       DijkstraTxInfoSpec.spec @DijkstraEra
