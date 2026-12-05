@@ -154,11 +154,11 @@ class
   , HasEraTxLevel Tx era
   , Monoid (StAnnTxCache era)
   , forall l. Typeable l => NoThunks (Tx l era)
+  , forall l. Typeable l => FromJSON (Tx l era)
+  , forall l. ToJSON (Tx l era)
   , forall l. NFData (Tx l era)
   , forall l. Show (Tx l era)
   , forall l. Eq (Tx l era)
-  , ToJSON (Tx TopTx era)
-  , FromJSON (Tx TopTx era)
   ) =>
   EraTx era
   where
@@ -239,8 +239,8 @@ class
   , forall l. Show (TxBody l era)
   , forall l. Eq (TxBody l era)
   , forall l. EqRaw (TxBody l era)
-  , ToJSON (TxBody TopTx era)
-  , FromJSON (TxBody TopTx era)
+  , forall l. ToJSON (TxBody l era)
+  , forall l. Typeable l => FromJSON (TxBody l era)
   ) =>
   EraTxBody era
   where

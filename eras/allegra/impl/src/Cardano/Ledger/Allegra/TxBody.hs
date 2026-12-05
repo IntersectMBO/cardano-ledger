@@ -392,39 +392,41 @@ instance AllegraEraTxBody AllegraEra where
 
 instance EqRaw (TxBody l AllegraEra)
 
-instance ToKeyValuePairs (TxBody TopTx AllegraEra) where
-  toKeyValuePairs
-    AllegraTxBody
-      { atbInputs
-      , atbOutputs
-      , atbCerts
-      , atbWithdrawals
-      , atbTxFee
-      , atbValidityInterval
-      , atbUpdate
-      , atbAuxDataHash
-      } =
-      [ "inputs" .= Set.toList atbInputs
-      , "outputs" .= F.toList atbOutputs
-      , "certs" .= F.toList atbCerts
-      , "withdrawals" .= atbWithdrawals
-      , "fee" .= atbTxFee
-      , "validityInterval" .= atbValidityInterval
-      , "update" .= atbUpdate
-      , "auxDataHash" .= atbAuxDataHash
-      ]
+instance ToKeyValuePairs (TxBody l AllegraEra) where
+  toKeyValuePairs txBody =
+    withTopTxLevelOnly txBody $
+      \AllegraTxBody
+         { atbInputs
+         , atbOutputs
+         , atbCerts
+         , atbWithdrawals
+         , atbTxFee
+         , atbValidityInterval
+         , atbUpdate
+         , atbAuxDataHash
+         } ->
+          [ "inputs" .= Set.toList atbInputs
+          , "outputs" .= F.toList atbOutputs
+          , "certs" .= F.toList atbCerts
+          , "withdrawals" .= atbWithdrawals
+          , "fee" .= atbTxFee
+          , "validityInterval" .= atbValidityInterval
+          , "update" .= atbUpdate
+          , "auxDataHash" .= atbAuxDataHash
+          ]
 
-instance ToJSON (TxBody TopTx AllegraEra) where
+instance ToJSON (TxBody l AllegraEra) where
   toJSON = Aeson.object . toKeyValuePairs
 
-instance FromJSON (TxBody TopTx AllegraEra) where
+instance Typeable l => FromJSON (TxBody l AllegraEra) where
   parseJSON = Aeson.withObject "TxBody AllegraEra" $ \o ->
-    AllegraTxBody
-      <$> (Set.fromList <$> o .: "inputs")
-      <*> (fromList <$> o .: "outputs")
-      <*> (fromList <$> o .: "certs")
-      <*> o .: "withdrawals"
-      <*> o .: "fee"
-      <*> o .: "validityInterval"
-      <*> o .: "update"
-      <*> o .: "auxDataHash"
+    mkSTxTopLevelM $
+      AllegraTxBody
+        <$> (Set.fromList <$> o .: "inputs")
+        <*> (fromList <$> o .: "outputs")
+        <*> (fromList <$> o .: "certs")
+        <*> o .: "withdrawals"
+        <*> o .: "fee"
+        <*> o .: "validityInterval"
+        <*> o .: "update"
+        <*> o .: "auxDataHash"

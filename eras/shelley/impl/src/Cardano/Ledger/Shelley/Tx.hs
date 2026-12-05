@@ -203,6 +203,9 @@ instance DecCBOR (Annotator (MempoolTx ShelleyEra)) where
 instance HasEraTxLevel Tx ShelleyEra where
   toSTxLevel (MkShelleyTx ShelleyTx {}) = STopTxOnly @ShelleyEra
 
+instance (EraTxLevel era, STxLevel TopTx era ~ STxTopLevel TopTx era) => HasEraTxLevel ShelleyTx era where
+  toSTxLevel ShelleyTx {} = STopTxOnly @era
+
 instance EraTx ShelleyEra where
   newtype Tx l ShelleyEra = MkShelleyTx {unShelleyTx :: ShelleyTx l ShelleyEra}
     deriving newtype (Eq, NFData, NoThunks, Show)
@@ -248,44 +251,57 @@ instance EqRaw (Tx l ShelleyEra) where
   eqRaw = shelleyTxEqRaw
 
 instance
-  ( ToJSON (TxBody TopTx era)
+  ( EraTxLevel era
+  , ToJSON (TxBody TopTx era)
   , ToJSON (TxWits era)
   , ToJSON (TxAuxData era)
+  , STxLevel l era ~ STxTopLevel l era
+  , STxLevel TopTx era ~ STxTopLevel TopTx era
   ) =>
-  ToKeyValuePairs (ShelleyTx TopTx era)
+  ToKeyValuePairs (ShelleyTx l era)
   where
-  toKeyValuePairs ShelleyTx {stBody, stWits, stAuxData} =
-    [ "body" .= stBody
-    , "wits" .= stWits
-    , "auxData" .= stAuxData
-    ]
+  toKeyValuePairs tx =
+    withTopTxLevelOnly tx $
+      \ShelleyTx {stBody, stWits, stAuxData} ->
+        [ "body" .= stBody
+        , "wits" .= stWits
+        , "auxData" .= stAuxData
+        ]
 
 instance
-  ( ToJSON (TxBody TopTx era)
+  ( EraTxLevel era
+  , ToJSON (TxBody TopTx era)
   , ToJSON (TxWits era)
   , ToJSON (TxAuxData era)
+  , STxLevel l era ~ STxTopLevel l era
+  , STxLevel TopTx era ~ STxTopLevel TopTx era
   ) =>
-  ToJSON (ShelleyTx TopTx era)
+  ToJSON (ShelleyTx l era)
   where
   toJSON = Aeson.object . toKeyValuePairs
 
 instance
-  ( FromJSON (TxBody TopTx era)
+  ( EraTxLevel era
+  , Typeable l
+  , FromJSON (TxBody TopTx era)
   , FromJSON (TxWits era)
   , FromJSON (TxAuxData era)
+  , STxLevel l era ~ STxTopLevel l era
+  , STxLevel TopTx era ~ STxTopLevel TopTx era
   ) =>
-  FromJSON (ShelleyTx TopTx era)
+  FromJSON (ShelleyTx l era)
   where
   parseJSON = withObject "ShelleyTx" $ \o ->
-    ShelleyTx
-      <$> o .: "body"
-      <*> o .: "wits"
-      <*> o .: "auxData"
+    mkSTxTopLevelM $
+      ShelleyTx
+        <$> o .: "body"
+        <*> o .: "wits"
+        <*> o .: "auxData"
 
-instance ToJSON (Tx TopTx ShelleyEra) where
+instance ToJSON (Tx l ShelleyEra) where
   toJSON (MkShelleyTx tx) = toJSON tx
 
-instance FromJSON (Tx TopTx ShelleyEra) where
+instance Typeable l => FromJSON (Tx l ShelleyEra) where
   parseJSON v = MkShelleyTx <$> parseJSON v
 
 shelleyTxL :: Lens' (Tx l ShelleyEra) (ShelleyTx l ShelleyEra)

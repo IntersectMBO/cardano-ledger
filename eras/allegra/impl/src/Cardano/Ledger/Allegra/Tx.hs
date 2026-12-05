@@ -49,7 +49,7 @@ import NoThunks.Class (NoThunks)
 
 instance EraTx AllegraEra where
   newtype Tx t AllegraEra = MkAllegraTx {unAllegraTx :: ShelleyTx t AllegraEra}
-    deriving newtype (Eq, NFData, NoThunks, Show)
+    deriving newtype (Eq, NFData, NoThunks, Show, ToJSON, FromJSON)
     deriving (Generic)
 
   type StAnnTx l AllegraEra = Tx l AllegraEra
@@ -87,12 +87,6 @@ instance HasEraTxLevel Tx AllegraEra where
 
 instance EqRaw (Tx t AllegraEra) where
   eqRaw = shelleyTxEqRaw
-
-instance ToJSON (Tx TopTx AllegraEra) where
-  toJSON (MkAllegraTx tx) = toJSON tx
-
-instance FromJSON (Tx TopTx AllegraEra) where
-  parseJSON v = MkAllegraTx <$> parseJSON v
 
 instance EncCBOR (MempoolTx AllegraEra) where
   encCBOR = encCBOR . unAllegraTx . unwrapMempoolTx

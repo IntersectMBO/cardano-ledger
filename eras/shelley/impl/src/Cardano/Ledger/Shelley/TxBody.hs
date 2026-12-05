@@ -146,42 +146,44 @@ instance Typeable l => DecCBOR (ShelleyTxBodyRaw l ShelleyEra) where
 instance Typeable l => DecCBOR (Annotator (ShelleyTxBodyRaw l ShelleyEra)) where
   decCBOR = pure <$> decCBOR
 
-instance ToKeyValuePairs (TxBody TopTx ShelleyEra) where
-  toKeyValuePairs
-    ShelleyTxBody
-      { stbInputs
-      , stbOutputs
-      , stbCerts
-      , stbWithdrawals
-      , stbTxFee
-      , stbTTL
-      , stbUpdate
-      , stbMDHash
-      } =
-      [ "inputs" .= Set.toList stbInputs
-      , "outputs" .= F.toList stbOutputs
-      , "certs" .= F.toList stbCerts
-      , "withdrawals" .= stbWithdrawals
-      , "fee" .= stbTxFee
-      , "ttl" .= stbTTL
-      , "update" .= stbUpdate
-      , "auxDataHash" .= stbMDHash
-      ]
+instance ToKeyValuePairs (TxBody l ShelleyEra) where
+  toKeyValuePairs txBody =
+    withTopTxLevelOnly txBody $
+      \ShelleyTxBody
+         { stbInputs
+         , stbOutputs
+         , stbCerts
+         , stbWithdrawals
+         , stbTxFee
+         , stbTTL
+         , stbUpdate
+         , stbMDHash
+         } ->
+          [ "inputs" .= Set.toList stbInputs
+          , "outputs" .= F.toList stbOutputs
+          , "certs" .= F.toList stbCerts
+          , "withdrawals" .= stbWithdrawals
+          , "fee" .= stbTxFee
+          , "ttl" .= stbTTL
+          , "update" .= stbUpdate
+          , "auxDataHash" .= stbMDHash
+          ]
 
-instance ToJSON (TxBody TopTx ShelleyEra) where
+instance ToJSON (TxBody l ShelleyEra) where
   toJSON = Aeson.object . toKeyValuePairs
 
-instance FromJSON (TxBody TopTx ShelleyEra) where
+instance Typeable l => FromJSON (TxBody l ShelleyEra) where
   parseJSON = Aeson.withObject "ShelleyTxBody" $ \o ->
-    ShelleyTxBody
-      <$> (Set.fromList <$> o .: "inputs")
-      <*> (StrictSeq.fromList <$> o .: "outputs")
-      <*> (StrictSeq.fromList <$> o .: "certs")
-      <*> o .: "withdrawals"
-      <*> o .: "fee"
-      <*> o .: "ttl"
-      <*> o .: "update"
-      <*> o .: "auxDataHash"
+    mkSTxTopLevelM $
+      ShelleyTxBody
+        <$> (Set.fromList <$> o .: "inputs")
+        <*> (StrictSeq.fromList <$> o .: "outputs")
+        <*> (StrictSeq.fromList <$> o .: "certs")
+        <*> o .: "withdrawals"
+        <*> o .: "fee"
+        <*> o .: "ttl"
+        <*> o .: "update"
+        <*> o .: "auxDataHash"
 
 -- =================================================================
 -- Composable components for building TxBody optional sparse serialisers.
