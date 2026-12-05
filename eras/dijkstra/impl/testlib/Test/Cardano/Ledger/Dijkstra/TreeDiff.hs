@@ -43,7 +43,8 @@ import Cardano.Ledger.Dijkstra.Core (
   TopTx,
   Value,
  )
-import Cardano.Ledger.Dijkstra.PParams (DijkstraPParams)
+import Cardano.Ledger.Dijkstra.Genesis
+import Cardano.Ledger.Dijkstra.PParams
 import Cardano.Ledger.Dijkstra.Rules
 import Cardano.Ledger.Dijkstra.Scripts (
   AccountBalanceInterval,
@@ -52,6 +53,7 @@ import Cardano.Ledger.Dijkstra.Scripts (
   DijkstraNativeScriptRaw,
   DijkstraPlutusPurpose,
  )
+import Cardano.Ledger.Dijkstra.Transition
 import Cardano.Ledger.Dijkstra.Tx (DijkstraTopTx (..), DijkstraTopTxRaw, DijkstraTx (..), Tx (..))
 import Cardano.Ledger.Dijkstra.TxBody (DijkstraTxBodyRaw (..))
 import Cardano.Ledger.Dijkstra.TxCert
@@ -364,3 +366,9 @@ instance
 instance
   ToExpr (PredicateFailure (EraRule "LEDGER" era)) =>
   ToExpr (EbLedgersPredFailure era)
+
+instance ToExpr (UpgradeDijkstraPParams Identity)
+
+instance ToExpr DijkstraGenesis
+
+instance ToExpr (TransitionConfig DijkstraEra)

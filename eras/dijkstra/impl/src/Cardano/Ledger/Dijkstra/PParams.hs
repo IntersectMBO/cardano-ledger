@@ -408,7 +408,7 @@ instance NoThunks (DijkstraPParams StrictMaybe era)
 
 instance NFData (DijkstraPParams StrictMaybe era)
 
-data UpgradeDijkstraPParams f era = UpgradeDijkstraPParams
+data UpgradeDijkstraPParams f = UpgradeDijkstraPParams
   { udppMaxRefScriptSizePerBlock :: !(HKD f Word32)
   , udppMaxRefScriptSizePerTx :: !(HKD f Word32)
   , udppRefScriptCostStride :: !(HKD f (NonZero Word32))
@@ -436,11 +436,11 @@ data UpgradeDijkstraPParams f era = UpgradeDijkstraPParams
   }
   deriving (Generic)
 
-deriving instance Eq (UpgradeDijkstraPParams Identity era)
+deriving instance Eq (UpgradeDijkstraPParams Identity)
 
-deriving instance Show (UpgradeDijkstraPParams Identity era)
+deriving instance Show (UpgradeDijkstraPParams Identity)
 
-instance FromJSON (UpgradeDijkstraPParams Identity era) where
+instance FromJSON (UpgradeDijkstraPParams Identity) where
   parseJSON = withObject "UpgradeDijkstraPParams" $ \o -> do
     udppMaxRefScriptSizePerBlock <- o .: "maxRefScriptSizePerBlock"
     udppMaxRefScriptSizePerTx <- o .: "maxRefScriptSizePerTx"
@@ -468,7 +468,7 @@ instance FromJSON (UpgradeDijkstraPParams Identity era) where
     udppRefInputsCostPerDatumByte <- o .: "refInputsCostPerDatumByte"
     pure UpgradeDijkstraPParams {..}
 
-instance ToKeyValuePairs (UpgradeDijkstraPParams Identity era) where
+instance ToKeyValuePairs (UpgradeDijkstraPParams Identity) where
   toKeyValuePairs udpp =
     [ "maxRefScriptSizePerBlock" .= udppMaxRefScriptSizePerBlock udpp
     , "maxRefScriptSizePerTx" .= udppMaxRefScriptSizePerTx udpp
@@ -497,15 +497,15 @@ instance ToKeyValuePairs (UpgradeDijkstraPParams Identity era) where
     ]
 
 deriving via
-  KeyValuePairs (UpgradeDijkstraPParams Identity era)
+  KeyValuePairs (UpgradeDijkstraPParams Identity)
   instance
-    ToJSON (UpgradeDijkstraPParams Identity era)
+    ToJSON (UpgradeDijkstraPParams Identity)
 
-instance NFData (UpgradeDijkstraPParams Identity era)
+instance NFData (UpgradeDijkstraPParams Identity)
 
-instance NoThunks (UpgradeDijkstraPParams Identity era)
+instance NoThunks (UpgradeDijkstraPParams Identity)
 
-instance Era era => DecCBOR (UpgradeDijkstraPParams Identity era) where
+instance DecCBOR (UpgradeDijkstraPParams Identity) where
   decCBOR =
     decode $
       RecD (UpgradeDijkstraPParams @Identity)
@@ -534,7 +534,7 @@ instance Era era => DecCBOR (UpgradeDijkstraPParams Identity era) where
         <! From
         <! From
 
-instance Era era => EncCBOR (UpgradeDijkstraPParams Identity era) where
+instance EncCBOR (UpgradeDijkstraPParams Identity) where
   encCBOR UpgradeDijkstraPParams {..} =
     encode $
       Rec (UpgradeDijkstraPParams @Identity)
@@ -563,7 +563,7 @@ instance Era era => EncCBOR (UpgradeDijkstraPParams Identity era) where
         !> To udppRefInputsCostPerMultiAssetByte
         !> To udppRefInputsCostPerDatumByte
 
-emptyDijkstraUpgradePParamsUpdate :: UpgradeDijkstraPParams StrictMaybe era
+emptyDijkstraUpgradePParamsUpdate :: UpgradeDijkstraPParams StrictMaybe
 emptyDijkstraUpgradePParamsUpdate =
   UpgradeDijkstraPParams
     SNothing
@@ -594,7 +594,7 @@ emptyDijkstraUpgradePParamsUpdate =
 upgradeDijkstraPParams ::
   forall f.
   HKDSemialign f =>
-  UpgradeDijkstraPParams f DijkstraEra ->
+  UpgradeDijkstraPParams f ->
   ConwayPParams f ConwayEra ->
   DijkstraPParams f DijkstraEra
 upgradeDijkstraPParams UpgradeDijkstraPParams {..} ConwayPParams {..} =
@@ -703,7 +703,7 @@ downgradeDijkstraPParams DijkstraPParams {..} =
 
 instance EraPParams DijkstraEra where
   type PParamsHKD f DijkstraEra = DijkstraPParams f DijkstraEra
-  type UpgradePParams f DijkstraEra = UpgradeDijkstraPParams f DijkstraEra
+  type UpgradePParams f DijkstraEra = UpgradeDijkstraPParams f
   type DowngradePParams f DijkstraEra = ()
 
   emptyPParamsIdentity = emptyDijkstraPParams

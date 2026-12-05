@@ -181,6 +181,7 @@ library testlib
     Test.Cardano.Ledger.Dijkstra.Imp.UtxosSpec
     Test.Cardano.Ledger.Dijkstra.Imp.UtxowSpec
     Test.Cardano.Ledger.Dijkstra.ImpTest
+    Test.Cardano.Ledger.Dijkstra.Spec
     Test.Cardano.Ledger.Dijkstra.Translation.TranslatableGen
     Test.Cardano.Ledger.Dijkstra.TreeDiff
     Test.Cardano.Ledger.Dijkstra.TxInfoSpec
@@ -322,5 +323,4 @@ test-suite tests
     cardano-ledger-conway:{cardano-ledger-conway, testlib},
     cardano-ledger-core:{cardano-ledger-core, testlib},
     cardano-ledger-dijkstra:{cardano-ledger-dijkstra, cddl, testlib},
-    cardano-ledger-shelley:testlib,
     cardano-protocol:{cardano-protocol, testlib},

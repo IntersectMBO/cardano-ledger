@@ -1,7 +1,10 @@
 {-# LANGUAGE AllowAmbiguousTypes #-}
+{-# LANGUAGE ConstrainedClassMethods #-}
 {-# LANGUAGE DataKinds #-}
+{-# LANGUAGE DefaultSignatures #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE QuantifiedConstraints #-}
+{-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
@@ -25,6 +28,7 @@ import Cardano.Ledger.Plutus (CostModels)
 import Cardano.Ledger.State
 import Data.Aeson (FromJSON, ToJSON)
 import Data.Functor.Identity
+import Data.Kind (Constraint, Type)
 import qualified Data.Map.Strict as Map
 import Data.Typeable
 import GHC.TypeLits (Symbol, symbolVal)
@@ -78,6 +82,7 @@ class
   , ToExpr (TxCert era)
   , ToExpr (Value era)
   , ToExpr (CompactForm (Value era))
+  , ToExpr (TranslationContext era)
   , -- ToExpr State
     ToExpr (CertState era)
   , ToExpr (GovState era)
@@ -97,6 +102,7 @@ class
   , -- TranslationContext
     Eq (TranslationContext era)
   , Show (TranslationContext era)
+  , NFData (TranslationContext era)
   , Typeable (TranslationContext era)
   , ToJSON (TranslationContext era)
   , FromJSON (TranslationContext era)
@@ -139,7 +145,25 @@ class
   -- | Example PParamsUpdate used for testing. All possible fields must be set.
   examplePParamsUpdate :: PParamsUpdate era
 
-class EraTest era => EraSpec era where
+class (EraTest era, EraSpecConstraint era era) => EraSpec era where
+  -- | This type family should always be set to `[EraName]EraTest` type class upon instantiation
+  type EraSpecConstraint era :: Type -> Constraint
+
+  -- | Spec that is applicable to current and all prior eras. Must not be overridden, except for Shelley era.
+  allErasSpec :: (forall anyEra. EraSpecConstraint era anyEra => Proxy anyEra -> Spec)
+  default allErasSpec ::
+    EraSpec (PreviousEra era) =>
+    ( forall anyEra.
+      (EraSpecConstraint (PreviousEra era) anyEra, EraSpecConstraint era anyEra) => Proxy anyEra -> Spec
+    )
+  allErasSpec anyEra = do
+    allErasSpec @(PreviousEra era) anyEra
+    eraOnwardsSpec @era anyEra
+
+  -- | Every spec that is applicable to current era and all eras that will follow
+  eraOnwardsSpec :: EraSpecConstraint era anyEra => Proxy anyEra -> Spec
+  eraOnwardsSpec = \_ -> pure ()
+
   -- | All of Imp spec that is applicable to this era
   eraImpSpec :: Proxy era -> Spec
 
@@ -154,7 +178,9 @@ ledgerEraTestMain ::
 ledgerEraTestMain extraEraSpec =
   ledgerTestMain $
     describe (eraName @era) $ do
-      describe "Imp" $ eraImpSpec (Proxy @era)
+      describe "EraSpec" $ do
+        allErasSpec @era (Proxy @era)
+        describe "Imp" $ eraImpSpec (Proxy @era)
       describe "Binary" $ do
         describe "RoundTrip" $ do
           describe "Predicate Failures" $
@@ -173,20 +199,21 @@ ledgerEraTestMain extraEraSpec =
             (eraProtVerLow @era)
             (UnsafeMkMempoolTx (exampleTx @era))
       describe "JSON" $ do
-        prop (show $ typeRep $ Proxy @(NativeScript era)) $
-          roundTripAesonProperty @(NativeScript era)
-        prop (show $ typeRep $ Proxy @(Script era)) $
-          roundTripAesonProperty @(Script era)
-        prop (show $ typeRep $ Proxy @(TxAuxData era)) $
-          roundTripAesonProperty @(TxAuxData era)
-        prop (show $ typeRep $ Proxy @(TxWits era)) $
-          roundTripAesonProperty @(TxWits era)
-        prop (show $ typeRep $ Proxy @(TxOut era)) $
-          roundTripAesonProperty @(TxOut era)
-        prop (show $ typeRep $ Proxy @(TxBody TopTx era)) $
-          roundTripAesonProperty @(TxBody TopTx era)
-        prop (show $ typeRep $ Proxy @(Tx TopTx era)) $
-          roundTripAesonProperty @(Tx TopTx era)
+        describe "RoundTrip" $ do
+          roundTripAesonSpec @(NativeScript era)
+          roundTripAesonSpec @(Script era)
+          roundTripAesonSpec @(TxAuxData era)
+          roundTripAesonSpec @(TxWits era)
+          roundTripAesonSpec @(TxOut era)
+          roundTripAesonSpec @(TxBody TopTx era)
+          roundTripAesonSpec @(Tx TopTx era)
+          roundTripAesonSpec @(TranslationContext era)
+          roundTripAesonSpec @(StakePoolParams era)
+          roundTripAesonSpec @(PParams era)
+          roundTripAesonSpec @(PParamsUpdate era)
+        describe "Golden" $ do
+          aesonGoldenSpec (mkEraFullPath @era) "golden/pparams.json" (examplePParams @era)
+          aesonGoldenSpec (mkEraFullPath @era) "golden/pparams-update.json" (examplePParamsUpdate @era)
       describe "Era-specific spec" extraEraSpec
 
 -- | This is a helper function that uses `mkTestAccountState` to register an account.
