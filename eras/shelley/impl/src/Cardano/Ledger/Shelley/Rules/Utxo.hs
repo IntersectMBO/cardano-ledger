@@ -664,7 +664,6 @@ instance
 
 validSizeComputationCheck ::
   ( EraTx era
-  , SafeToHash (TxWits era)
   , Signal (rule era) ~ StAnnTx TopTx era
   ) =>
   Assertion (rule era)

@@ -132,7 +132,6 @@ instance EraBlockBody ShelleyEra where
 
 mkBasicBlockBodyShelley ::
   ( EraBlockBody era
-  , SafeToHash (TxWits era)
   , BlockBody era ~ ShelleyBlockBody era
   ) =>
   BlockBody era
@@ -141,7 +140,6 @@ mkBasicBlockBodyShelley = ShelleyBlockBody mempty
 
 txSeqBlockBodyShelleyL ::
   ( EraBlockBody era
-  , SafeToHash (TxWits era)
   , BlockBody era ~ ShelleyBlockBody era
   ) =>
   Lens' (BlockBody era) (StrictSeq (Tx TopTx era))
@@ -171,7 +169,7 @@ deriving stock instance
 -- Getting bytes from pieces of a Tx
 
 coreWitnessBytes ::
-  (EraTx era, SafeToHash (TxWits era)) =>
+  EraTx era =>
   Tx TopTx era ->
   ByteString
 coreWitnessBytes tx = originalBytes $ tx ^. witsTxL

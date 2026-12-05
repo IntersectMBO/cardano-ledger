@@ -41,7 +41,6 @@ txSizeSpec ::
   forall era.
   ( EraTx era
   , Arbitrary (Tx TopTx era)
-  , SafeToHash (TxWits era)
   ) =>
   Spec
 txSizeSpec =
