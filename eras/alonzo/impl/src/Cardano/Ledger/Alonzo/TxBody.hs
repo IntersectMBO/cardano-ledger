@@ -500,57 +500,59 @@ instance
 instance Typeable l => DecCBOR (Annotator (AlonzoTxBodyRaw l AlonzoEra)) where
   decCBOR = pure <$> decCBOR
 
-instance ToKeyValuePairs (TxBody TopTx AlonzoEra) where
-  toKeyValuePairs
-    AlonzoTxBody
-      { atbInputs
-      , atbCollateral
-      , atbOutputs
-      , atbCerts
-      , atbWithdrawals
-      , atbTxFee
-      , atbValidityInterval
-      , atbUpdate
-      , atbReqSignerHashes
-      , atbMint
-      , atbScriptIntegrityHash
-      , atbAuxDataHash
-      , atbTxNetworkId
-      } =
-      [ "inputs" .= Set.toList atbInputs
-      , "collateral" .= Set.toList atbCollateral
-      , "outputs" .= F.toList atbOutputs
-      , "certs" .= F.toList atbCerts
-      , "withdrawals" .= atbWithdrawals
-      , "fee" .= atbTxFee
-      , "validityInterval" .= atbValidityInterval
-      , "update" .= atbUpdate
-      , "reqSignerHashes" .= Set.toList atbReqSignerHashes
-      , "mint" .= atbMint
-      , "scriptIntegrityHash" .= atbScriptIntegrityHash
-      , "auxDataHash" .= atbAuxDataHash
-      , "networkId" .= atbTxNetworkId
-      ]
+instance ToKeyValuePairs (TxBody l AlonzoEra) where
+  toKeyValuePairs txBody =
+    withTopTxLevelOnly txBody $
+      \AlonzoTxBody
+         { atbInputs
+         , atbCollateral
+         , atbOutputs
+         , atbCerts
+         , atbWithdrawals
+         , atbTxFee
+         , atbValidityInterval
+         , atbUpdate
+         , atbReqSignerHashes
+         , atbMint
+         , atbScriptIntegrityHash
+         , atbAuxDataHash
+         , atbTxNetworkId
+         } ->
+          [ "inputs" .= Set.toList atbInputs
+          , "collateral" .= Set.toList atbCollateral
+          , "outputs" .= F.toList atbOutputs
+          , "certs" .= F.toList atbCerts
+          , "withdrawals" .= atbWithdrawals
+          , "fee" .= atbTxFee
+          , "validityInterval" .= atbValidityInterval
+          , "update" .= atbUpdate
+          , "reqSignerHashes" .= Set.toList atbReqSignerHashes
+          , "mint" .= atbMint
+          , "scriptIntegrityHash" .= atbScriptIntegrityHash
+          , "auxDataHash" .= atbAuxDataHash
+          , "networkId" .= atbTxNetworkId
+          ]
 
-instance ToJSON (TxBody TopTx AlonzoEra) where
+instance ToJSON (TxBody l AlonzoEra) where
   toJSON = Aeson.object . toKeyValuePairs
 
-instance FromJSON (TxBody TopTx AlonzoEra) where
+instance Typeable l => FromJSON (TxBody l AlonzoEra) where
   parseJSON = Aeson.withObject "TxBody AlonzoEra" $ \o ->
-    AlonzoTxBody
-      <$> (Set.fromList <$> o .: "inputs")
-      <*> (Set.fromList <$> o .: "collateral")
-      <*> (StrictSeq.fromList <$> o .: "outputs")
-      <*> (StrictSeq.fromList <$> o .: "certs")
-      <*> o .: "withdrawals"
-      <*> o .: "fee"
-      <*> o .: "validityInterval"
-      <*> o .: "update"
-      <*> (Set.fromList <$> o .: "reqSignerHashes")
-      <*> o .: "mint"
-      <*> o .: "scriptIntegrityHash"
-      <*> o .: "auxDataHash"
-      <*> o .: "networkId"
+    mkSTxTopLevelM $
+      AlonzoTxBody
+        <$> (Set.fromList <$> o .: "inputs")
+        <*> (Set.fromList <$> o .: "collateral")
+        <*> (StrictSeq.fromList <$> o .: "outputs")
+        <*> (StrictSeq.fromList <$> o .: "certs")
+        <*> o .: "withdrawals"
+        <*> o .: "fee"
+        <*> o .: "validityInterval"
+        <*> o .: "update"
+        <*> (Set.fromList <$> o .: "reqSignerHashes")
+        <*> o .: "mint"
+        <*> o .: "scriptIntegrityHash"
+        <*> o .: "auxDataHash"
+        <*> o .: "networkId"
 
 emptyAlonzoTxBodyRaw :: AlonzoTxBodyRaw TopTx era
 emptyAlonzoTxBodyRaw =

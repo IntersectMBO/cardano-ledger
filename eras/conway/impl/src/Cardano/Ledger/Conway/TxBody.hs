@@ -622,78 +622,77 @@ instance EncCBOR (ConwayTxBodyRaw l ConwayEra) where
 -- | Encodes memoized bytes created upon construction.
 deriving newtype instance EncCBOR (TxBody l ConwayEra)
 
-instance
-  ToJSON (TxOut ConwayEra) =>
-  ToKeyValuePairs (TxBody TopTx ConwayEra)
-  where
-  toKeyValuePairs
-    ConwayTxBody
-      { ctbSpendInputs
-      , ctbCollateralInputs
-      , ctbReferenceInputs
-      , ctbOutputs
-      , ctbCollateralReturn
-      , ctbTotalCollateral
-      , ctbCerts
-      , ctbWithdrawals
-      , ctbTxfee
-      , ctbVldt
-      , ctbReqSignerHashes
-      , ctbMint
-      , ctbScriptIntegrityHash
-      , ctbAdHash
-      , ctbTxNetworkId
-      , ctbVotingProcedures
-      , ctbProposalProcedures
-      , ctbCurrentTreasuryValue
-      , ctbTreasuryDonation
-      } =
-      [ "inputs" .= Set.toList ctbSpendInputs
-      , "collateral" .= Set.toList ctbCollateralInputs
-      , "referenceInputs" .= Set.toList ctbReferenceInputs
-      , "outputs" .= fmap sizedValue (Foldable.toList ctbOutputs)
-      , "collateralReturn" .= fmap sizedValue ctbCollateralReturn
-      , "totalCollateral" .= ctbTotalCollateral
-      , "certs" .= Foldable.toList ctbCerts
-      , "withdrawals" .= ctbWithdrawals
-      , "fee" .= ctbTxfee
-      , "validityInterval" .= ctbVldt
-      , "reqSignerHashes" .= Set.toList ctbReqSignerHashes
-      , "mint" .= ctbMint
-      , "scriptIntegrityHash" .= ctbScriptIntegrityHash
-      , "auxDataHash" .= ctbAdHash
-      , "networkId" .= ctbTxNetworkId
-      , "votingProcedures" .= ctbVotingProcedures
-      , "proposalProcedures" .= Foldable.toList ctbProposalProcedures
-      , "currentTreasuryValue" .= ctbCurrentTreasuryValue
-      , "treasuryDonation" .= ctbTreasuryDonation
-      ]
+instance ToKeyValuePairs (TxBody l ConwayEra) where
+  toKeyValuePairs txBody =
+    withTopTxLevelOnly txBody $
+      \ConwayTxBody
+         { ctbSpendInputs
+         , ctbCollateralInputs
+         , ctbReferenceInputs
+         , ctbOutputs
+         , ctbCollateralReturn
+         , ctbTotalCollateral
+         , ctbCerts
+         , ctbWithdrawals
+         , ctbTxfee
+         , ctbVldt
+         , ctbReqSignerHashes
+         , ctbMint
+         , ctbScriptIntegrityHash
+         , ctbAdHash
+         , ctbTxNetworkId
+         , ctbVotingProcedures
+         , ctbProposalProcedures
+         , ctbCurrentTreasuryValue
+         , ctbTreasuryDonation
+         } ->
+          [ "inputs" .= Set.toList ctbSpendInputs
+          , "collateral" .= Set.toList ctbCollateralInputs
+          , "referenceInputs" .= Set.toList ctbReferenceInputs
+          , "outputs" .= fmap sizedValue (Foldable.toList ctbOutputs)
+          , "collateralReturn" .= fmap sizedValue ctbCollateralReturn
+          , "totalCollateral" .= ctbTotalCollateral
+          , "certs" .= Foldable.toList ctbCerts
+          , "withdrawals" .= ctbWithdrawals
+          , "fee" .= ctbTxfee
+          , "validityInterval" .= ctbVldt
+          , "reqSignerHashes" .= Set.toList ctbReqSignerHashes
+          , "mint" .= ctbMint
+          , "scriptIntegrityHash" .= ctbScriptIntegrityHash
+          , "auxDataHash" .= ctbAdHash
+          , "networkId" .= ctbTxNetworkId
+          , "votingProcedures" .= ctbVotingProcedures
+          , "proposalProcedures" .= Foldable.toList ctbProposalProcedures
+          , "currentTreasuryValue" .= ctbCurrentTreasuryValue
+          , "treasuryDonation" .= ctbTreasuryDonation
+          ]
 
-instance ToJSON (TxOut ConwayEra) => ToJSON (TxBody TopTx ConwayEra) where
+instance ToJSON (TxBody l ConwayEra) where
   toJSON = Aeson.object . toKeyValuePairs
 
-instance FromJSON (TxOut ConwayEra) => FromJSON (TxBody TopTx ConwayEra) where
+instance Typeable l => FromJSON (TxBody l ConwayEra) where
   parseJSON = withObject "TxBody ConwayEra" $ \o ->
-    ConwayTxBody
-      <$> (Set.fromList <$> o .: "inputs")
-      <*> (Set.fromList <$> o .: "collateral")
-      <*> (Set.fromList <$> o .: "referenceInputs")
-      <*> (fmap (mkSized (eraProtVerLow @ConwayEra)) . StrictSeq.fromList <$> o .: "outputs")
-      <*> (fmap (mkSized (eraProtVerLow @ConwayEra)) <$> o .: "collateralReturn")
-      <*> o .: "totalCollateral"
-      <*> (OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "certs")
-      <*> o .: "withdrawals"
-      <*> o .: "fee"
-      <*> o .: "validityInterval"
-      <*> (Set.fromList <$> o .: "reqSignerHashes")
-      <*> o .: "mint"
-      <*> o .: "scriptIntegrityHash"
-      <*> o .: "auxDataHash"
-      <*> o .: "networkId"
-      <*> o .: "votingProcedures"
-      <*> (OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "proposalProcedures")
-      <*> o .: "currentTreasuryValue"
-      <*> o .: "treasuryDonation"
+    mkSTxTopLevelM $
+      ConwayTxBody
+        <$> (Set.fromList <$> o .: "inputs")
+        <*> (Set.fromList <$> o .: "collateral")
+        <*> (Set.fromList <$> o .: "referenceInputs")
+        <*> (fmap (mkSized (eraProtVerLow @ConwayEra)) . StrictSeq.fromList <$> o .: "outputs")
+        <*> (fmap (mkSized (eraProtVerLow @ConwayEra)) <$> o .: "collateralReturn")
+        <*> o .: "totalCollateral"
+        <*> (OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "certs")
+        <*> o .: "withdrawals"
+        <*> o .: "fee"
+        <*> o .: "validityInterval"
+        <*> (Set.fromList <$> o .: "reqSignerHashes")
+        <*> o .: "mint"
+        <*> o .: "scriptIntegrityHash"
+        <*> o .: "auxDataHash"
+        <*> o .: "networkId"
+        <*> o .: "votingProcedures"
+        <*> (OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "proposalProcedures")
+        <*> o .: "currentTreasuryValue"
+        <*> o .: "treasuryDonation"
 
 class
   (BabbageEraTxBody era, ConwayEraTxCert era, ConwayEraPParams era, ConwayEraScript era) =>

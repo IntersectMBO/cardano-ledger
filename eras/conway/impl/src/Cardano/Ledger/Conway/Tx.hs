@@ -64,7 +64,7 @@ instance HasEraTxLevel Tx ConwayEra where
 
 instance EraTx ConwayEra where
   newtype Tx l ConwayEra = MkConwayTx {unConwayTx :: AlonzoTx l ConwayEra}
-    deriving newtype (Eq, Show, NFData, NoThunks)
+    deriving newtype (Eq, Show, NFData, NoThunks, ToJSON, FromJSON)
     deriving (Generic)
 
   type StAnnTx l ConwayEra = AlonzoStAnnTx l ConwayEra
@@ -156,9 +156,3 @@ instance EncCBOR (MempoolTx ConwayEra) where
 
 instance DecCBOR (Annotator (MempoolTx ConwayEra)) where
   decCBOR = fmap (UnsafeMkMempoolTx . MkConwayTx) <$> decCBOR
-
-instance ToJSON (Tx TopTx ConwayEra) where
-  toJSON (MkConwayTx tx) = toJSON tx
-
-instance FromJSON (Tx TopTx ConwayEra) where
-  parseJSON v = MkConwayTx <$> parseJSON v

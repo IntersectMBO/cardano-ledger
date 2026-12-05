@@ -39,7 +39,7 @@ instance HasEraTxLevel Tx BabbageEra where
 
 instance EraTx BabbageEra where
   newtype Tx l BabbageEra = MkBabbageTx {unBabbageTx :: AlonzoTx l BabbageEra}
-    deriving newtype (Eq, NFData, Show, NoThunks)
+    deriving newtype (Eq, NFData, Show, NoThunks, ToJSON, FromJSON)
     deriving (Generic)
 
   type StAnnTx l BabbageEra = AlonzoStAnnTx l BabbageEra
@@ -87,9 +87,3 @@ instance DecCBOR (Annotator (MempoolTx BabbageEra)) where
 
 babbageTxL :: Lens' (Tx l BabbageEra) (AlonzoTx l BabbageEra)
 babbageTxL = lens unBabbageTx (\x y -> x {unBabbageTx = y})
-
-instance ToJSON (Tx TopTx BabbageEra) where
-  toJSON (MkBabbageTx tx) = toJSON tx
-
-instance FromJSON (Tx TopTx BabbageEra) where
-  parseJSON v = MkBabbageTx <$> parseJSON v

@@ -46,7 +46,7 @@ instance HasEraTxLevel Tx MaryEra where
 
 instance EraTx MaryEra where
   newtype Tx t MaryEra = MkMaryTx {unMaryTx :: ShelleyTx t MaryEra}
-    deriving newtype (Eq, NFData, NoThunks, Show)
+    deriving newtype (Eq, NFData, NoThunks, Show, ToJSON, FromJSON)
     deriving (Generic)
 
   type StAnnTx l MaryEra = Tx l MaryEra
@@ -81,12 +81,6 @@ instance EraTx MaryEra where
 
 instance EqRaw (Tx t MaryEra) where
   eqRaw = shelleyTxEqRaw
-
-instance ToJSON (Tx TopTx MaryEra) where
-  toJSON (MkMaryTx tx) = toJSON tx
-
-instance FromJSON (Tx TopTx MaryEra) where
-  parseJSON v = MkMaryTx <$> parseJSON v
 
 maryTxL :: Lens' (Tx t MaryEra) (ShelleyTx t MaryEra)
 maryTxL = lens unMaryTx (\x y -> x {unMaryTx = y})

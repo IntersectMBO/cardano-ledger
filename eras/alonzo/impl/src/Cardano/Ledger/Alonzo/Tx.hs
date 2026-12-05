@@ -219,9 +219,17 @@ data AlonzoTx l era where
 instance HasEraTxLevel Tx AlonzoEra where
   toSTxLevel (MkAlonzoTx AlonzoTx {}) = STopTxOnly @AlonzoEra
 
+instance
+  ( EraTxLevel era
+  , STxLevel TopTx era ~ STxTopLevel TopTx era
+  ) =>
+  HasEraTxLevel AlonzoTx era
+  where
+  toSTxLevel AlonzoTx {} = STopTxOnly @era
+
 instance EraTx AlonzoEra where
   newtype Tx l AlonzoEra = MkAlonzoTx {unAlonzoTx :: AlonzoTx l AlonzoEra}
-    deriving newtype (Eq, NFData, NoThunks, Show)
+    deriving newtype (Eq, NFData, NoThunks, Show, ToJSON, FromJSON)
     deriving (Generic)
 
   type StAnnTx l AlonzoEra = AlonzoStAnnTx l AlonzoEra
@@ -269,47 +277,54 @@ instance EqRaw (Tx l AlonzoEra) where
   eqRaw = alonzoTxEqRaw
 
 instance
-  ( ToJSON (TxBody TopTx era)
+  ( EraTxLevel era
+  , STxLevel l era ~ STxTopLevel l era
+  , STxLevel TopTx era ~ STxTopLevel TopTx era
+  , ToJSON (TxBody TopTx era)
   , ToJSON (TxWits era)
   , ToJSON (TxAuxData era)
   ) =>
-  ToKeyValuePairs (AlonzoTx TopTx era)
+  ToKeyValuePairs (AlonzoTx l era)
   where
-  toKeyValuePairs AlonzoTx {atBody, atWits, atIsPhase2Valid, atAuxData} =
-    [ "body" .= atBody
-    , "wits" .= atWits
-    , "isPhase2Valid" .= atIsPhase2Valid
-    , "auxData" .= atAuxData
-    ]
+  toKeyValuePairs tx =
+    withTopTxLevelOnly tx $
+      \AlonzoTx {atBody, atWits, atIsPhase2Valid, atAuxData} ->
+        [ "body" .= atBody
+        , "wits" .= atWits
+        , "isPhase2Valid" .= atIsPhase2Valid
+        , "auxData" .= atAuxData
+        ]
 
 instance
-  ( ToJSON (TxBody TopTx era)
+  ( EraTxLevel era
+  , STxLevel l era ~ STxTopLevel l era
+  , STxLevel TopTx era ~ STxTopLevel TopTx era
+  , ToJSON (TxBody TopTx era)
   , ToJSON (TxWits era)
   , ToJSON (TxAuxData era)
   ) =>
-  ToJSON (AlonzoTx TopTx era)
+  ToJSON (AlonzoTx l era)
   where
   toJSON = Aeson.object . toKeyValuePairs
 
 instance
-  ( FromJSON (TxBody TopTx era)
+  ( Typeable l
+  , EraTxLevel era
+  , STxLevel l era ~ STxTopLevel l era
+  , STxLevel TopTx era ~ STxTopLevel TopTx era
+  , FromJSON (TxBody TopTx era)
   , FromJSON (TxWits era)
   , FromJSON (TxAuxData era)
   ) =>
-  FromJSON (AlonzoTx TopTx era)
+  FromJSON (AlonzoTx l era)
   where
   parseJSON = withObject "AlonzoTx" $ \o ->
-    AlonzoTx
-      <$> o .: "body"
-      <*> o .: "wits"
-      <*> o .: "isPhase2Valid"
-      <*> o .: "auxData"
-
-instance ToJSON (Tx TopTx AlonzoEra) where
-  toJSON (MkAlonzoTx tx) = toJSON tx
-
-instance FromJSON (Tx TopTx AlonzoEra) where
-  parseJSON v = MkAlonzoTx <$> parseJSON v
+    mkSTxTopLevelM $
+      AlonzoTx
+        <$> o .: "body"
+        <*> o .: "wits"
+        <*> o .: "isPhase2Valid"
+        <*> o .: "auxData"
 
 alonzoTxL :: Lens' (Tx l AlonzoEra) (AlonzoTx l AlonzoEra)
 alonzoTxL = lens unAlonzoTx $ const MkAlonzoTx

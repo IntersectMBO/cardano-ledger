@@ -208,7 +208,7 @@ instance (EraTxLevel era, STxLevel TopTx era ~ STxTopLevel TopTx era) => HasEraT
 
 instance EraTx ShelleyEra where
   newtype Tx l ShelleyEra = MkShelleyTx {unShelleyTx :: ShelleyTx l ShelleyEra}
-    deriving newtype (Eq, NFData, NoThunks, Show)
+    deriving newtype (Eq, NFData, NoThunks, Show, ToJSON, FromJSON)
     deriving (Generic)
 
   type StAnnTx l ShelleyEra = Tx l ShelleyEra
@@ -252,11 +252,11 @@ instance EqRaw (Tx l ShelleyEra) where
 
 instance
   ( EraTxLevel era
+  , STxLevel l era ~ STxTopLevel l era
+  , STxLevel TopTx era ~ STxTopLevel TopTx era
   , ToJSON (TxBody TopTx era)
   , ToJSON (TxWits era)
   , ToJSON (TxAuxData era)
-  , STxLevel l era ~ STxTopLevel l era
-  , STxLevel TopTx era ~ STxTopLevel TopTx era
   ) =>
   ToKeyValuePairs (ShelleyTx l era)
   where
@@ -270,11 +270,11 @@ instance
 
 instance
   ( EraTxLevel era
+  , STxLevel l era ~ STxTopLevel l era
+  , STxLevel TopTx era ~ STxTopLevel TopTx era
   , ToJSON (TxBody TopTx era)
   , ToJSON (TxWits era)
   , ToJSON (TxAuxData era)
-  , STxLevel l era ~ STxTopLevel l era
-  , STxLevel TopTx era ~ STxTopLevel TopTx era
   ) =>
   ToJSON (ShelleyTx l era)
   where
@@ -282,12 +282,12 @@ instance
 
 instance
   ( EraTxLevel era
+  , STxLevel l era ~ STxTopLevel l era
+  , STxLevel TopTx era ~ STxTopLevel TopTx era
   , Typeable l
   , FromJSON (TxBody TopTx era)
   , FromJSON (TxWits era)
   , FromJSON (TxAuxData era)
-  , STxLevel l era ~ STxTopLevel l era
-  , STxLevel TopTx era ~ STxTopLevel TopTx era
   ) =>
   FromJSON (ShelleyTx l era)
   where
@@ -297,12 +297,6 @@ instance
         <$> o .: "body"
         <*> o .: "wits"
         <*> o .: "auxData"
-
-instance ToJSON (Tx l ShelleyEra) where
-  toJSON (MkShelleyTx tx) = toJSON tx
-
-instance Typeable l => FromJSON (Tx l ShelleyEra) where
-  parseJSON v = MkShelleyTx <$> parseJSON v
 
 shelleyTxL :: Lens' (Tx l ShelleyEra) (ShelleyTx l ShelleyEra)
 shelleyTxL = lens unShelleyTx (\x y -> x {unShelleyTx = y})

@@ -36,12 +36,12 @@ module Cardano.Ledger.Dijkstra.TxBody (
     dtbTotalCollateral,
     dtbCerts,
     dtbWithdrawals,
-    dtbTxfee,
+    dtbFee,
     dtbVldt,
     dtbMint,
     dtbScriptIntegrityHash,
-    dtbAdHash,
-    dtbTxNetworkId,
+    dtbAuxDataHash,
+    dtbNetworkId,
     dtbVotingProcedures,
     dtbProposalProcedures,
     dtbCurrentTreasuryValue,
@@ -60,8 +60,8 @@ module Cardano.Ledger.Dijkstra.TxBody (
     dstbVldt,
     dstbMint,
     dstbScriptIntegrityHash,
-    dstbAdHash,
-    dstbTxNetworkId,
+    dstbAuxDataHash,
+    dstbNetworkId,
     dstbVotingProcedures,
     dstbProposalProcedures,
     dstbCurrentTreasuryValue,
@@ -607,122 +607,161 @@ deriving instance
   Show (TxBody l DijkstraEra)
 
 instance
-  ( ToJSON (TxOut DijkstraEra)
+  ( Show (Tx SubTx DijkstraEra)
+  , Eq (Tx SubTx DijkstraEra)
+  , EncCBOR (Tx SubTx DijkstraEra)
+  , DecCBOR (Annotator (Tx SubTx DijkstraEra))
   , ToJSON (Tx SubTx DijkstraEra)
-  , OMap.HasOKey TxId (Tx SubTx DijkstraEra)
+  , FromJSON (Tx SubTx DijkstraEra)
+  , NFData (Tx SubTx DijkstraEra)
   ) =>
-  ToKeyValuePairs (TxBody TopTx DijkstraEra)
+  ToKeyValuePairs (TxBody l DijkstraEra)
   where
-  toKeyValuePairs txb =
-    let DijkstraTxBodyRaw
-          { dtbrSpendInputs
-          , dtbrCollateralInputs
-          , dtbrReferenceInputs
-          , dtbrOutputs
-          , dtbrCollateralReturn
-          , dtbrTotalCollateral
-          , dtbrCerts
-          , dtbrWithdrawals
-          , dtbrFee
-          , dtbrVldt
-          , dtbrGuards
-          , dtbrMint
-          , dtbrScriptIntegrityHash
-          , dtbrAuxDataHash
-          , dtbrNetworkId
-          , dtbrVotingProcedures
-          , dtbrProposalProcedures
-          , dtbrCurrentTreasuryValue
-          , dtbrTreasuryDonation
-          , dtbrSubTransactions
-          , dtbrRequiredTopLevelGuards
-          , dtbrDirectDeposits
-          , dtbrAccountBalanceIntervals
-          , dtbrStartingAccountBalanceIntervals
-          } = getMemoRawType txb
-     in [ "inputs" .= Set.toList dtbrSpendInputs
-        , "collateral" .= Set.toList dtbrCollateralInputs
-        , "referenceInputs" .= Set.toList dtbrReferenceInputs
-        , "outputs" .= fmap sizedValue (Foldable.toList dtbrOutputs)
-        , "collateralReturn" .= fmap sizedValue dtbrCollateralReturn
-        , "totalCollateral" .= dtbrTotalCollateral
-        , "certs" .= Foldable.toList dtbrCerts
-        , "withdrawals" .= dtbrWithdrawals
-        , "fee" .= dtbrFee
-        , "validityInterval" .= dtbrVldt
-        , "guards" .= Foldable.toList dtbrGuards
-        , "mint" .= dtbrMint
-        , "scriptIntegrityHash" .= dtbrScriptIntegrityHash
-        , "auxDataHash" .= dtbrAuxDataHash
-        , "networkId" .= dtbrNetworkId
-        , "votingProcedures" .= dtbrVotingProcedures
-        , "proposalProcedures" .= Foldable.toList dtbrProposalProcedures
-        , "currentTreasuryValue" .= dtbrCurrentTreasuryValue
-        , "treasuryDonation" .= dtbrTreasuryDonation
-        , "subTransactions" .= dtbrSubTransactions
-        , "requiredTopLevelGuards" .= dtbrRequiredTopLevelGuards
-        , "directDeposits" .= dtbrDirectDeposits
-        , "accountBalanceIntervals" .= dtbrAccountBalanceIntervals
-        , "startingAccountBalanceIntervals" .= dtbrStartingAccountBalanceIntervals
+  toKeyValuePairs txBody =
+    commonKeyValuePairs <> []
+    where
+      commonKeyValuePairs =
+        [ "inputs" .= Set.toList (txBody ^. inputsTxBodyL)
+        , -- , "collateral" .= Set.toList dtbrCollateralInputs
+          "referenceInputs" .= Set.toList (txBody ^. referenceInputsTxBodyL)
+        , "outputs" .= Foldable.toList (txBody ^. outputsTxBodyL)
+        , -- , "collateralReturn" .= fmap sizedValue dtbrCollateralReturn
+          -- , "totalCollateral" .= dtbrTotalCollateral
+          "certs" .= Foldable.toList (txBody ^. certsTxBodyL)
+        , "withdrawals" .= (txBody ^. withdrawalsTxBodyL)
+        , -- , "fee" .= dtbrFee
+          "validityInterval" .= (txBody ^. vldtTxBodyL)
+        , "guards" .= Foldable.toList (txBody ^. guardsTxBodyL)
+        , "mint" .= (txBody ^. mintTxBodyL)
+        , "scriptIntegrityHash" .= (txBody ^. scriptIntegrityHashTxBodyL)
+        , "auxDataHash" .= (txBody ^. auxDataHashTxBodyL)
+        , "networkId" .= (txBody ^. networkIdTxBodyL)
+        , "votingProcedures" .= (txBody ^. votingProceduresTxBodyL)
+        , "proposalProcedures" .= Foldable.toList (txBody ^. proposalProceduresTxBodyL)
+        , "currentTreasuryValue" .= (txBody ^. currentTreasuryValueTxBodyL)
+        , "treasuryDonation" .= (txBody ^. treasuryDonationTxBodyL)
+        , -- , "subTransactions" .= dtbrSubTransactions
+          "requiredTopLevelGuards" .= (txBody ^. requiredTopLevelGuardsTxBodyL)
+        , "directDeposits" .= (txBody ^. directDepositsTxBodyL)
+        , "accountBalanceIntervals" .= (txBody ^. accountBalanceIntervalsTxBodyL)
+        -- , "startingAccountBalanceIntervals" .= txBody ^. startingAccountBalanceIntervals
         ]
 
+-- withBothTxLevels
+--   txBody
+--   ( \topTxBody ->
+--       let
+--         DijkstraTxBodyRaw
+--           { dtbrSpendInputs
+--           , dtbrCollateralInputs
+--           , dtbrReferenceInputs
+--           , dtbrOutputs
+--           , dtbrCollateralReturn
+--           , dtbrTotalCollateral
+--           , dtbrCerts
+--           , dtbrWithdrawals
+--           , dtbrFee
+--           , dtbrVldt
+--           , dtbrGuards
+--           , dtbrMint
+--           , dtbrScriptIntegrityHash
+--           , dtbrAuxDataHash
+--           , dtbrNetworkId
+--           , dtbrVotingProcedures
+--           , dtbrProposalProcedures
+--           , dtbrCurrentTreasuryValue
+--           , dtbrTreasuryDonation
+--           , dtbrSubTransactions
+--           , dtbrRequiredTopLevelGuards
+--           , dtbrDirectDeposits
+--           , dtbrAccountBalanceIntervals
+--           , dtbrStartingAccountBalanceIntervals
+--           } = getMemoRawType topTxBody
+--        in
+--         [ "inputs" .= Set.toList dtbrSpendInputs
+--         , "collateral" .= Set.toList dtbrCollateralInputs
+--         , "referenceInputs" .= Set.toList dtbrReferenceInputs
+--         , "outputs" .= fmap sizedValue (Foldable.toList dtbrOutputs)
+--         , "collateralReturn" .= fmap sizedValue dtbrCollateralReturn
+--         , "totalCollateral" .= dtbrTotalCollateral
+--         , "certs" .= Foldable.toList dtbrCerts
+--         , "withdrawals" .= dtbrWithdrawals
+--         , "fee" .= dtbrFee
+--         , "validityInterval" .= dtbrVldt
+--         , "guards" .= Foldable.toList dtbrGuards
+--         , "mint" .= dtbrMint
+--         , "scriptIntegrityHash" .= dtbrScriptIntegrityHash
+--         , "auxDataHash" .= dtbrAuxDataHash
+--         , "networkId" .= dtbrNetworkId
+--         , "votingProcedures" .= dtbrVotingProcedures
+--         , "proposalProcedures" .= Foldable.toList dtbrProposalProcedures
+--         , "currentTreasuryValue" .= dtbrCurrentTreasuryValue
+--         , "treasuryDonation" .= dtbrTreasuryDonation
+--         , -- , "subTransactions" .= dtbrSubTransactions
+--           "requiredTopLevelGuards" .= dtbrRequiredTopLevelGuards
+--         , "directDeposits" .= dtbrDirectDeposits
+--         , "accountBalanceIntervals" .= dtbrAccountBalanceIntervals
+--         , "startingAccountBalanceIntervals" .= dtbrStartingAccountBalanceIntervals
+--         ]
+--   )
+--   undefined
+
+-- subTxToKeys ::
+--   ( KeyValue e kv
+--   , Eq (Tx SubTx DijkstraEra)
+--   ) =>
+--   TxBody SubTx DijkstraEra -> [kv]
+-- subTxToKeys
+--   DijkstraSubTxBody
+--     { dstbSpendInputs
+--     , dstbReferenceInputs
+--     , dstbOutputs
+--     , dstbCerts
+--     , dstbWithdrawals
+--     , dstbVldt
+--     , dstbGuards
+--     , dstbMint
+--     , dstbScriptIntegrityHash
+--     , dstbAuxDataHash
+--     , dstbNetworkId
+--     , dstbVotingProcedures
+--     , dstbProposalProcedures
+--     , dstbCurrentTreasuryValue
+--     , dstbTreasuryDonation
+--     , dstbRequiredTopLevelGuards
+--     , dstbDirectDeposits
+--     , dstbAccountBalanceIntervals
+--     } =
+--     [ "inputs" .= Set.toList dstbSpendInputs
+--     , "referenceInputs" .= Set.toList dstbReferenceInputs
+--     , "outputs" .= fmap sizedValue (Foldable.toList dstbOutputs)
+--     , "certs" .= Foldable.toList dstbCerts
+--     , "withdrawals" .= dstbWithdrawals
+--     , "validityInterval" .= dstbVldt
+--     , "guards" .= Foldable.toList dstbGuards
+--     , "mint" .= dstbMint
+--     , "scriptIntegrityHash" .= dstbScriptIntegrityHash
+--     , "auxDataHash" .= dstbAuxDataHash
+--     , "networkId" .= dstbNetworkId
+--     , "votingProcedures" .= dstbVotingProcedures
+--     , "proposalProcedures" .= Foldable.toList dstbProposalProcedures
+--     , "currentTreasuryValue" .= dstbCurrentTreasuryValue
+--     , "treasuryDonation" .= dstbTreasuryDonation
+--     , "requiredTopLevelGuards" .= dstbRequiredTopLevelGuards
+--     , "directDeposits" .= dstbDirectDeposits
+--     , "accountBalanceIntervals" .= dstbAccountBalanceIntervals
+--     ]
+
 instance
-  ( ToJSON (TxOut DijkstraEra)
+  ( Show (Tx SubTx DijkstraEra)
+  , Eq (Tx SubTx DijkstraEra)
+  , EncCBOR (Tx SubTx DijkstraEra)
+  , DecCBOR (Annotator (Tx SubTx DijkstraEra))
   , ToJSON (Tx SubTx DijkstraEra)
-  , OMap.HasOKey TxId (Tx SubTx DijkstraEra)
+  , FromJSON (Tx SubTx DijkstraEra)
+  , NFData (Tx SubTx DijkstraEra)
   ) =>
-  ToJSON (TxBody TopTx DijkstraEra)
-  where
-  toJSON = Aeson.object . toKeyValuePairs
-
-instance
-  ToJSON (TxOut DijkstraEra) =>
-  ToKeyValuePairs (TxBody SubTx DijkstraEra)
-  where
-  toKeyValuePairs txb =
-    let DijkstraSubTxBodyRaw
-          { dstbrSpendInputs
-          , dstbrReferenceInputs
-          , dstbrOutputs
-          , dstbrCerts
-          , dstbrWithdrawals
-          , dstbrVldt
-          , dstbrGuards
-          , dstbrMint
-          , dstbrScriptIntegrityHash
-          , dstbrAuxDataHash
-          , dstbrNetworkId
-          , dstbrVotingProcedures
-          , dstbrProposalProcedures
-          , dstbrCurrentTreasuryValue
-          , dstbrTreasuryDonation
-          , dstbrRequiredTopLevelGuards
-          , dstbrDirectDeposits
-          , dstbrAccountBalanceIntervals
-          } = getMemoRawType txb
-     in [ "inputs" .= Set.toList dstbrSpendInputs
-        , "referenceInputs" .= Set.toList dstbrReferenceInputs
-        , "outputs" .= fmap sizedValue (Foldable.toList dstbrOutputs)
-        , "certs" .= Foldable.toList dstbrCerts
-        , "withdrawals" .= dstbrWithdrawals
-        , "validityInterval" .= dstbrVldt
-        , "guards" .= Foldable.toList dstbrGuards
-        , "mint" .= dstbrMint
-        , "scriptIntegrityHash" .= dstbrScriptIntegrityHash
-        , "auxDataHash" .= dstbrAuxDataHash
-        , "networkId" .= dstbrNetworkId
-        , "votingProcedures" .= dstbrVotingProcedures
-        , "proposalProcedures" .= Foldable.toList dstbrProposalProcedures
-        , "currentTreasuryValue" .= dstbrCurrentTreasuryValue
-        , "treasuryDonation" .= dstbrTreasuryDonation
-        , "requiredTopLevelGuards" .= dstbrRequiredTopLevelGuards
-        , "directDeposits" .= dstbrDirectDeposits
-        , "accountBalanceIntervals" .= dstbrAccountBalanceIntervals
-        ]
-
-instance
-  ToJSON (TxOut DijkstraEra) =>
-  ToJSON (TxBody SubTx DijkstraEra)
+  ToJSON (TxBody l DijkstraEra)
   where
   toJSON = Aeson.object . toKeyValuePairs
 
@@ -735,69 +774,115 @@ instance
   , ToJSON (Tx SubTx DijkstraEra)
   , FromJSON (Tx SubTx DijkstraEra)
   , OMap.HasOKey TxId (Tx SubTx DijkstraEra)
+  , Typeable l
   ) =>
-  FromJSON (TxBody TopTx DijkstraEra)
+  FromJSON (TxBody l DijkstraEra)
   where
-  parseJSON = withObject "TxBody TopTx DijkstraEra" $ \o ->
-    DijkstraTxBody
-      <$> (Set.fromList <$> o .: "inputs")
-      <*> (Set.fromList <$> o .: "collateral")
-      <*> (Set.fromList <$> o .: "referenceInputs")
-      <*> (fmap (mkSized (eraProtVerLow @DijkstraEra)) . StrictSeq.fromList <$> o .: "outputs")
-      <*> (fmap (mkSized (eraProtVerLow @DijkstraEra)) <$> o .: "collateralReturn")
-      <*> o .: "totalCollateral"
-      <*> (OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "certs")
-      <*> o .: "withdrawals"
-      <*> o .: "fee"
-      <*> o .: "validityInterval"
-      <*> (OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "guards")
-      <*> o .: "mint"
-      <*> o .: "scriptIntegrityHash"
-      <*> o .: "auxDataHash"
-      <*> o .: "networkId"
-      <*> o .: "votingProcedures"
-      <*> (OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "proposalProcedures")
-      <*> o .: "currentTreasuryValue"
-      <*> o .: "treasuryDonation"
-      <*> (OMap.fromFoldable <$> (o .: "subTransactions" :: Parser [Tx SubTx DijkstraEra]))
-      <*> o .: "requiredTopLevelGuards"
-      <*> o .: "directDeposits"
-      <*> o .: "accountBalanceIntervals"
-      <*> o .: "startingAccountBalanceIntervals"
+  parseJSON = withObject "TxBody DijkstraEra" $ \o ->
+    withSTxBothLevels @l $ \sTxLevel -> do
+      inputs :: Set TxIn <- Set.fromList <$> o .: "inputs"
+      referenceInputs :: Set TxIn <- Set.fromList <$> o .: "referenceInputs"
+      outputs :: StrictSeq (Sized (TxOut DijkstraEra)) <-
+        fmap (mkSized (eraProtVerLow @DijkstraEra)) . StrictSeq.fromList <$> o .: "outputs"
+      certs :: OSet.OSet (TxCert DijkstraEra) <- OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "certs"
+      withdrawals :: Withdrawals <- o .: "withdrawals"
+      validityInterval :: ValidityInterval <- o .: "validityInterval"
+      guards :: OSet (Credential Guard) <- OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "guards"
+      mint :: MultiAsset <- o .: "mint"
+      scriptIntegrityHash :: StrictMaybe ScriptIntegrityHash <- o .: "scriptIntegrityHash"
+      auxDataHash :: StrictMaybe TxAuxDataHash <- o .: "auxDataHash"
+      networkId :: StrictMaybe Network <- o .: "networkId"
+      votingProcedures :: VotingProcedures DijkstraEra <- o .: "votingProcedures"
+      proposalProcedures :: OSet.OSet (ProposalProcedure DijkstraEra) <-
+        OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "proposalProcedures"
+      currentTreasuryValue :: StrictMaybe Coin <- o .: "currentTreasuryValue"
+      treasuryDonation :: Coin <- o .: "treasuryDonation"
+      requiredTopLevelGuards :: Map (Credential Guard) (StrictMaybe (Data DijkstraEra)) <-
+        o .: "requiredTopLevelGuards"
+      directDeposits :: DirectDeposits <- o .: "directDeposits"
+      accountBalanceIntervals :: AccountBalanceIntervals DijkstraEra <- o .: "accountBalanceIntervals"
+      startingAccountBalanceIntervals :: AccountBalanceIntervals DijkstraEra <-
+        o .: "startingAccountBalanceIntervals"
+      case sTxLevel of
+        STopTx -> do
+          fee :: Coin <- o .: "fee"
+          collateral :: Set TxIn <- Set.fromList <$> o .: "collateral"
+          collateralReturn <- fmap (mkSized (eraProtVerLow @DijkstraEra)) <$> o .: "collateralReturn"
+          totalCollateral <- o .: "totalCollateral"
+          subTransactions <- OMap.fromFoldable <$> (o .: "subTransactions" :: Parser [Tx SubTx DijkstraEra])
+          pure
+            DijkstraTxBody
+              { dtbSpendInputs = inputs
+              , dtbCollateralInputs = collateral
+              , dtbReferenceInputs = referenceInputs
+              , dtbOutputs = outputs
+              , dtbCollateralReturn = collateralReturn
+              , dtbTotalCollateral = totalCollateral
+              , dtbCerts = certs
+              , dtbWithdrawals = withdrawals
+              , dtbFee = fee
+              , dtbVldt = validityInterval
+              , dtbGuards = guards
+              , dtbMint = mint
+              , dtbScriptIntegrityHash = scriptIntegrityHash
+              , dtbAuxDataHash = auxDataHash
+              , dtbNetworkId = networkId
+              , dtbVotingProcedures = votingProcedures
+              , dtbProposalProcedures = proposalProcedures
+              , dtbCurrentTreasuryValue = currentTreasuryValue
+              , dtbTreasuryDonation = treasuryDonation
+              , dtbSubTransactions = subTransactions
+              , dtbRequiredTopLevelGuards = requiredTopLevelGuards
+              , dtbDirectDeposits = directDeposits
+              , dtbAccountBalanceIntervals = accountBalanceIntervals
+              , dtbStartingAccountBalanceIntervals = startingAccountBalanceIntervals
+              }
+        SSubTx ->
+          pure
+            DijkstraSubTxBody
+              { dstbSpendInputs = inputs
+              , dstbReferenceInputs = referenceInputs
+              , dstbOutputs = outputs
+              , dstbCerts = certs
+              , dstbWithdrawals = withdrawals
+              , dstbVldt = validityInterval
+              , dstbGuards = guards
+              , dstbMint = mint
+              , dstbScriptIntegrityHash = scriptIntegrityHash
+              , dstbAuxDataHash = auxDataHash
+              , dstbNetworkId = networkId
+              , dstbVotingProcedures = votingProcedures
+              , dstbProposalProcedures = proposalProcedures
+              , dstbCurrentTreasuryValue = currentTreasuryValue
+              , dstbTreasuryDonation = treasuryDonation
+              , dstbRequiredTopLevelGuards = requiredTopLevelGuards
+              , dstbDirectDeposits = directDeposits
+              , dstbAccountBalanceIntervals = accountBalanceIntervals
+              }
 
-instance
-  ( FromJSON (TxOut DijkstraEra)
-  , Eq (Tx SubTx DijkstraEra)
-  , NFData (Tx SubTx DijkstraEra)
-  , Show (Tx SubTx DijkstraEra)
-  , EncCBOR (Tx SubTx DijkstraEra)
-  , DecCBOR (Annotator (Tx SubTx DijkstraEra))
-  , ToJSON (Tx SubTx DijkstraEra)
-  , FromJSON (Tx SubTx DijkstraEra)
-  , OMap.HasOKey TxId (Tx SubTx DijkstraEra)
-  ) =>
-  FromJSON (TxBody SubTx DijkstraEra)
-  where
-  parseJSON = withObject "TxBody SubTx DijkstraEra" $ \o ->
-    DijkstraSubTxBody
-      <$> (Set.fromList <$> o .: "inputs")
-      <*> (Set.fromList <$> o .: "referenceInputs")
-      <*> (fmap (mkSized (eraProtVerLow @DijkstraEra)) . StrictSeq.fromList <$> o .: "outputs")
-      <*> (OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "certs")
-      <*> o .: "withdrawals"
-      <*> o .: "validityInterval"
-      <*> (OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "guards")
-      <*> o .: "mint"
-      <*> o .: "scriptIntegrityHash"
-      <*> o .: "auxDataHash"
-      <*> o .: "networkId"
-      <*> o .: "votingProcedures"
-      <*> (OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "proposalProcedures")
-      <*> o .: "currentTreasuryValue"
-      <*> o .: "treasuryDonation"
-      <*> o .: "requiredTopLevelGuards"
-      <*> o .: "directDeposits"
-      <*> o .: "accountBalanceIntervals"
+-- where
+--   parseTopTxBody o =
+--     DijkstraTxBody
+--   parseSubTxBody o =
+--     DijkstraSubTxBody
+--       <$> (Set.fromList <$> o .: "inputs")
+--       <*> (Set.fromList <$> o .: "referenceInputs")
+--       <*> (fmap (mkSized (eraProtVerLow @DijkstraEra)) . StrictSeq.fromList <$> o .: "outputs")
+--       <*> (OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "certs")
+--       <*> o .: "withdrawals"
+--       <*> o .: "validityInterval"
+--       <*> (OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "guards")
+--       <*> o .: "mint"
+--       <*> o .: "scriptIntegrityHash"
+--       <*> o .: "auxDataHash"
+--       <*> o .: "networkId"
+--       <*> o .: "votingProcedures"
+--       <*> (OSet.fromStrictSeq . StrictSeq.fromList <$> o .: "proposalProcedures")
+--       <*> o .: "currentTreasuryValue"
+--       <*> o .: "treasuryDonation"
+--       <*> o .: "requiredTopLevelGuards"
+--       <*> o .: "directDeposits"
+--       <*> o .: "accountBalanceIntervals"
 
 pattern DijkstraTxBody ::
   ( Eq (Tx SubTx DijkstraEra)
@@ -843,13 +928,13 @@ pattern DijkstraTxBody
   , dtbTotalCollateral
   , dtbCerts
   , dtbWithdrawals
-  , dtbTxfee
+  , dtbFee
   , dtbVldt
   , dtbGuards
   , dtbMint
   , dtbScriptIntegrityHash
-  , dtbAdHash
-  , dtbTxNetworkId
+  , dtbAuxDataHash
+  , dtbNetworkId
   , dtbVotingProcedures
   , dtbProposalProcedures
   , dtbCurrentTreasuryValue
@@ -870,13 +955,13 @@ pattern DijkstraTxBody
         , dtbrTotalCollateral = dtbTotalCollateral
         , dtbrCerts = dtbCerts
         , dtbrWithdrawals = dtbWithdrawals
-        , dtbrFee = dtbTxfee
+        , dtbrFee = dtbFee
         , dtbrVldt = dtbVldt
         , dtbrGuards = dtbGuards
         , dtbrMint = dtbMint
         , dtbrScriptIntegrityHash = dtbScriptIntegrityHash
-        , dtbrAuxDataHash = dtbAdHash
-        , dtbrNetworkId = dtbTxNetworkId
+        , dtbrAuxDataHash = dtbAuxDataHash
+        , dtbrNetworkId = dtbNetworkId
         , dtbrVotingProcedures = dtbVotingProcedures
         , dtbrProposalProcedures = dtbProposalProcedures
         , dtbrCurrentTreasuryValue = dtbCurrentTreasuryValue
@@ -980,8 +1065,8 @@ pattern DijkstraSubTxBody
   , dstbGuards
   , dstbMint
   , dstbScriptIntegrityHash
-  , dstbAdHash
-  , dstbTxNetworkId
+  , dstbAuxDataHash
+  , dstbNetworkId
   , dstbVotingProcedures
   , dstbProposalProcedures
   , dstbCurrentTreasuryValue
@@ -1001,8 +1086,8 @@ pattern DijkstraSubTxBody
         , dstbrGuards = dstbGuards
         , dstbrMint = dstbMint
         , dstbrScriptIntegrityHash = dstbScriptIntegrityHash
-        , dstbrAuxDataHash = dstbAdHash
-        , dstbrNetworkId = dstbTxNetworkId
+        , dstbrAuxDataHash = dstbAuxDataHash
+        , dstbrNetworkId = dstbNetworkId
         , dstbrVotingProcedures = dstbVotingProcedures
         , dstbrProposalProcedures = dstbProposalProcedures
         , dstbrCurrentTreasuryValue = dstbCurrentTreasuryValue

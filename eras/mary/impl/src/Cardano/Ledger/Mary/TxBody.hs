@@ -180,45 +180,47 @@ instance HasEraTxLevel TxBody MaryEra where
 instance Memoized (TxBody l MaryEra) where
   type RawType (TxBody l MaryEra) = AllegraTxBodyRaw MultiAsset l MaryEra
 
-instance ToKeyValuePairs (TxBody TopTx MaryEra) where
-  toKeyValuePairs
-    MaryTxBody
-      { mtbInputs
-      , mtbOutputs
-      , mtbCerts
-      , mtbWithdrawals
-      , mtbTxFee
-      , mtbValidityInterval
-      , mtbUpdate
-      , mtbAuxDataHash
-      , mtbMint
-      } =
-      [ "inputs" .= Set.toList mtbInputs
-      , "outputs" .= F.toList mtbOutputs
-      , "certs" .= F.toList mtbCerts
-      , "withdrawals" .= mtbWithdrawals
-      , "fee" .= mtbTxFee
-      , "validityInterval" .= mtbValidityInterval
-      , "update" .= mtbUpdate
-      , "auxDataHash" .= mtbAuxDataHash
-      , "mint" .= mtbMint
-      ]
+instance ToKeyValuePairs (TxBody l MaryEra) where
+  toKeyValuePairs txBody =
+    withTopTxLevelOnly txBody $
+      \MaryTxBody
+         { mtbInputs
+         , mtbOutputs
+         , mtbCerts
+         , mtbWithdrawals
+         , mtbTxFee
+         , mtbValidityInterval
+         , mtbUpdate
+         , mtbAuxDataHash
+         , mtbMint
+         } ->
+          [ "inputs" .= Set.toList mtbInputs
+          , "outputs" .= F.toList mtbOutputs
+          , "certs" .= F.toList mtbCerts
+          , "withdrawals" .= mtbWithdrawals
+          , "fee" .= mtbTxFee
+          , "validityInterval" .= mtbValidityInterval
+          , "update" .= mtbUpdate
+          , "auxDataHash" .= mtbAuxDataHash
+          , "mint" .= mtbMint
+          ]
 
-instance ToJSON (TxBody TopTx MaryEra) where
+instance ToJSON (TxBody l MaryEra) where
   toJSON = Aeson.object . toKeyValuePairs
 
-instance FromJSON (TxBody TopTx MaryEra) where
+instance Typeable l => FromJSON (TxBody l MaryEra) where
   parseJSON = Aeson.withObject "TxBody MaryEra" $ \o ->
-    MaryTxBody
-      <$> (Set.fromList <$> o .: "inputs")
-      <*> (StrictSeq.fromList <$> o .: "outputs")
-      <*> (StrictSeq.fromList <$> o .: "certs")
-      <*> o .: "withdrawals"
-      <*> o .: "fee"
-      <*> o .: "validityInterval"
-      <*> o .: "update"
-      <*> o .: "auxDataHash"
-      <*> o .: "mint"
+    mkSTxTopLevelM $
+      MaryTxBody
+        <$> (Set.fromList <$> o .: "inputs")
+        <*> (StrictSeq.fromList <$> o .: "outputs")
+        <*> (StrictSeq.fromList <$> o .: "certs")
+        <*> o .: "withdrawals"
+        <*> o .: "fee"
+        <*> o .: "validityInterval"
+        <*> o .: "update"
+        <*> o .: "auxDataHash"
+        <*> o .: "mint"
 
 emptyMaryTxBodyRaw :: MaryTxBodyRaw TopTx
 emptyMaryTxBodyRaw = emptyAllegraTxBodyRaw

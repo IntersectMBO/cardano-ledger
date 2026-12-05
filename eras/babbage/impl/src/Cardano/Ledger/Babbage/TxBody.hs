@@ -590,64 +590,66 @@ basicBabbageTxBodyRaw =
 
 instance
   ToJSON (TxOut BabbageEra) =>
-  ToKeyValuePairs (TxBody TopTx BabbageEra)
+  ToKeyValuePairs (TxBody l BabbageEra)
   where
-  toKeyValuePairs
-    BabbageTxBody
-      { btbInputs
-      , btbCollateral
-      , btbReferenceInputs
-      , btbOutputs
-      , btbCollateralReturn
-      , btbTotalCollateral
-      , btbCerts
-      , btbWithdrawals
-      , btbTxFee
-      , btbValidityInterval
-      , btbUpdate
-      , btbReqSignerHashes
-      , btbMint
-      , btbScriptIntegrityHash
-      , btbAuxDataHash
-      , btbTxNetworkId
-      } =
-      [ "inputs" .= Set.toList btbInputs
-      , "collateral" .= Set.toList btbCollateral
-      , "referenceInputs" .= Set.toList btbReferenceInputs
-      , "outputs" .= fmap sizedValue (F.toList btbOutputs)
-      , "collateralReturn" .= fmap sizedValue btbCollateralReturn
-      , "totalCollateral" .= btbTotalCollateral
-      , "certs" .= F.toList btbCerts
-      , "withdrawals" .= btbWithdrawals
-      , "fee" .= btbTxFee
-      , "validityInterval" .= btbValidityInterval
-      , "update" .= btbUpdate
-      , "reqSignerHashes" .= Set.toList btbReqSignerHashes
-      , "mint" .= btbMint
-      , "scriptIntegrityHash" .= btbScriptIntegrityHash
-      , "auxDataHash" .= btbAuxDataHash
-      , "networkId" .= btbTxNetworkId
-      ]
+  toKeyValuePairs txBody =
+    withTopTxLevelOnly txBody $
+      \BabbageTxBody
+         { btbInputs
+         , btbCollateral
+         , btbReferenceInputs
+         , btbOutputs
+         , btbCollateralReturn
+         , btbTotalCollateral
+         , btbCerts
+         , btbWithdrawals
+         , btbTxFee
+         , btbValidityInterval
+         , btbUpdate
+         , btbReqSignerHashes
+         , btbMint
+         , btbScriptIntegrityHash
+         , btbAuxDataHash
+         , btbTxNetworkId
+         } ->
+          [ "inputs" .= Set.toList btbInputs
+          , "collateral" .= Set.toList btbCollateral
+          , "referenceInputs" .= Set.toList btbReferenceInputs
+          , "outputs" .= fmap sizedValue (F.toList btbOutputs)
+          , "collateralReturn" .= fmap sizedValue btbCollateralReturn
+          , "totalCollateral" .= btbTotalCollateral
+          , "certs" .= F.toList btbCerts
+          , "withdrawals" .= btbWithdrawals
+          , "fee" .= btbTxFee
+          , "validityInterval" .= btbValidityInterval
+          , "update" .= btbUpdate
+          , "reqSignerHashes" .= Set.toList btbReqSignerHashes
+          , "mint" .= btbMint
+          , "scriptIntegrityHash" .= btbScriptIntegrityHash
+          , "auxDataHash" .= btbAuxDataHash
+          , "networkId" .= btbTxNetworkId
+          ]
 
-instance ToJSON (TxOut BabbageEra) => ToJSON (TxBody TopTx BabbageEra) where
+instance ToJSON (TxOut BabbageEra) => ToJSON (TxBody l BabbageEra) where
   toJSON = Aeson.object . toKeyValuePairs
 
-instance FromJSON (TxOut BabbageEra) => FromJSON (TxBody TopTx BabbageEra) where
+instance (Typeable l, FromJSON (TxOut BabbageEra)) => FromJSON (TxBody l BabbageEra) where
   parseJSON = withObject "TxBody BabbageEra" $ \o ->
-    BabbageTxBody
-      <$> (Set.fromList <$> o .: "inputs")
-      <*> (Set.fromList <$> o .: "collateral")
-      <*> (Set.fromList <$> o .: "referenceInputs")
-      <*> (fmap (mkSized (eraProtVerLow @BabbageEra)) . StrictSeq.fromList <$> o .: "outputs")
-      <*> (fmap (mkSized (eraProtVerLow @BabbageEra)) <$> o .: "collateralReturn")
-      <*> o .: "totalCollateral"
-      <*> (StrictSeq.fromList <$> o .: "certs")
-      <*> o .: "withdrawals"
-      <*> o .: "fee"
-      <*> o .: "validityInterval"
-      <*> o .: "update"
-      <*> (Set.fromList <$> o .: "reqSignerHashes")
-      <*> o .: "mint"
-      <*> o .: "scriptIntegrityHash"
-      <*> o .: "auxDataHash"
-      <*> o .: "networkId"
+    mkSTxTopLevelM $
+      BabbageTxBody
+        <$> (Set.fromList <$> o .: "inputs")
+        <*> (Set.fromList <$> o .: "collateral")
+        <*> (Set.fromList <$> o .: "referenceInputs")
+        <*> (fmap (mkSized (eraProtVerLow @BabbageEra)) . StrictSeq.fromList <$> o .: "outputs")
+        <*> (fmap (mkSized (eraProtVerLow @BabbageEra)) <$> o .: "collateralReturn")
+        <*> o .: "totalCollateral"
+        <*> (StrictSeq.fromList <$> o .: "certs")
+        <*> o .: "withdrawals"
+        <*> o .: "fee"
+        <*> o .: "validityInterval"
+        <*> o .: "update"
+        <*> (Set.fromList <$> o .: "reqSignerHashes")
+        <*> o .: "mint"
+        <*> o .: "scriptIntegrityHash"
+        <*> o .: "auxDataHash"
+        <*> o .: "networkId"
