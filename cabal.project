@@ -24,6 +24,16 @@ source-repository-package
   --sha256: sha256-h0bJTwdfJG84XrERJJoBBi5ZzRHgeVoZWS2yW/z7LiU=
   tag: 966f65f3c28cb22fc45220dbd1408baea93b53d8
 
+-- cardano-crypto-peras and Data.Bitmap: IntersectMBO/cardano-base#701 (with #700)
+source-repository-package
+  type: git
+  location: https://github.com/gdeest/cardano-base
+  --sha256: sha256-Ff9ucT/Bo3cHdez1zlza+PCcEyo1NT5JoC2muN4ut80=
+  tag: 0dbc799c8d6e396f4208dbd83759aaba3c7edae0
+  subdir:
+    cardano-crypto-peras
+    cardano-strict-containers
+
 -- NOTE: If you would like to update the above,
 -- see CONTRIBUTING.md#to-update-the-referenced-agda-ledger-spec
 index-state:

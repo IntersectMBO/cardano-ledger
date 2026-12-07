@@ -7,6 +7,11 @@
 * Change `decodeBytes`, `decodeByteArray` and `decodeString` to reject indefinite-length encodings starting with protocol version 12
 * Add `decodeNonEmptyMapNoDuplicatesAnn`
 * Rename `decodeMapTraverse` to `decodeMapTraverseWithDuplicates`
+* Add `EncCBOR` and `DecCBOR` instances for `PerasCert` and its component types from `cardano-crypto-peras`, and for `Bitmap` from `cardano-strict-containers`
+
+### `testlib`
+
+* Add `Arbitrary` instance for `PerasCert`
 
 ## 1.10.1.0
 

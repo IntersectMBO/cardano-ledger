@@ -32,24 +32,35 @@ module Cardano.Ledger.Dijkstra.BlockBody.Internal (
   mkBasicBlockBodyDijkstra,
   DijkstraEraBlockBody (..),
   PerasCert (..),
+  encodePerasCertBytes,
+  decodePerasCertBytes,
   PerasKey (..),
   validatePerasCert,
 ) where
 
 import Cardano.Crypto.Leios (LeiosCert)
+import Cardano.Crypto.Peras.Cert (PerasCert (..))
 import Cardano.Ledger.Alonzo.Tx (AlonzoEraTx (..))
 import Cardano.Ledger.BaseTypes (Nonce)
 import Cardano.Ledger.Binary (
   Annotator (..),
   DecCBOR (..),
+  Decoder,
   EncCBOR,
+  Encoding,
+  decodeBytes,
+  decodeFull',
   decodeNullStrictMaybe,
   decodeRecordNamed,
   decodeSeq,
   encCBOR,
+  encodeBytes,
   encodeFoldableEncoder,
   encodeListLen,
   encodeNullStrictMaybe,
+  getDecoderVersion,
+  serialize',
+  withCurrentEncodingVersion,
  )
 import Cardano.Ledger.Block (LeiosEraBlockHeader)
 import Cardano.Ledger.Conway.BlockBody (ConwayBlockBodyLimits)
@@ -74,7 +85,6 @@ import Cardano.Ledger.MemoBytes (
  )
 import Cardano.Ledger.Orphans ()
 import Control.DeepSeq (NFData)
-import Data.Array.Byte (ByteArray)
 import Data.Coerce (Coercible, coerce)
 import Data.Maybe.Strict (StrictMaybe (..))
 import Data.Sequence.Strict (StrictSeq)
@@ -106,7 +116,7 @@ data DijkstraBlockBodyRaw era = DijkstraBlockBodyRaw
   deriving (Generic)
 
 instance
-  (NFData (Tx TopTx era), NFData LeiosCert, NFData PerasCert) =>
+  NFData (Tx TopTx era) =>
   NFData (DijkstraBlockBodyRaw era)
 
 type instance MemoHashIndex (DijkstraBlockBodyRaw era) = EraIndependentBlockBody
@@ -155,7 +165,7 @@ deriving instance Eq (Tx TopTx era) => Eq (DijkstraBlockBody era)
 deriving instance Show (Tx TopTx era) => Show (DijkstraBlockBody era)
 
 deriving newtype instance
-  (NFData (Tx TopTx era), NFData PerasCert) => NFData (DijkstraBlockBody era)
+  NFData (Tx TopTx era) => NFData (DijkstraBlockBody era)
 
 deriving newtype instance EncCBOR (DijkstraBlockBody era)
 
@@ -188,7 +198,7 @@ instance SafeToHash (Tx TopTx era) => EncCBOR (DijkstraBlockBodyRaw era) where
     encodeListLen 3
       <> encodeFoldableEncoder toCBORForBlockInclusion txs
       <> encodeNullStrictMaybe encCBOR mbLeiosCert
-      <> encodeNullStrictMaybe encCBOR mbPerasCert
+      <> encodeNullStrictMaybe encodePerasCertBytes mbPerasCert
 
 instance
   ( AlonzoEraTx era
@@ -202,12 +212,26 @@ instance
   decCBOR = decodeRecordNamed "DijkstraBlockBodyRaw" (const 3) $ do
     txs <- decodeSeq (decodeDijkstraTopTxInBlock @era)
     mbLeiosCert <- decodeNullStrictMaybe decCBOR
-    mbPerasCert <- decodeNullStrictMaybe decCBOR
+    mbPerasCert <- decodeNullStrictMaybe decodePerasCertBytes
     pure $
       DijkstraBlockBodyRaw
         <$> sequenceA (StrictSeq.forceToStrict (coerce txs))
         <*> pure mbLeiosCert
         <*> pure mbPerasCert
+
+-- | A Peras certificate is a CBOR byte string that holds the certificate's own
+-- CBOR (@peras_certificate = bytes@ in the CDDL).
+encodePerasCertBytes :: PerasCert -> Encoding
+encodePerasCertBytes cert =
+  withCurrentEncodingVersion $ \version -> encodeBytes (serialize' version cert)
+
+-- | The inverse of 'encodePerasCertBytes'. The byte string must hold exactly one
+-- certificate, without trailing bytes.
+decodePerasCertBytes :: Decoder s PerasCert
+decodePerasCertBytes = do
+  version <- getDecoderVersion
+  bytes <- decodeBytes
+  either (fail . show) pure (decodeFull' version bytes)
 
 deriving via
   Mem (DijkstraBlockBodyRaw era)
@@ -219,17 +243,6 @@ deriving via
     , DecCBOR (Annotator (TxWits era))
     ) =>
     DecCBOR (Annotator (DijkstraBlockBody era))
-
--- | Placeholder for Peras certificates
---
--- NOTE: The real type will be brought from 'cardano-base' once it's ready.
-newtype PerasCert = PerasCert ByteArray
-  deriving (Eq, Ord, Show, Generic)
-  deriving newtype (EncCBOR, DecCBOR)
-
-instance NoThunks PerasCert
-
-instance NFData PerasCert
 
 -- | Placeholder for Peras public keys
 --
