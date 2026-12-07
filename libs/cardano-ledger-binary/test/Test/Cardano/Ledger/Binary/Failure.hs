@@ -5,9 +5,13 @@
 module Test.Cardano.Ledger.Binary.Failure (spec) where
 
 import Cardano.Ledger.Binary
+import Data.ByteString (ByteString)
+import Data.ByteString.Short (ShortByteString)
 import Data.Map (Map)
 import Data.Proxy (Proxy (Proxy))
 import Data.Set (Set)
+import Data.Text (Text)
+import Test.Cardano.Ledger.Binary.Arbitrary ()
 import Test.Cardano.Ledger.Binary.RoundTrip (Trip (..), embedTripRangeFailureExpectation)
 import Test.Hspec
 import Test.Hspec.QuickCheck
@@ -67,8 +71,43 @@ prop_shouldFailSetWithDupKeys =
       let trip = Trip id (decCBOR @(Set Int)) (dropCBOR (Proxy @(Set Int)))
        in property $ embedTripRangeFailureExpectation trip (natVersion @9) maxBound setEncoding
 
+genIndefiniteBytesEncoding :: Gen Encoding
+genIndefiniteBytesEncoding = do
+  chunks <- listOf arbitrary
+  pure $ encodeBytesIndef <> foldMap encodeBytes chunks <> encodeBreak
+
+genIndefiniteStringEncoding :: Gen Encoding
+genIndefiniteStringEncoding = do
+  chunks <- listOf arbitrary
+  pure $ encodeStringIndef <> foldMap encodeString chunks <> encodeBreak
+
+prop_shouldFailIndefiniteByteString :: Property
+prop_shouldFailIndefiniteByteString =
+  forAllBlind genIndefiniteBytesEncoding $
+    \bytesEncoding ->
+      let trip = Trip id (decCBOR @ByteString) (dropCBOR (Proxy @ByteString))
+       in property $ embedTripRangeFailureExpectation trip minBound maxBound bytesEncoding
+
+prop_shouldFailIndefiniteShortByteString :: Property
+prop_shouldFailIndefiniteShortByteString =
+  forAllBlind genIndefiniteBytesEncoding $
+    \bytesEncoding ->
+      let trip = Trip id (decCBOR @ShortByteString) (dropCBOR (Proxy @ShortByteString))
+       in property $ embedTripRangeFailureExpectation trip minBound maxBound bytesEncoding
+
+prop_shouldFailIndefiniteText :: Property
+prop_shouldFailIndefiniteText =
+  forAllBlind genIndefiniteStringEncoding $
+    \stringEncoding ->
+      let trip = Trip id (decCBOR @Text) (dropCBOR (Proxy @Text))
+       in property $ embedTripRangeFailureExpectation trip minBound maxBound stringEncoding
+
 spec :: Spec
 spec = do
   describe "Failures" $ do
     prop "map duplicates are not allowed starting v9" prop_shouldFailMapWithDupKeys
     prop "set duplicates are not allowed starting v9" prop_shouldFailSetWithDupKeys
+    describe "indefinite-length encodings are not allowed" $ do
+      prop "ByteString" prop_shouldFailIndefiniteByteString
+      prop "ShortByteString" prop_shouldFailIndefiniteShortByteString
+      prop "Text" prop_shouldFailIndefiniteText
