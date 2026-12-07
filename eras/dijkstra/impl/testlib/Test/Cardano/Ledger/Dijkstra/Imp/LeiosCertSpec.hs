@@ -13,12 +13,10 @@ import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Block
 import Cardano.Ledger.Coin
 import Cardano.Ledger.Core
-import Cardano.Ledger.Dijkstra.BlockBody
 import Cardano.Ledger.Dijkstra.PParams
 import Cardano.Ledger.Dijkstra.Rules
 import Cardano.Ledger.Shelley.LedgerState
 import Cardano.Ledger.State
-import Data.List.NonEmpty (NonEmpty)
 import Lens.Micro
 import Test.Cardano.Ledger.BlockHeader
 import Test.Cardano.Ledger.Dijkstra.ImpTest
@@ -36,7 +34,7 @@ spec = describe "LEIOSCERT" $ do
     announcingBlock <- announceEb
     cert <- mkLeiosCert (take 3 signKeys) $ announcingBlock ^. blockHeaderHashBlockHeaderG
     replicateM_ 14 passTick
-    certifyInBlock cert
+    submitBlockWithLeiosCert cert
 
   it "LeiosCertTooEarly" $ do
     signKeys <- setupLeiosCommittee 4
@@ -44,11 +42,11 @@ spec = describe "LEIOSCERT" $ do
     cert <- mkLeiosCert (take 3 signKeys) $ announcingBlock ^. blockHeaderHashBlockHeaderG
     let announcementSlot = announcingBlock ^. slotNoBlockHeaderL
     replicateM_ 13 passTick
-    certifyInFailingBlock
+    submitFailingBlockWithLeiosCert
       cert
       [injectFailure $ LeiosCertTooEarly (Mismatch (announcementSlot + 13) (announcementSlot + 14))]
     passTick
-    certifyInBlock cert
+    submitBlockWithLeiosCert cert
 
   it "Rounds the certification delay up to whole slots" $ do
     signKeys <- setupLeiosCommittee 4
@@ -57,11 +55,11 @@ spec = describe "LEIOSCERT" $ do
     cert <- mkLeiosCert (take 3 signKeys) $ announcingBlock ^. blockHeaderHashBlockHeaderG
     let announcementSlot = announcingBlock ^. slotNoBlockHeaderL
     replicateM_ 14 passTick
-    certifyInFailingBlock
+    submitFailingBlockWithLeiosCert
       cert
       [injectFailure $ LeiosCertTooEarly (Mismatch (announcementSlot + 14) (announcementSlot + 15))]
     passTick
-    certifyInBlock cert
+    submitBlockWithLeiosCert cert
 
   it "LeiosCertAnnouncedInPreviousEpoch" $ do
     signKeys <- setupLeiosCommittee 4
@@ -70,7 +68,7 @@ spec = describe "LEIOSCERT" $ do
     announcementEpoch <- getsNES nesELL
     passEpoch
     currentEpoch <- getsNES nesELL
-    certifyInFailingBlock
+    submitFailingBlockWithLeiosCert
       cert
       [injectFailure $ LeiosCertAnnouncedInPreviousEpoch (Mismatch currentEpoch announcementEpoch)]
 
@@ -79,7 +77,7 @@ spec = describe "LEIOSCERT" $ do
     announcingBlock <- announceEb
     cert <- mkLeiosCert (take 2 signKeys) $ announcingBlock ^. blockHeaderHashBlockHeaderG
     replicateM_ 14 passTick
-    certifyInFailingBlock
+    submitFailingBlockWithLeiosCert
       cert
       [injectFailure $ LeiosCertInsufficientWeight (Mismatch (1 / 2) (3 / 4))]
 
@@ -89,7 +87,7 @@ spec = describe "LEIOSCERT" $ do
     otherHeaderHash <- arbitrary
     cert <- mkLeiosCert (take 3 signKeys) otherHeaderHash
     replicateM_ 14 passTick
-    certifyInFailingBlock cert [injectFailure LeiosCertInvalidSignature]
+    submitFailingBlockWithLeiosCert cert [injectFailure LeiosCertInvalidSignature]
 
   it "LeiosCertSignersWithoutKey" $ do
     -- a pool that registers no BLS key is seated without one
@@ -103,10 +101,11 @@ spec = describe "LEIOSCERT" $ do
       expectRightDeep $
         aggregateLeiosCert committee [(LeiosSeatId 0, signDSIGN leiosSignContext msg signKey)]
     replicateM_ 14 passTick
-    certifyInFailingBlock cert [injectFailure $ LeiosCertSignersWithoutKey [0]]
+    submitFailingBlockWithLeiosCert cert [injectFailure $ LeiosCertSignersWithoutKey [0]]
 
 announceEb ::
-  ( DijkstraEraImp era
+  ( HasCallStack
+  , DijkstraEraImp era
   , HashAnnotated (Tx TopTx era) EraIndependentTx
   ) =>
   ImpTestM era (Block TestBlockHeader era)
@@ -115,21 +114,3 @@ announceEb = do
   block <- announceEndorserBlock eb
   submitEndorserBlock eb
   pure block
-
-certifyInBlock :: DijkstraEraImp era => LeiosCert -> ImpTestM era ()
-certifyInBlock cert = do
-  protVer <- getProtVer
-  void $
-    withTxsInModifiedBlock (modifyBlockBody protVer $ leiosCertBlockBodyL .~ SJust cert) (pure ())
-
-certifyInFailingBlock ::
-  DijkstraEraImp era =>
-  LeiosCert ->
-  NonEmpty (PredicateFailure (EraRule "BBODY" era)) ->
-  ImpTestM era ()
-certifyInFailingBlock cert expectedFailures = do
-  protVer <- getProtVer
-  withTxsInModifiedFailingBlockM
-    (modifyBlockBody protVer $ leiosCertBlockBodyL .~ SJust cert)
-    (pure ())
-    (\_ -> pure expectedFailures)

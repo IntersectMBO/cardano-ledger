@@ -9,7 +9,9 @@ import Cardano.Crypto.Leios (LeiosCert)
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Block (
   BlockHeaderVersionInfo (..),
+  blockBody,
   blockBodyContainsLeiosCertBlockHeaderL,
+  blockBodyHashBlockHeaderL,
   blockHeaderHashBlockHeaderG,
   ebReferencesAnnouncementBlockHeaderL,
   prevNonceBlockHeaderL,
@@ -110,56 +112,89 @@ spec = describe "BBODY" $ do
       ebRefsAnn <- arbitrary
       block <-
         withTxsInModifiedBlock
-          (announceEb ebRefsAnn . modifyBlockBody protVer (leiosCertBlockBodyL .~ SJust cert))
+          ( announceEb ebRefsAnn
+              . (blockBodyContainsLeiosCertBlockHeaderL .~ True)
+              . modifyBlockBody protVer (leiosCertBlockBodyL .~ SJust cert)
+          )
           (pure ())
       expectLastEbAnnouncement block ebRefsAnn
 
-  it "LeiosCertMissing"
-    $ withTxsInModifiedFailingBlockM
-      (blockBodyContainsLeiosCertBlockHeaderL .~ True)
-      (submitAnyTx_ $ mkBasicTx mkBasicTxBody)
-    $ \_ -> pure [injectFailure LeiosCertMissing]
+  describe "LeiosCertMissing" $ do
+    it "Block header claims that block body has a certificate" $ do
+      (eb, _cert) <- announceCertifiableEb
+      submitEndorserBlock eb
+      replicateM_ 14 passTick
+      protVer <- getProtVer
+      withTxsInModifiedFailingBlockM
+        ( (blockBodyContainsLeiosCertBlockHeaderL .~ True)
+            . modifyBlockBody protVer (leiosCertBlockBodyL .~ SNothing)
+        )
+        (pure ())
+        $ \_ -> pure [injectFailure LeiosCertMissing]
+
+    it "Block body contains a certificate, while the block header claims it does not" $ do
+      (eb, cert) <- announceCertifiableEb
+      submitEndorserBlock eb
+      replicateM_ 14 passTick
+      protVer <- getProtVer
+      withTxsInModifiedFailingBlockM
+        ( (blockBodyContainsLeiosCertBlockHeaderL .~ False)
+            . modifyBlockBody protVer (leiosCertBlockBodyL .~ SJust cert)
+        )
+        (pure ())
+        $ \_ -> pure [injectFailure LeiosCertMissing]
 
   it "LeiosCertBlockBodyHasTxs" $ do
     protVer <- getProtVer
-    leiosCert <- arbitrary
+    (eb, leiosCert) <- announceCertifiableEb
+    submitEndorserBlock eb
     withTxsInModifiedFailingBlockM
-      (modifyBlockBody protVer $ leiosCertBlockBodyL .~ SJust leiosCert)
+      ( (blockBodyContainsLeiosCertBlockHeaderL .~ True)
+          . modifyBlockBody protVer (leiosCertBlockBodyL .~ SJust leiosCert)
+      )
       (submitAnyTx_ $ mkBasicTx mkBasicTxBody)
       $ \_ -> pure [injectFailure LeiosCertBlockBodyHasTxs]
 
   it "LeiosCertWithoutEbAnnouncement" $ do
-    protVer <- getProtVer
     leiosCert <- arbitrary
-    withTxsInModifiedFailingBlockM
-      (modifyBlockBody protVer $ leiosCertBlockBodyL .~ SJust leiosCert)
-      (pure ())
-      $ \_ -> pure [injectFailure LeiosCertWithoutEbAnnouncement]
+    submitFailingBlockWithLeiosCert leiosCert [injectFailure LeiosCertWithoutEbAnnouncement]
 
   it "LeiosCertEbNotApplied" $ do
     (_, cert) <- announceCertifiableEb
     replicateM_ 14 passTick
-    protVer <- getProtVer
-    withTxsInModifiedFailingBlockM
-      (modifyBlockBody protVer $ leiosCertBlockBodyL .~ SJust cert)
-      (pure ())
-      $ \_ -> pure [injectFailure LeiosCertEbNotApplied]
+    submitFailingBlockWithLeiosCert cert [injectFailure LeiosCertEbNotApplied]
 
   it "Cannot certify the same EB twice" $ do
     (eb, cert) <- announceCertifiableEb
     submitEndorserBlock eb
     replicateM_ 14 passTick
-    protVer <- getProtVer
-    let certify = modifyBlockBody protVer $ leiosCertBlockBodyL .~ SJust cert
-    _ <- withTxsInModifiedBlock certify (pure ())
+    submitBlockWithLeiosCert cert
     passTick
-    withTxsInModifiedFailingBlockM certify (pure ()) $
-      \_ -> pure [injectFailure LeiosCertWithoutEbAnnouncement]
+    submitFailingBlockWithLeiosCert cert [injectFailure LeiosCertWithoutEbAnnouncement]
+
+  it "Skips LEDGERS when the block is already invalid" $ do
+    protVer <- getProtVer
+    badHash <- arbitrary
+    withTxsInModifiedFailingBlockM
+      ( (blockBodyHashBlockHeaderL .~ badHash)
+          . modifyBlockBody protVer (txSeqBlockBodyL %~ \txs -> txs <> txs)
+      )
+      (submitTx_ $ mkBasicTx mkBasicTxBody)
+      $ \block ->
+        pure
+          [ injectFailure $
+              InvalidBodyHashBBODY
+                Mismatch
+                  { mismatchSupplied = hashBlockBody $ blockBody block
+                  , mismatchExpected = badHash
+                  }
+          ]
 
 -- | Seats a Leios committee, announces an EB and certifies it with enough votes for the quorum.
 -- The certificate can be included 14 slots later.
 announceCertifiableEb ::
-  ( DijkstraEraImp era
+  ( HasCallStack
+  , DijkstraEraImp era
   , HashAnnotated (Tx TopTx era) EraIndependentTx
   ) =>
   ImpTestM era (EndorserBlock era, LeiosCert)
