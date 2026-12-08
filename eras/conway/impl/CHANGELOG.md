@@ -28,6 +28,18 @@
   - Add `TickfSnapEvent` constructor to `ConwayTickfEvent` and export it
   - Add `Generic`, `Eq` and `NFData` instances for `ConwayTickfEvent`
 
+### `cddl`
+
+* Remove `anchorRule`
+* Renamed:
+  - `votingProcedureRule` -> `conwayVotingProcedureRule`
+  - `constitutionRule` -> `conwayConstitutionRule`
+  - `proposalProcedureRule` -> `conwayProposalProcedureRule`
+* Change `dnsNameRule` and `urlRule` to take a `Proxy era` argument, with an `Era era` constraint
+* Restrict the `HuddleRule "gov_action_id"` instance to `ConwayEra`
+* Add `conwayRedeemerMapRule` and `conwayAuxiliaryDataRule`
+* Add `HuddleRule` instances for `value_pair`, `redeemer_index`, `redeemer_key`, `redeemer_value` and `redeemer_map`
+
 ### `testlib`
 
 * Make `conwayModifyPParams` also modify the future `PParams`

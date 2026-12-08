@@ -44,6 +44,7 @@
 ### `cddl`
 
 * Add `HuddleRule` instances for `definite_bytes` and `definite_text`, and a `HuddleRule1` instance for `nullable`
+* Change the return type of `antiVectorOfUnique`, `antiVectorOfUniqueOn` and `antiVectorOfUniqueBy` from `AntiGen (Maybe [a])` to `AntiGen [a]`
 * Add `forceDefinite`, `withDefiniteOnly`, `validateDefinite`, `genMismatchingValue` and `genMismatchingValueByName` to `Cardano.Ledger.Huddle.Gen`
 * Re-export `genNBytes`, `genBytes`, `genNBytesText`, `genText`, `genTerm`, `validateAgainstRule`, `validateAgainstRuleM`, `validateNoDuplicates` and `validateAssocMap` from `Cardano.Ledger.Huddle.Gen`
 * Remove `genArrayTerm`, `genBytesTerm`, `genStringTerm` and `genMapTerm` from `Cardano.Ledger.Huddle.Gen` in favor of `twiddleArray`, `twiddleBytes`, `twiddleText` and `twiddleMap`
