@@ -6,7 +6,6 @@
 {-# LANGUAGE MultiParamTypeClasses #-}
 {-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE RankNTypes #-}
-{-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
@@ -57,8 +56,6 @@ import Cardano.Ledger.Dijkstra.Rules.PoolReap ()
 import Cardano.Ledger.Dijkstra.Rules.Snap ()
 import Cardano.Ledger.Shelley.LedgerState (
   EpochState (..),
-  LedgerState (..),
-  UTxOState (..),
   curPParamsEpochStateL,
   esLStateL,
   esSnapshotsL,
@@ -151,97 +148,97 @@ epochTransition ::
   ) =>
   TransitionRule (EPOCH era)
 epochTransition = do
-  TRC
-    ( ()
-      , epochState0@EpochState
-          { esSnapshots = snapshots0
-          , esLState = ledgerState0
-          }
-      , eNo
-      ) <-
-    judgmentContext
-  let chainAccountState0 = epochState0 ^. chainAccountStateL
-      govState0 = utxosGovState utxoState0
-      curPParams = govState0 ^. curPParamsGovStateL
-      utxoState0 = lsUTxOState ledgerState0
-      certState0 = ledgerState0 ^. lsCertStateL
-      vState = certState0 ^. certVStateL
-  Shelley.PoolreapState utxoState1 chainAccountState1 certState1 <-
-    trans @(EraRule "POOLREAP" era) $
-      TRC ((), Shelley.PoolreapState utxoState0 chainAccountState0 certState0, eNo)
-
   let
-    pulsingState = epochState0 ^. epochStateDRepPulsingStateL
+    reapPools currentEpochNo epochState = do
+      Shelley.PoolreapState utxoState chainAccountState certState <-
+        trans @(EraRule "POOLREAP" era) $
+          TRC
+            ( ()
+            , Shelley.PoolreapState
+                (epochState ^. esLStateL . lsUTxOStateL)
+                (epochState ^. chainAccountStateL)
+                (epochState ^. esLStateL . lsCertStateL)
+            , currentEpochNo
+            )
+      pure $
+        epochState
+          & chainAccountStateL .~ chainAccountState
+          & esLStateL . lsUTxOStateL .~ utxoState
+          & esLStateL . lsCertStateL .~ certState
 
-    ratifyState@RatifyState {rsEnactState, rsEnacted, rsExpired} =
-      extractDRepPulsingState pulsingState
+    applyRatifyState currentEpochNo epochState = do
+      let
+        ratifyState@RatifyState {rsEnactState, rsEnacted, rsExpired} =
+          extractDRepPulsingState $ epochState ^. epochStateDRepPulsingStateL
+        utxoState = epochState ^. esLStateL . lsUTxOStateL
+        govState = utxoState ^. utxosGovStateL
+        certState = epochState ^. esLStateL . lsCertStateL
+        (chainAccountState, dState, EnactState {ensCommittee, ensConstitution}) =
+          applyEnactedWithdrawals (epochState ^. chainAccountStateL) (certState ^. certDStateL) rsEnactState
+        (proposals, enactedActions, removedDueToEnactment, expiredActions) =
+          proposalsApplyEnactment rsEnacted rsExpired $ govState ^. proposalsGovStateL
+        (accounts, unclaimed) =
+          returnProposalDeposits
+            (Map.unions [expiredActions, enactedActions, removedDueToEnactment])
+            (dState ^. accountsL)
+        ratifiedGovState =
+          govState
+            & cgsProposalsL .~ proposals
+            & cgsCommitteeL .~ ensCommittee
+            & cgsConstitutionL .~ ensConstitution
+            & cgsCurPParamsL .~ nextEpochPParams govState
+            & cgsPrevPParamsL .~ (govState ^. curPParamsGovStateL)
+            & cgsFuturePParamsL .~ PotentialPParamsUpdate Nothing
+        ratifiedCertState =
+          mkConwayCertState
+            ( updateNumDormantEpochs currentEpochNo proposals (certState ^. certVStateL)
+                & vsCommitteeStateL %~ updateCommitteeState (ratifiedGovState ^. cgsCommitteeL)
+            )
+            (certState ^. certPStateL)
+            (dState & accountsL .~ accounts)
 
-    (chainAccountState2, dState2, EnactState {..}) =
-      applyEnactedWithdrawals chainAccountState1 (certState1 ^. certDStateL) rsEnactState
+      tellEvent $
+        GovInfoEvent
+          (Set.fromList $ Map.elems enactedActions)
+          (Set.fromList $ Map.elems removedDueToEnactment)
+          (Set.fromList $ Map.elems expiredActions)
+          unclaimed
+      tellEvent $ EpochBoundaryRatifyState ratifyState
+      pure $
+        epochState
+          & chainAccountStateL
+            .~ (chainAccountState & casTreasuryL <>~ (utxoState ^. utxosDonationL <> fold unclaimed))
+          & esLStateL . lsCertStateL .~ ratifiedCertState
+          & esLStateL . lsUTxOStateL
+            .~ ( utxoState
+                   & utxosDepositedL .~ totalObligation ratifiedCertState ratifiedGovState
+                   & utxosDonationL .~ zero
+                   & utxosGovStateL .~ ratifiedGovState
+               )
 
-    (newProposals, enactedActions, removedDueToEnactment, expiredActions) =
-      proposalsApplyEnactment rsEnacted rsExpired (govState0 ^. proposalsGovStateL)
+    hardFork epochState =
+      let protocolVersion = epochState ^. curPParamsEpochStateL . ppProtocolVersionL
+       in if protocolVersion /= epochState ^. prevPParamsEpochStateL . ppProtocolVersionL
+            then trans @(EraRule "HARDFORK" era) $ TRC ((), epochState, protocolVersion)
+            else pure epochState
 
-    govState1 =
-      govState0
-        & cgsProposalsL .~ newProposals
-        & cgsCommitteeL .~ ensCommittee
-        & cgsConstitutionL .~ ensConstitution
-        & cgsCurPParamsL .~ nextEpochPParams govState0
-        & cgsPrevPParamsL .~ curPParams
-        & cgsFuturePParamsL .~ PotentialPParamsUpdate Nothing
+    rotateSnapshots currentEpochNo epochState = do
+      snapshots <-
+        trans @(EraRule "SNAP" era) $
+          TRC
+            ( Shelley.SnapEnv (epochState ^. esLStateL) (epochState ^. curPParamsEpochStateL)
+            , epochState ^. esSnapshotsL
+            , currentEpochNo
+            )
+      liftSTS $
+        setFreshDRepPulsingState currentEpochNo (msStakePoolDistr (ssStakeMark snapshots)) $
+          epochState & esSnapshotsL .~ snapshots
 
-    allRemovedGovActions = Map.unions [expiredActions, enactedActions, removedDueToEnactment]
-    (newAccounts, unclaimed) =
-      returnProposalDeposits allRemovedGovActions $ dState2 ^. accountsL
-  tellEvent $
-    GovInfoEvent
-      (Set.fromList $ Map.elems enactedActions)
-      (Set.fromList $ Map.elems removedDueToEnactment)
-      (Set.fromList $ Map.elems expiredActions)
-      unclaimed
-
-  let
-    certState2 =
-      mkConwayCertState
-        ( updateNumDormantEpochs eNo newProposals vState
-            & vsCommitteeStateL %~ updateCommitteeState (govState1 ^. cgsCommitteeL)
-        )
-        (certState1 ^. certPStateL)
-        (dState2 & accountsL .~ newAccounts)
-    chainAccountState3 =
-      chainAccountState2
-        & casTreasuryL <>~ (utxoState0 ^. utxosDonationL <> fold unclaimed)
-    utxoState2 =
-      utxoState1
-        & utxosDepositedL .~ totalObligation certState2 govState1
-        & utxosDonationL .~ zero
-        & utxosGovStateL .~ govState1
-    ledgerState1 =
-      ledgerState0
-        & lsCertStateL .~ certState2
-        & lsUTxOStateL .~ utxoState2
-    epochState1 =
-      epochState0
-        & chainAccountStateL .~ chainAccountState3
-        & esLStateL .~ ledgerState1
-  tellEvent $ EpochBoundaryRatifyState ratifyState
-  epochState2 <- do
-    let curPv = epochState1 ^. curPParamsEpochStateL . ppProtocolVersionL
-    if curPv /= epochState1 ^. prevPParamsEpochStateL . ppProtocolVersionL
-      then trans @(EraRule "HARDFORK" era) $ TRC ((), epochState1, curPv)
-      else pure epochState1
-  snapshots1 <-
-    trans @(EraRule "SNAP" era) $
-      TRC
-        ( Shelley.SnapEnv (epochState2 ^. esLStateL) (epochState2 ^. curPParamsEpochStateL)
-        , snapshots0
-        , eNo
-        )
-  let
-    stakePoolDistr = msStakePoolDistr (ssStakeMark snapshots1)
-    epochState3 = epochState2 & esSnapshotsL .~ snapshots1
-  liftSTS $ setFreshDRepPulsingState eNo stakePoolDistr epochState3
+  TRC ((), epochState, currentEpochNo) <- judgmentContext
+  reapPools currentEpochNo epochState
+    >>= applyRatifyState currentEpochNo
+    >>= hardFork
+    >>= rotateSnapshots currentEpochNo
 
 instance
   ( Era era
