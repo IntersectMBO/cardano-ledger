@@ -1,12 +1,19 @@
 # Version history for `cardano-ledger-binary`
 
-## 1.10.2.0
+## 1.11.0.0
 
 * Add `serializeShortlived`
 * Change `decodeBytes` and `decodeByteArray` to accept only definite-length encodings, including starting with protocol version 12
 * Change `decodeBytes`, `decodeByteArray` and `decodeString` to reject indefinite-length encodings starting with protocol version 12
+* Change `decodeString` and the `DecCBOR` instance for `Text` to accept only definite-length encodings, including starting with protocol version 12
 * Add `decodeNonEmptyMapNoDuplicatesAnn`
 * Rename `decodeMapTraverse` to `decodeMapTraverseWithDuplicates`
+
+### `testlib`
+
+* Change `huddleAntiCborProp` to fail, instead of discarding, when a zapped term is still valid according to the CDDL
+* Remove `noTwiddle`
+* Remove the `heTwiddle` field from `HuddleEnv`, which is now a `newtype`
 
 ## 1.10.1.0
 

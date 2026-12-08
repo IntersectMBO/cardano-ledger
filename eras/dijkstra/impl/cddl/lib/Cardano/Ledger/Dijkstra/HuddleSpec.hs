@@ -1,4 +1,5 @@
 {-# LANGUAGE AllowAmbiguousTypes #-}
+{-# LANGUAGE BinaryLiterals #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
@@ -44,21 +45,24 @@ import Cardano.Ledger.Huddle.Gen (
   Name (..),
   RuleTerm (..),
   antiChoose,
+  commitSuchThat,
   faultyBool,
-  genArrayTerm,
-  genMapTerm,
+  genMismatchingValueByName,
   genRule,
   generateFromGRef,
   generateFromName,
   liftAntiGen,
+  oneof,
   scale,
-  unwrapSingle,
+  twiddleArray,
+  twiddleMap,
   unwrapSingleOrError,
   validateArrayTerm,
   validateFromGRef,
   validateFromName,
   validateMapTerm,
-  withAntiGen,
+  (|!),
+  (||!),
  )
 import Cardano.Ledger.Huddle.Gen qualified as Gen
 import Cardano.Ledger.State (
@@ -66,7 +70,7 @@ import Cardano.Ledger.State (
  )
 import Codec.CBOR.Term (Term (..))
 import Control.Monad (replicateM, unless, when)
-import Data.Bits (finiteBitSize)
+import Data.Bits (Bits (..), finiteBitSize)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (traverse_)
 import Data.Function ((&))
@@ -74,10 +78,8 @@ import Data.Maybe (mapMaybe)
 import Data.Proxy (Proxy (..))
 import Data.String (fromString)
 import Data.Text ()
-import Data.Text qualified as T
 import Data.Word (Word16, Word64)
 import GHC.TypeLits (KnownSymbol)
-import Test.AntiGen (withAnnotation)
 import Test.Cardano.Crypto.Leios.Gen (genLeiosSignature)
 import Test.Cardano.Ledger.Core.Arbitrary ()
 import Text.Heredoc
@@ -133,9 +135,9 @@ nonemptyOMap pname = binding2 $ \k v ->
       repeatFirst <- liftAntiGen $ faultyBool False
       let keys = if repeatFirst then uniqueKeys <> take 1 uniqueKeys else uniqueKeys
       values <- replicateM (length keys) (genTerm vRef)
-      SingleTerm <$> genMapTerm (zip keys values)
+      SingleTerm <$> twiddleMap (zip keys values)
     validator kRef vRef term = do
-      entries <- unwrapSingle term >>= validateMapTerm
+      entries <- validateMapTerm term
       when (null entries) $ fail "empty map"
       unless (length entries == length (nubOrd (map fst entries))) $
         fail "duplicate keys"
@@ -178,7 +180,6 @@ subTransactionsRule pname p =
     -- of body equality, not full-element equality (which is what the generic
     -- @nonempty_oset@ validator checks).
     validator term = do
-      term_ <- unwrapSingle term
       let
         bodyOf (TList (b : _)) = Just b
         bodyOf (TListI (b : _)) = Just b
@@ -189,14 +190,14 @@ subTransactionsRule pname p =
           unless (length bodies == length (nubOrd bodies)) $
             fail "duplicate sub_transaction bodies"
           traverse_ (validateFromName (Name "sub_transaction")) elems
-      case term_ of
+      case term of
         TTagged 258 x -> validateInner x
         x -> validateInner x
     generate = do
       nElems <- Gen.sized $ \sz -> choose (1, max 1 (min sz 3))
       let subTxGen = scale (`div` 2) $ genRule @"sub_transaction" @era
       txs <- uniqueByBody nElems subTxGen
-      elemsArr <- genArrayTerm txs
+      elemsArr <- twiddleArray txs
       tagged <- Gen.arbitrary
       pure $ SingleTerm $ if tagged then TTagged 258 elemsArr else elemsArr
     uniqueByBody :: Int -> CBORGen Term -> CBORGen [Term]
@@ -294,7 +295,7 @@ requiredTopLevelGuardsRule pname p =
     =.= mp
       [ 1
           <+ asKey (huddleRule @"credential" p)
-          ==> (huddleRule @"plutus_data" p / VNil)
+          ==> huddleRule1 @"nullable" p (huddleRule @"plutus_data" p)
       ]
 
 directDepositsRule ::
@@ -357,16 +358,42 @@ accountBalanceIntervalRule ::
   Proxy era ->
   Rule
 accountBalanceIntervalRule pname p =
-  pname
-    =.= sarr
-      [ "inclusive_lower_bound" ==> huddleRule @"coin" p
-      , "exclusive_upper_bound" ==> huddleRule @"coin" p / VNil
-      ]
-    / sarr
-      [ "inclusive_lower_bound" ==> huddleRule @"coin" p / VNil
-      , "exclusive_upper_bound" ==> huddleRule @"coin" p
-      ]
-    / huddleRule @"coin" p
+  withCBORGen genOverride $
+    pname
+      =.= sarr
+        [ "inclusive_lower_bound" ==> huddleRule @"coin" p
+        , "exclusive_upper_bound" ==> huddleRule @"coin" p
+        ]
+      / sarr
+        [ "inclusive_lower_bound" ==> huddleRule @"coin" p
+        , a VNil
+        ]
+      / sarr
+        [ a VNil
+        , "exclusive_upper_bound" ==> huddleRule @"coin" p
+        ]
+      / huddleRule @"coin" p
+  where
+    genExact = SingleTerm <$> generateFromName "coin"
+    genInterval = do
+      b <- choose (1, 3) |! pure (0 :: Int)
+      let
+        genBound = generateFromName "coin" `commitSuchThat` (/= TNull)
+        genLowerBound
+          | b .&. 0b01 == 0 = pure TNull
+          | otherwise = genBound
+        genUpperBound
+          | b .&. 0b10 == 0 = pure TNull
+          | otherwise = genBound
+      lb <- genLowerBound
+      ub <- genUpperBound
+      SingleTerm <$> twiddleArray [lb, ub]
+    genOverride =
+      oneof
+        [ genExact
+        , genInterval
+        ]
+        ||! genMismatchingValueByName "account_balance_interval"
 
 scriptRequireGuardGroup ::
   forall era.
@@ -541,7 +568,7 @@ dijkstraCertificateRule pname p =
     / arr [a $ huddleGroup @"drep_update_cert" p]
 
 instance HuddleRule "bounded_bytes" DijkstraEra where
-  huddleRuleNamed pname _ = boundedBytesRule pname
+  huddleRuleNamed = boundedBytesRule
 
 instance HuddleRule "big_uint" DijkstraEra where
   huddleRuleNamed = bigUintRule
@@ -556,10 +583,10 @@ instance HuddleRule "network_id" DijkstraEra where
   huddleRuleNamed pname _ = networkIdRule pname
 
 instance HuddleRule "dns_name" DijkstraEra where
-  huddleRuleNamed pname _ = dnsNameRule pname
+  huddleRuleNamed = dnsNameRule
 
 instance HuddleRule "url" DijkstraEra where
-  huddleRuleNamed pname _ = urlRule pname
+  huddleRuleNamed = urlRule
 
 instance HuddleRule "genesis_hash" DijkstraEra where
   huddleRuleNamed = genesisHashRule
@@ -579,15 +606,20 @@ dijkstraBootstrapWitnessRule pname p =
     =.= arr
       [ "public_key" ==> huddleRule @"vkey" p
       , "signature" ==> huddleRule @"signature" p
-      , "chain_code" ==> VBytes `sized` (32 :: Word64)
-      , "attributes" ==> VBytes
+      , "chain_code" ==> huddleRule @"definite_bytes" p `sized` (32 :: Word64)
+      , "attributes" ==> huddleRule @"definite_bytes" p
       ]
 
 instance HuddleRule "bootstrap_witness" DijkstraEra where
   huddleRuleNamed = dijkstraBootstrapWitnessRule
 
 instance HuddleRule "ex_units" DijkstraEra where
-  huddleRuleNamed = exUnitsRule
+  huddleRuleNamed pname era =
+    pname
+      =.= arr
+        [ "mem" ==> (0 :: Integer) ... huddleRule @"max_int64" era
+        , "steps" ==> (0 :: Integer) ... huddleRule @"max_int64" era
+        ]
 
 instance HuddleRule "positive_interval" DijkstraEra where
   huddleRuleNamed = positiveIntervalRule
@@ -599,7 +631,7 @@ instance HuddleRule "vote" DijkstraEra where
   huddleRuleNamed pname _ = voteRule pname
 
 instance HuddleRule "asset_name" DijkstraEra where
-  huddleRuleNamed pname _ = assetNameRule pname
+  huddleRuleNamed = assetNameRule
 
 instance HuddleRule "drep_credential" DijkstraEra where
   huddleRuleNamed = drepCredentialRule
@@ -611,7 +643,12 @@ instance HuddleRule "committee_hot_credential" DijkstraEra where
   huddleRuleNamed = committeeHotCredentialRule
 
 instance HuddleRule "anchor" DijkstraEra where
-  huddleRuleNamed = anchorRule
+  huddleRuleNamed pname p =
+    pname
+      =.= arr
+        [ "anchor_url" ==> huddleRule @"url" p
+        , "anchor_data_hash" ==> huddleRule @"hash32" p
+        ]
 
 instance HuddleRule "drep" DijkstraEra where
   huddleRuleNamed = drepRule
@@ -665,12 +702,12 @@ instance HuddleRule "pool_metadata" DijkstraEra where
   huddleRuleNamed = poolMetadataRule
 
 instance HuddleRule "bls_key" DijkstraEra where
-  huddleRuleNamed pname _p =
+  huddleRuleNamed pname era =
     withCBORGen blsKeyGen $
       ( pname
           =.= arr
-            [ "bls_pubkey" ==> VBytes `sized` (96 :: Word64)
-            , "bls_possession_proof" ==> VBytes `sized` (48 :: Word64)
+            [ "bls_pubkey" ==> huddleRule @"definite_bytes" era `sized` (96 :: Word64)
+            , "bls_possession_proof" ==> huddleRule @"definite_bytes" era `sized` (48 :: Word64)
             ]
       )
         //- "BLS key"
@@ -760,13 +797,27 @@ instance HuddleRule "certificates" DijkstraEra where
   huddleRuleNamed = certificatesRule
 
 instance HuddleRule "voting_procedure" DijkstraEra where
-  huddleRuleNamed = votingProcedureRule
+  huddleRuleNamed pname p =
+    pname =.= arr [a (huddleRule @"vote" p), a (huddleRule @"anchor" p / VNil)]
+
+instance HuddleRule "gov_action_id" DijkstraEra where
+  huddleRuleNamed pname p =
+    pname
+      =.= arr
+        [ "transaction_id" ==> huddleRule @"transaction_id" p
+        , "gov_action_index" ==> VUInt `sized` (2 :: Word64)
+        ]
 
 instance HuddleRule "voting_procedures" DijkstraEra where
   huddleRuleNamed = votingProceduresRule
 
 instance HuddleRule "constitution" DijkstraEra where
-  huddleRuleNamed = constitutionRule
+  huddleRuleNamed pname p =
+    pname
+      =.= arr
+        [ a (huddleRule @"anchor" p)
+        , a (huddleRule1 @"nullable" p (huddleRule @"guardrails_script_hash" p))
+        ]
 
 instance HuddleGroup "parameter_change_action" DijkstraEra where
   huddleGroupNamed = parameterChangeActionGroup
@@ -793,7 +844,14 @@ instance HuddleRule "gov_action" DijkstraEra where
   huddleRuleNamed = govActionRule
 
 instance HuddleRule "proposal_procedure" DijkstraEra where
-  huddleRuleNamed = proposalProcedureRule
+  huddleRuleNamed pname p =
+    pname
+      =.= arr
+        [ "deposit" ==> huddleRule @"coin" p
+        , a (huddleRule @"reward_account" p)
+        , a (huddleRule @"gov_action" p)
+        , a (huddleRule @"anchor" p)
+        ]
 
 instance HuddleRule "proposal_procedures" DijkstraEra where
   huddleRuleNamed = proposalProceduresRule
@@ -875,6 +933,14 @@ instance HuddleRule "required_top_level_guards" DijkstraEra where
 instance HuddleRule "potential_languages" DijkstraEra where
   huddleRuleNamed pname _ = potentialLanguagesRule pname
 
+instance HuddleRule "redeemer_value" DijkstraEra where
+  huddleRuleNamed pname p =
+    pname
+      =.= arr
+        [ "data" ==> huddleRule @"plutus_data" p
+        , "ex_units" ==> huddleRule @"ex_units" p
+        ]
+
 instance HuddleRule "redeemers" DijkstraEra where
   huddleRuleNamed pname p =
     comment
@@ -884,16 +950,8 @@ instance HuddleRule "redeemers" DijkstraEra where
       $ pname
         =.= mp
           [ 1
-              <+ asKey
-                ( arr
-                    [ "tag" ==> huddleRule @"redeemer_tag" p
-                    , "index" ==> VUInt `sized` (4 :: Word64)
-                    ]
-                )
-              ==> arr
-                [ "data" ==> huddleRule @"plutus_data" p
-                , "ex_units" ==> huddleRule @"ex_units" p
-                ]
+              <+ asKey (huddleRule @"redeemer_key" p)
+              ==> huddleRule @"redeemer_value" p
           ]
 
 instance HuddleRule "script_data_hash" DijkstraEra where
@@ -1077,7 +1135,7 @@ instance HuddleRule "protocol_param_update" DijkstraEra where
         , opt (idx 50 ==> huddleRule @"positive_interval" p) //- "peras healing factor"
         , opt (idx 51 ==> VUInt `sized` (2 :: Word64)) //- "peras certificate boost"
         , opt (idx 52 ==> VUInt `sized` (2 :: Word64)) //- "peras target committee size"
-        , opt (idx 53 ==> (VNil / (VUInt `sized` (4 :: Word64)))) //- "peras bootstrap round"
+        , opt (idx 53 ==> huddleRule1 @"nullable" p (VUInt `sized` (4 :: Word64))) //- "peras bootstrap round"
         , opt (idx 54 ==> huddleRule @"unit_interval" p) //- "peras quorum threshold safety margin"
         , opt (idx 55 ==> huddleRule @"coin" p) //- "minfee per multi-asset byte overhead in reference inputs"
         , opt (idx 56 ==> huddleRule @"coin" p) //- "minfee per datum byte in reference inputs"
@@ -1123,7 +1181,12 @@ leiosHeaderBodyRule pname p =
       ]
 
 instance HuddleRule "vrf_cert" DijkstraEra where
-  huddleRuleNamed pname _ = pname =.= arr [a (VBytes `sized` (64 :: Word64)), a (VBytes `sized` (80 :: Word64))]
+  huddleRuleNamed pname era =
+    pname
+      =.= arr
+        [ a (huddleRule @"definite_bytes" era `sized` (64 :: Word64))
+        , a (huddleRule @"definite_bytes" era `sized` (80 :: Word64))
+        ]
 
 instance HuddleRule "header_body" DijkstraEra where
   huddleRuleNamed = leiosHeaderBodyRule
@@ -1137,7 +1200,7 @@ instance HuddleRule "header_version_info" DijkstraEra where
         ]
 
 instance HuddleRule "header" DijkstraEra where
-  huddleRuleNamed = headerRule
+  huddleRuleNamed = dijkstraHeaderRule
 
 instance HuddleRule "eb_references_announcement" DijkstraEra where
   huddleRuleNamed pname p =
@@ -1156,13 +1219,13 @@ instance HuddleRule "block" DijkstraEra where
         ]
 
 instance HuddleRule "peras_certificate" DijkstraEra where
-  huddleRuleNamed pname _era = pname =.= VBytes
+  huddleRuleNamed pname era = pname =.= huddleRule @"definite_bytes" era
 
 instance HuddleRule "leios_certificate" DijkstraEra where
   huddleRuleNamed pname era =
     pname
       =.= arr
-        [ "signers" ==> VBytes `sized` (0 :: Word64, maxBytes)
+        [ "signers" ==> huddleRule @"definite_bytes" era `sized` (0 :: Word64, maxBytes)
             & comment (fromString $ "bitfield with up to " <> show (maxBytes * 8) <> " entries")
         , "signature" ==> huddleRule @"leios_signature" era
         ]
@@ -1170,9 +1233,9 @@ instance HuddleRule "leios_certificate" DijkstraEra where
       maxBytes = fromIntegral @Int @Word64 maxLeiosCertSignersBytes
 
 instance HuddleRule "leios_signature" DijkstraEra where
-  huddleRuleNamed pname _era =
+  huddleRuleNamed pname era =
     withCBORGen leiosSignatureGen $
-      pname =.= VBytes `sized` leiosSignatureSize
+      pname =.= huddleRule @"definite_bytes" era `sized` leiosSignatureSize
     where
       leiosSignatureGen = do
         sig <- liftGen genLeiosSignature
@@ -1180,36 +1243,23 @@ instance HuddleRule "leios_signature" DijkstraEra where
 
 instance HuddleRule "block_body" DijkstraEra where
   huddleRuleNamed pname era =
-    withCBORGen blockBodyGen $
-      pname
-        =.= arr
-          [ "transactions" ==> arr [0 <+ a (huddleRule @"block_transaction" era)]
-          , "leios_certificate" ==> huddleRule @"leios_certificate" era / VNil
-          , "peras_certificate" ==> huddleRule @"peras_certificate" era / VNil
-          ]
-
-blockBodyGen :: CBORGen RuleTerm
-blockBodyGen = do
-  numTxs <- liftGen . Gen.sized $ \s -> choose (0 :: Int, s `div` 15)
-  txs <-
-    mapM
-      ( \i ->
-          withAntiGen (withAnnotation (T.pack $ show i)) . scale (`div` max 1 numTxs) $
-            generateFromName "block_transaction"
-      )
-      [0 .. numTxs - 1]
-  txsTerm <- withAntiGen (withAnnotation "transactions") $ genArrayTerm txs
-  -- NOTE: This would not be a valid block because txs are not allowed when a
-  -- leios cert is also included
-  leiosCertTerm <- generateFromName "leios_certificate"
-  perasCertTerm <- generateFromName "peras_certificate"
-  SingleTerm <$> genArrayTerm [txsTerm, leiosCertTerm, perasCertTerm]
+    pname
+      =.= arr
+        [ "transactions" ==> arr [0 <+ a (huddleRule @"block_transaction" era)]
+        , "leios_certificate" ==> huddleRule1 @"nullable" era (huddleRule @"leios_certificate" era)
+        , "peras_certificate" ==> huddleRule1 @"nullable" era (huddleRule @"peras_certificate" era)
+        ]
 
 instance HuddleRule "auxiliary_scripts" DijkstraEra where
   huddleRuleNamed = auxiliaryScriptsRule
 
 instance HuddleRule "auxiliary_data_array" DijkstraEra where
-  huddleRuleNamed = auxiliaryDataArrayRule
+  huddleRuleNamed pname p =
+    pname
+      =.= arr
+        [ "transaction_metadata" ==> huddleRule @"metadata" p
+        , "auxiliary_scripts" ==> huddleRule @"auxiliary_scripts" p
+        ]
 
 instance HuddleRule "transaction_body" DijkstraEra where
   huddleRuleNamed pname p =
@@ -1269,12 +1319,12 @@ instance HuddleRule "redeemer_tag" DijkstraEra where
   huddleRuleNamed pname _ = dijkstraRedeemerTagRule pname
 
 instance Era era => HuddleRule "plutus_v4_script" era where
-  huddleRuleNamed pname _ =
+  huddleRuleNamed pname era =
     comment
       [str| Dijkstra introduces Plutus V4.
           |]
       . withCBORGen plutusScriptGen
-      $ pname =.= VBytes
+      $ pname =.= huddleRule @"definite_bytes" era
 
 instance HuddleRule "auxiliary_data" DijkstraEra where
   huddleRuleNamed pname p =
@@ -1285,10 +1335,7 @@ instance HuddleRule "auxiliary_data" DijkstraEra where
           |   3. auxiliary_data_map - Tagged map format, introduced in Alonzo
           |      Dijkstra adds plutus_v4_script support at index 5
           |]
-      $ pname
-        =.= huddleRule @"metadata" p
-        / huddleRule @"auxiliary_data_array" p
-        / huddleRule @"auxiliary_data_map" p
+      $ conwayAuxiliaryDataRule pname p
 
 instance HuddleRule "auxiliary_data_map" DijkstraEra where
   huddleRuleNamed pname p =
@@ -1355,3 +1402,9 @@ instance HuddleRule1 "multiasset" DijkstraEra where
 
 instance HuddleRule "metadatum" DijkstraEra where
   huddleRuleNamed = allegraMetadatumRule
+
+dijkstraHeaderRule ::
+  forall era. HuddleRule "header_body" era => Proxy "header" -> Proxy era -> Rule
+dijkstraHeaderRule pname p =
+  pname
+    =.= arr [a $ huddleRule @"header_body" p, "body_signature" ==> huddleRule @"kes_signature" p]

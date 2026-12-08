@@ -6,6 +6,12 @@
 * Move `EncCBOR`, `ToCBOR` and annotator `DecCBOR` instances from `Tx l MaryEra` to `MempoolTx MaryEra`
 * Generalize the `wireSizeTxF` re-export and remove the `binaryUpgradeTx` re-export from `Cardano.Ledger.Mary.Core`
 
+### `cddl`
+
+* Add the `value_pair` rule, with `maryValuePairRule` and a `HuddleRule "value_pair"` instance
+* Add a `HuddleRule "value_pair" era` constraint to `maryValueRule`
+* Change `assetNameRule` to take a `Proxy era` argument, with an `Era era` constraint
+
 ### `testlib`
 
 * Add `Arbitrary` instance for `MempoolTx MaryEra`
