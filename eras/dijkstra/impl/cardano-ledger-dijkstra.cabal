@@ -259,7 +259,6 @@ library cddl
     -Wunused-packages
 
   build-depends:
-    antigen,
     base,
     cardano-crypto-leios:{cardano-crypto-leios, testlib},
     cardano-ledger-binary,

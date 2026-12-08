@@ -15,7 +15,7 @@ module Cardano.Ledger.Shelley.HuddleSpec (
   module Cardano.Ledger.Core.HuddleSpec,
   ShelleyEra,
   shelleyCDDL,
-  headerRule,
+  shelleyHeaderRule,
   proposedProtocolParameterUpdatesRule,
   updateRule,
   protocolParamUpdateRule,
@@ -56,6 +56,7 @@ module Cardano.Ledger.Shelley.HuddleSpec (
 
 import Cardano.Ledger.Core.HuddleSpec (plutusScriptGen)
 import Cardano.Ledger.Huddle
+import Cardano.Ledger.Huddle.Gen (withDefiniteOnly)
 import Cardano.Ledger.Shelley (ShelleyEra)
 import Data.Int (Int32)
 import Data.Proxy (Proxy (..))
@@ -71,11 +72,12 @@ shelleyCDDL =
     , HIRule $ huddleRule @"signkey_kes" (Proxy @ShelleyEra)
     ]
 
-headerRule ::
+shelleyHeaderRule ::
   forall era. HuddleRule "header_body" era => Proxy "header" -> Proxy era -> Rule
-headerRule pname p =
-  pname
-    =.= arr [a $ huddleRule @"header_body" p, "body_signature" ==> huddleRule @"kes_signature" p]
+shelleyHeaderRule pname p =
+  withDefiniteOnly $
+    pname
+      =.= arr [a $ huddleRule @"header_body" p, "body_signature" ==> huddleRule @"kes_signature" p]
 
 proposedProtocolParameterUpdatesRule ::
   forall era.
@@ -170,8 +172,8 @@ shelleyBootstrapWitnessRule pname p =
     =.= arr
       [ "public_key" ==> huddleRule @"vkey" p
       , "signature" ==> huddleRule @"signature" p
-      , "chain_code" ==> VBytes
-      , "attributes" ==> VBytes
+      , "chain_code" ==> huddleRule @"definite_bytes" p
+      , "attributes" ==> huddleRule @"definite_bytes" p
       ]
 
 shelleyOperationalCertGroup ::
@@ -237,7 +239,7 @@ poolMetadataRule ::
   forall era. HuddleRule "url" era => Proxy "pool_metadata" -> Proxy era -> Rule
 poolMetadataRule pname p =
   pname
-    =.= arr [a $ huddleRule @"url" p, a VBytes]
+    =.= arr [a $ huddleRule @"url" p, a $ huddleRule @"definite_bytes" p]
 
 singleHostAddrGroup ::
   forall era. Era era => Proxy "single_host_addr" -> Proxy era -> GroupDef
@@ -245,9 +247,9 @@ singleHostAddrGroup pname p =
   pname
     =.~ grp
       [ 0
-      , a $ huddleRule @"port" p / VNil
-      , a $ huddleRule @"ipv4" p / VNil
-      , a $ huddleRule @"ipv6" p / VNil
+      , a $ huddleRule1 @"nullable" p (huddleRule @"port" p)
+      , a $ huddleRule1 @"nullable" p (huddleRule @"ipv4" p)
+      , a $ huddleRule1 @"nullable" p (huddleRule @"ipv6" p)
       ]
 
 singleHostNameGroup ::
@@ -257,7 +259,7 @@ singleHostNameGroup pname p =
   ( pname
       =.~ grp
         [ 1
-        , a $ huddleRule @"port" p / VNil
+        , a $ huddleRule1 @"nullable" p (huddleRule @"port" p)
         , a $ huddleRule @"dns_name" p
         ]
   )
@@ -495,7 +497,12 @@ instance HuddleRule "update" ShelleyEra where
   huddleRuleNamed = updateRule
 
 instance HuddleRule "vrf_cert" ShelleyEra where
-  huddleRuleNamed pname _ = pname =.= arr [a VBytes, a (VBytes `sized` (80 :: Word64))]
+  huddleRuleNamed pname era =
+    pname
+      =.= arr
+        [ a $ huddleRule @"definite_bytes" era
+        , a (huddleRule @"definite_bytes" era `sized` (80 :: Word64))
+        ]
 
 instance HuddleGroup "operational_cert" ShelleyEra where
   huddleGroupNamed = shelleyOperationalCertGroup
@@ -504,7 +511,7 @@ instance HuddleRule "header_body" ShelleyEra where
   huddleRuleNamed = shelleyHeaderBodyRule
 
 instance HuddleRule "header" ShelleyEra where
-  huddleRuleNamed = headerRule
+  huddleRuleNamed = shelleyHeaderRule
 
 instance HuddleRule "transaction_id" ShelleyEra where
   huddleRuleNamed = transactionIdRule
