@@ -46,6 +46,7 @@ module Data.SimpleOMap.Strict (
   adjust,
   filter,
   decodeOMap,
+  toKeyValueVectors,
 ) where
 
 import Cardano.Ledger.Binary (
@@ -58,6 +59,8 @@ import Cardano.Ledger.Binary (
  )
 import Cardano.Ledger.Binary.Decoding (DecCBOR (decCBOR))
 import Control.DeepSeq (NFData (..))
+import Control.Monad (foldM_)
+import Control.Monad.ST
 import Data.Aeson (ToJSON (..))
 import Data.Default (Default (..))
 import Data.Foldable qualified as F
@@ -67,6 +70,8 @@ import Data.MapExtras qualified as MapE
 import Data.Maybe (isJust)
 import Data.Sequence.Strict qualified as SSeq
 import Data.Set qualified as Set
+import Data.Vector.Generic qualified as VG
+import Data.Vector.Generic.Mutable qualified as VGM
 import GHC.Exts qualified as Exts
 import GHC.Generics (Generic)
 import NoThunks.Class (NoThunks (..))
@@ -392,3 +397,22 @@ filter f (OMap sseq kv) =
       sseq' =
         F.foldl' (\accum k -> if Map.member k kv' then accum SSeq.:|> k else accum) SSeq.empty sseq
    in OMap sseq' kv'
+
+-- | \(O(n \log n)\) - Convert an `OMap` into two vectors. One for keys and another for values. The order of both keys
+-- and values will be the same as in OMap.
+toKeyValueVectors :: (Ord k, VG.Vector vk k, VG.Vector vv v) => OMap k v -> (vk k, vv v)
+toKeyValueVectors (OMap ss m) = runST $ do
+  let
+    n = SSeq.length ss
+  mvks <- VGM.unsafeNew n
+  mvvs <- VGM.unsafeNew n
+  let
+    go !i k = do
+      VGM.unsafeWrite mvks i k
+      VGM.unsafeWrite mvvs i $! (m Map.! k)
+      pure (i + 1)
+  foldM_ go 0 (SSeq.fromStrict ss)
+  vks <- VG.unsafeFreeze mvks
+  vvs <- VG.unsafeFreeze mvvs
+  pure (vks, vvs)
+{-# INLINEABLE toKeyValueVectors #-}

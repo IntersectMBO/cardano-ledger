@@ -6,14 +6,22 @@ module Test.Cardano.Data.SimpleOMap.StrictSpec where
 
 import Cardano.Ledger.Binary (DecCBOR (decCBOR), EncCBOR (encCBOR), encodeMapLen)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (isNothing)
 import Data.Proxy (Proxy (Proxy))
 import Data.Sequence.Strict qualified as SSeq
 import Data.Set qualified as Set
 import Data.SimpleOMap.Strict
+import Data.Vector qualified as V
+import Data.Vector.Generic qualified as VG
+import Data.Vector.Primitive qualified as VP
+import Data.Vector.Unboxed qualified as VU
+import Data.Word (Word32)
+import NoThunks.Class (unsafeNoThunks)
 import Test.Cardano.Data.Arbitrary ()
 import Test.Cardano.Ledger.Binary.RoundTrip (embedTripFailureExpectation, mkTrip, roundTripCborSpec)
 import Test.Hspec
 import Test.Hspec.QuickCheck
+import Test.QuickCheck (forAll, shuffle)
 import Test.QuickCheck.Classes
 import Prelude hiding (elem, filter, lookup, null)
 
@@ -132,6 +140,32 @@ spec =
           toStrictSeqOfPairs (snd result) `shouldBe` sseq
           result `shouldBe` (Set.empty, omap)
           snd result `shouldSatisfy` invariantHolds'
+    context "toKeyValueVectors" $ do
+      prop "keeps insertion order and pairs keys with their values" $
+        \(m :: Map.Map Int Int) ->
+          -- Shuffle, so that insertion order differs from the order of keys in the Map
+          forAll (shuffle (Map.toList m)) $ \kvs -> do
+            let (ks, vs) = toKeyValueVectors (fromFoldable kvs) :: (V.Vector Int, V.Vector Int)
+            V.toList ks `shouldBe` map fst kvs
+            V.toList vs `shouldBe` map snd kvs
+      prop "rebuilds the same OMap" $
+        \(omap :: OMap Int Int) -> do
+          let (ks, vs) = toKeyValueVectors omap :: (V.Vector Int, V.Vector Int)
+          fromFoldable (V.zip ks vs) `shouldBe` omap
+      prop "unboxed vectors agree with boxed ones" $
+        \(omap :: OMap Int Word32) -> do
+          let (ks, vs) = toKeyValueVectors omap :: (V.Vector Int, V.Vector Word32)
+              (pks, uvs) = toKeyValueVectors omap :: (VP.Vector Int, VU.Vector Word32)
+          VG.convert pks `shouldBe` ks
+          VG.convert uvs `shouldBe` vs
+      prop "boxed vectors contain no thunks" $
+        \(omap :: OMap Int Int) -> do
+          let (ks, vs) = toKeyValueVectors omap :: (V.Vector Int, V.Vector Int)
+          (unsafeNoThunks $! ks) `shouldSatisfy` isNothing
+          (unsafeNoThunks $! vs) `shouldSatisfy` isNothing
+      it "empty OMap" $
+        toKeyValueVectors (empty :: OMap Int Int)
+          `shouldBe` (V.empty :: V.Vector Int, V.empty :: V.Vector Int)
     context "CBOR round-trip" $ do
       roundTripCborSpec @(OMap Int Int)
       prop "duplicate keys fail to decode" $

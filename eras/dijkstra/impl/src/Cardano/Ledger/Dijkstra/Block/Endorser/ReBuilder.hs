@@ -264,10 +264,7 @@ mkInitEbReBuilderStateDijkstra nes ebRefs =
   where
     pp = nes ^. nesEsL . curPParamsEpochStateL
     lastTickSlotNo = nes ^. nesLastTickSlotNoL
-    ebRefsCount = OMap.size (ebRefs ^. txRefsEbReferencesG)
-    txSizes = VP.fromListN ebRefsCount $ Foldable.toList $ OMap.toStrictSeq (ebRefs ^. txRefsEbReferencesG)
-    txHashes =
-      VS.fromListN ebRefsCount $ Foldable.toList $ OMap.toStrictSeqOKeys (ebRefs ^. txRefsEbReferencesG)
+    (txHashes, txSizes) = OMap.toKeyValueVectors (ebRefs ^. txRefsEbReferencesG)
 
 finalizeEbReBuilderDijkstra ::
   forall era.
