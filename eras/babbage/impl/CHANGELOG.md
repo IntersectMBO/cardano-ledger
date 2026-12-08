@@ -15,6 +15,10 @@
 * Generalize the `wireSizeTxF` re-export and remove the `binaryUpgradeTx` re-export from `Cardano.Ledger.Babbage.Core`
 * Change the `STS` state of `LEDGER` rule to `LedgerStateWithLimits`
 
+### `cddl`
+
+* Add `HuddleRule "value_pair"` instance
+
 ### `testlib`
 
 * Add `ToExpr` instance for `TransitionConfig BabbageEra`

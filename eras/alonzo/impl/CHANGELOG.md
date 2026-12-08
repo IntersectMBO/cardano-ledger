@@ -34,6 +34,12 @@
 * Add `AlonzoBlockBodyLimits`, `abblTxsSize`, `abblExUnits`
 * Reject duplicate keys in the map encoding of `Redeemers`, starting with protocol version 12
 
+### `cddl`
+
+* Rename `exUnitsRule` to `alonzoExUnitsRule`
+* Change `boundedBytesRule` to take a `Proxy era` argument, with an `Era era` constraint
+* Add `HuddleRule "value_pair"` instance
+
 ### `testlib`
 
 * Add `impSlotToPOSIXTime`
