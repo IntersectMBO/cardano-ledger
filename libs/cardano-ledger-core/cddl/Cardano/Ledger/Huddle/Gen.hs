@@ -1,5 +1,6 @@
 {-# LANGUAGE AllowAmbiguousTypes #-}
 {-# LANGUAGE KindSignatures #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
@@ -25,6 +26,16 @@ module Cardano.Ledger.Huddle.Gen (
   twiddleMap,
   twiddleText,
   twiddleBytes,
+  genNBytes,
+  genBytes,
+  genNBytesText,
+  genText,
+  genTerm,
+  forceDefinite,
+  validateAgainstRule,
+  validateAgainstRuleM,
+  genMismatchingValue,
+  genMismatchingValueByName,
 
   -- * Term validators
   module CustomValidator,
@@ -38,6 +49,9 @@ module Cardano.Ledger.Huddle.Gen (
   validateStringTerm,
   validateMapTerm,
   unwrapSingle,
+  validateDefinite,
+  validateNoDuplicates,
+  validateAssocMap,
 
   -- * Lifted generators
   arbitrary,
@@ -49,27 +63,33 @@ module Cardano.Ledger.Huddle.Gen (
   antiVectorOfUnique,
   antiVectorOfUniqueBy,
   antiVectorOfUniqueOn,
+
+  -- * Helpers
+  withDefiniteOnly,
 ) where
 
 import Cardano.Ledger.Binary (Term (..))
-import Cardano.Ledger.Huddle (HuddleRule ())
-import Codec.CBOR.Cuddle.CBOR.Generator (
-  generateFromGRef,
-  generateFromName,
-  twiddleArray,
-  twiddleBytes,
-  twiddleMap,
-  twiddleText,
+import Cardano.Ledger.Huddle (
+  HuddleRule (),
+  withOverrideGenerator,
+  withOverrideValidator,
  )
-import Codec.CBOR.Cuddle.CBOR.Validator (validateFromGRef, validateFromName)
+import Codec.CBOR.Cuddle.CBOR.Generator
+import Codec.CBOR.Cuddle.CBOR.Validator (
+  validateAssocMap,
+  validateFromGRef,
+  validateFromName,
+  validateNoDuplicates,
+ )
 import Codec.CBOR.Cuddle.CDDL (Name (..))
-import Codec.CBOR.Cuddle.CDDL.CTree (nintMin, uintMax)
+import Codec.CBOR.Cuddle.CDDL.CTree (CTree, nintMin, uintMax)
 import Codec.CBOR.Cuddle.CDDL.Custom.Core as CustomCore
 import Codec.CBOR.Cuddle.CDDL.Custom.Generator as CustomGen
 import Codec.CBOR.Cuddle.CDDL.Custom.Validator as CustomValidator
 import Data.ByteString (ByteString)
 import qualified Data.ByteString.Lazy as LBS
 import Data.Function (on)
+import Data.Maybe (fromJust)
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import qualified Data.Text as T
@@ -170,3 +190,47 @@ unwrapSingle _ = fail "Expected a single term"
 unwrapSingleOrError :: RuleTerm -> Term
 unwrapSingleOrError (SingleTerm x) = x
 unwrapSingleOrError _ = error "Expected a single term"
+
+forceDefinite :: RuleTerm -> CBORGen RuleTerm
+forceDefinite = \case
+  SingleTerm (TListI es) -> do
+    toListTerm <- pure TList |! pure TListI
+    pure $ SingleTerm $ toListTerm es
+  SingleTerm (TMapI kvs) -> do
+    toMapTerm <- pure TMap |! pure TMapI
+    pure $ SingleTerm $ toMapTerm kvs
+  SingleTerm (TBytesI bs) -> do
+    toBytesTerm <- pure (TBytes . LBS.toStrict) |! pure TBytesI
+    pure $ SingleTerm $ toBytesTerm bs
+  SingleTerm (TStringI s) -> do
+    toTextTerm <- pure (TString . LT.toStrict) |! pure TStringI
+    pure $ SingleTerm $ toTextTerm s
+  x -> pure x
+
+genMismatchingValue :: CTree GenPhase -> CBORGen RuleTerm
+genMismatchingValue rule = do
+  root <- getRoot
+  let
+    failsValidation term = isInvalid $ validateAgainstRule root term rule
+  fmap SingleTerm (genTerm `commitSuchThat` failsValidation)
+
+genMismatchingValueByName :: Name -> CBORGen RuleTerm
+genMismatchingValueByName name = do
+  rule <- fromJust <$> lookupCddl name
+  genMismatchingValue rule
+
+validateDefinite :: TermValidator -> TermValidator
+validateDefinite prev term =
+  case term of
+    TBytesI _ -> failIndef
+    TListI _ -> failIndef
+    TStringI _ -> failIndef
+    TMapI _ -> failIndef
+    _ -> prev term
+  where
+    failIndef = fail "Expected definite-length encoding"
+
+withDefiniteOnly :: (HasGenerator a, HasValidator a) => a -> a
+withDefiniteOnly = withOverrideValidator validateDefinite . withOverrideGenerator go
+  where
+    go (TermGenerator gen con) = TermGenerator (forceDefinite =<< gen) (fmap go . con)
