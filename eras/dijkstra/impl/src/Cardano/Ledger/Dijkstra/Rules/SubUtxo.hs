@@ -235,14 +235,14 @@ dijkstraSubUtxoTransition = do
   ei <- liftSTS $ asks epochInfo
   runTest $ Alonzo.validateOutsideForecast ei slot sysSt tx
 
-  let allSizedOutputs = txBody ^. allSizedOutputsTxBodyF
-  let allOutputs = fmap sizedValue allSizedOutputs
-  runTest $ Alonzo.validateOutputTooBigUTxO pp allOutputs
-
   runTest $ Shelley.validateInputSetEmptyUTxO txBody
 
   let inputs = txBody ^. inputsTxBodyL
   runTest $ Shelley.validateBadInputsUTxO (utxosUtxo utxoState) inputs
+
+  let allSizedOutputs = txBody ^. allSizedOutputsTxBodyF
+  let allOutputs = fmap sizedValue allSizedOutputs
+  runTest $ Alonzo.validateOutputTooBigUTxO pp allOutputs
 
   runTestOnSignal $ Shelley.validateOutputBootAddrAttrsTooBig allOutputs
 
