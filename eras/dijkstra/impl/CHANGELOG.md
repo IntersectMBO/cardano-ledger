@@ -2,6 +2,10 @@
 
 ## 0.6.0.0
 
+* Add `EraEndorserBlockReBuilder` class and `DijkstraEra` instance
+* Add `EbReBuilderState`, `EbReBuilderResult`, `EbReBuilderInitError`, `EbReBuilderError` and `EbReBuilderFinalizerError`
+* Add `reBuildFullEndorserBlock` and `FullEbReBuilderError`
+* Add `validateEbReferencesSize`, `validateEbAnnouncementHash`, `validateEbAnnouncementSize` and `validateEbNotApplied` to `Cardano.Ledger.Dijkstra.Rules.Eb`
 * Add `Eq (EndorserBlock era)` and `Show (EndorserBlock era)` constraints to `EraEndorserBlock`
 * Add `Cardano.Ledger.Dijkstra.Block.Endorser.Builder` module with the `EraEndorserBlockBuilder` type class:
   - Add `mkInitEbBuilderState`, `snocValidatedTxEbBuilder` and `finalizeEbBuilder` methods
@@ -98,6 +102,7 @@
 
 ### `testlib`
 
+* Add `InjectRuleFailure "EB"` superclasses for `EbTxsSizeTooBig`, `EbExUnitsTooBig` and `EbRefScriptsSizeTooBig` to `DijkstraEraImp`, and `Arbitrary` and `ToExpr` instances for them
 * Add `EraEndorserBlockBuilder` superclass to `DijkstraEraImp`
 * Add `announceEndorserBlock`
 * Add `InjectRuleFailure "EB"` superclasses for `EbWasNotAnnounced`, `EbReferencesSizeTooBig`, `EbAnnouncementSlotMismatch`, `EbAnnouncementHashMismatch`, `EbAnnouncementSizeMismatch` and `EbAlreadyApplied`, and the `Show (PredicateFailure (EraRule "EBLEDGERS" era))` superclass, to `DijkstraEraImp`

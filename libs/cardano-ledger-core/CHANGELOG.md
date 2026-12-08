@@ -2,6 +2,7 @@
 
 ## 1.24.0.0
 
+* Add `Storable` instance for `SafeHash`
 * Add `SafeToHash (TxWits era)` superclass constraint to `EraTxWits` type class
 * Add `originalBytesSize32` to `Cardano.Ledger.Hashes`
 * Add `ebReferencesAnnouncementHashL` and `ebReferencesAnnouncementSizeL` to `Cardano.Ledger.Block`

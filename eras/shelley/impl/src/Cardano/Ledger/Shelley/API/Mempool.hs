@@ -44,6 +44,7 @@ module Cardano.Ledger.Shelley.API.Mempool (
   MempoolState,
   unsafeMakeValidated,
   unsafeMakeValidatedTx,
+  unsafeMakeValidatedTxFromStAnnTx,
 
   -- * Exports for compatibility
   mkMempoolEnv,
@@ -145,15 +146,25 @@ unsafeMakeValidatedTx ::
   Tx TopTx era ->
   ValidatedTx era
 unsafeMakeValidatedTx globals env state tx =
+  unsafeMakeValidatedTxFromStAnnTx
+    env
+    ( mkStAnnTx
+        (epochInfo globals)
+        (systemStart globals)
+        (env ^. ledgerPpL)
+        (state ^. utxoG)
+        mempty
+        tx
+    )
+
+unsafeMakeValidatedTxFromStAnnTx ::
+  EraPParams era =>
+  MempoolEnv era ->
+  StAnnTx TopTx era ->
+  ValidatedTx era
+unsafeMakeValidatedTxFromStAnnTx env stAnnTx =
   ValidatedTx
-    { vtStAnnTx =
-        mkStAnnTx
-          (epochInfo globals)
-          (systemStart globals)
-          (env ^. ledgerPpL)
-          (state ^. utxoG)
-          mempty
-          tx
+    { vtStAnnTx = stAnnTx
     , vtProtocolVersion = env ^. ledgerPpL . ppProtocolVersionL
     , vtSlotNo = env ^. ledgerSlotNoL
     }
