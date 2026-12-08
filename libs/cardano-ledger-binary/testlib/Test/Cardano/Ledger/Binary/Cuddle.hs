@@ -226,7 +226,10 @@ huddleAntiCborProp version ruleName env@HuddleEnv {heRoot} = property @(Gen Prop
               let
               pure . counterexample (errMsg encoding trc "Decoding succeeded, expected failure") . isLeft $
                 decodeFull' @a version bs
-            Right (Evidenced SValid _) -> discard
+            Right (Evidenced SValid trc) ->
+              pure . property $
+                expectationFailure $
+                  errMsg encoding trc "The zapper generated a valid example"
       | otherwise ->
           -- Generated a value with no decision points
           discard

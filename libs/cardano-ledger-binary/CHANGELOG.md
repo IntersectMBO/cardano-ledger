@@ -11,6 +11,7 @@
 
 ### `testlib`
 
+* Change `huddleAntiCborProp` to fail, instead of discarding, when a zapped term is still valid according to the CDDL
 * Remove `noTwiddle`
 * Remove the `heTwiddle` field from `HuddleEnv`, which is now a `newtype`
 
