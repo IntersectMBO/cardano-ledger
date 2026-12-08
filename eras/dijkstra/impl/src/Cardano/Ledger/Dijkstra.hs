@@ -189,7 +189,8 @@ mkDijkstraStAnnTopTx ei sysStart pp utxo stAnnTxCache tx =
    in
     DijkstraStAnnTopTx
       { dsattTx = tx
-      , dsattRefScriptsSize = batchNonDistinctRefScriptsSize utxo tx
+      , -- rename to all
+        dsattRefScriptsSize = batchNonDistinctRefScriptsSize utxo tx
       , dsattExUnits = getTotalExUnits tx
       , dsattScriptsNeeded = scriptsNeeded
       , dsattScriptsProvided = scriptsProvided

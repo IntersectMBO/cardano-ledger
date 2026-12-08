@@ -330,6 +330,7 @@ class
 
   -- | Total declared execution units, including sub-transactions when supported.
   -- Earlier eras only have the transaction's own redeemers.
+  -- rename allTotalExUnits
   getTotalExUnits :: Tx l era -> ExUnits
   getTotalExUnits tx = foldMap snd $ tx ^. witsTxL . rdmrsTxWitsL . unRedeemersL
 
