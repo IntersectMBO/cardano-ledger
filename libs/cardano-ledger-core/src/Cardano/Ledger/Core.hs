@@ -200,6 +200,7 @@ class
   -- | For fee calculation and estimations of impact on block space
   -- To replace `sizeTxF` after it has been proved equivalent to it .
   -- make this TopTx
+  -- Add test that this agrees with conway
   sizeTxForFeeCalculation :: (HasCallStack, SafeToHash (TxWits era), Typeable l) => Tx l era -> Word32
   sizeTxForFeeCalculation tx =
     errorFail $
