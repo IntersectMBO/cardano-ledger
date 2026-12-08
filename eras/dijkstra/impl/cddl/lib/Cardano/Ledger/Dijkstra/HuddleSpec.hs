@@ -45,14 +45,13 @@ import Cardano.Ledger.Huddle.Gen (
   RuleTerm (..),
   antiChoose,
   faultyBool,
-  genArrayTerm,
-  genMapTerm,
   genRule,
   generateFromGRef,
   generateFromName,
   liftAntiGen,
   scale,
-  unwrapSingle,
+  twiddleArray,
+  twiddleMap,
   unwrapSingleOrError,
   validateArrayTerm,
   validateFromGRef,
@@ -133,9 +132,9 @@ nonemptyOMap pname = binding2 $ \k v ->
       repeatFirst <- liftAntiGen $ faultyBool False
       let keys = if repeatFirst then uniqueKeys <> take 1 uniqueKeys else uniqueKeys
       values <- replicateM (length keys) (genTerm vRef)
-      SingleTerm <$> genMapTerm (zip keys values)
+      SingleTerm <$> twiddleMap (zip keys values)
     validator kRef vRef term = do
-      entries <- unwrapSingle term >>= validateMapTerm
+      entries <- validateMapTerm term
       when (null entries) $ fail "empty map"
       unless (length entries == length (nubOrd (map fst entries))) $
         fail "duplicate keys"
@@ -178,7 +177,6 @@ subTransactionsRule pname p =
     -- of body equality, not full-element equality (which is what the generic
     -- @nonempty_oset@ validator checks).
     validator term = do
-      term_ <- unwrapSingle term
       let
         bodyOf (TList (b : _)) = Just b
         bodyOf (TListI (b : _)) = Just b
@@ -189,14 +187,14 @@ subTransactionsRule pname p =
           unless (length bodies == length (nubOrd bodies)) $
             fail "duplicate sub_transaction bodies"
           traverse_ (validateFromName (Name "sub_transaction")) elems
-      case term_ of
+      case term of
         TTagged 258 x -> validateInner x
         x -> validateInner x
     generate = do
       nElems <- Gen.sized $ \sz -> choose (1, max 1 (min sz 3))
       let subTxGen = scale (`div` 2) $ genRule @"sub_transaction" @era
       txs <- uniqueByBody nElems subTxGen
-      elemsArr <- genArrayTerm txs
+      elemsArr <- twiddleArray txs
       tagged <- Gen.arbitrary
       pure $ SingleTerm $ if tagged then TTagged 258 elemsArr else elemsArr
     uniqueByBody :: Int -> CBORGen Term -> CBORGen [Term]
@@ -1198,12 +1196,12 @@ blockBodyGen = do
             generateFromName "block_transaction"
       )
       [0 .. numTxs - 1]
-  txsTerm <- withAntiGen (withAnnotation "transactions") $ genArrayTerm txs
+  txsTerm <- withAntiGen (withAnnotation "transactions") $ twiddleArray txs
   -- NOTE: This would not be a valid block because txs are not allowed when a
   -- leios cert is also included
   leiosCertTerm <- generateFromName "leios_certificate"
   perasCertTerm <- generateFromName "peras_certificate"
-  SingleTerm <$> genArrayTerm [txsTerm, leiosCertTerm, perasCertTerm]
+  SingleTerm <$> twiddleArray [txsTerm, leiosCertTerm, perasCertTerm]
 
 instance HuddleRule "auxiliary_scripts" DijkstraEra where
   huddleRuleNamed = auxiliaryScriptsRule
