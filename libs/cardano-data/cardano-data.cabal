@@ -124,6 +124,8 @@ test-suite cardano-data-tests
     cardano-strict-containers:{cardano-strict-containers, testlib},
     containers,
     hspec,
+    nothunks,
     quickcheck-classes,
     testlib,
     text,
+    vector,
