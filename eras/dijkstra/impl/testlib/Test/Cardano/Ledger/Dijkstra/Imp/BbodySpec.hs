@@ -119,7 +119,7 @@ spec = describe "BBODY" $ do
           (pure ())
       expectLastEbAnnouncement block ebRefsAnn
 
-  describe "LeiosCertMissing" $ do
+  describe "LeiosCertBlockHeaderFlagMismatch" $ do
     it "Block header claims that block body has a certificate" $ do
       (eb, _cert) <- announceCertifiableEb
       submitEndorserBlock eb
@@ -130,7 +130,7 @@ spec = describe "BBODY" $ do
             . modifyBlockBody protVer (leiosCertBlockBodyL .~ SNothing)
         )
         (pure ())
-        $ \_ -> pure [injectFailure LeiosCertMissing]
+        $ \_ -> pure [injectFailure LeiosCertBlockHeaderFlagMismatch]
 
     it "Block body contains a certificate, while the block header claims it does not" $ do
       (eb, cert) <- announceCertifiableEb
@@ -142,7 +142,7 @@ spec = describe "BBODY" $ do
             . modifyBlockBody protVer (leiosCertBlockBodyL .~ SJust cert)
         )
         (pure ())
-        $ \_ -> pure [injectFailure LeiosCertMissing]
+        $ \_ -> pure [injectFailure LeiosCertBlockHeaderFlagMismatch]
 
   it "LeiosCertBlockBodyHasTxs" $ do
     protVer <- getProtVer
