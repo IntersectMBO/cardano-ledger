@@ -348,9 +348,11 @@ dijkstraUtxoTransition = do
     inputs = txBody ^. inputsTxBodyL
 
   {- SpendInputsOf txTop ∪ RefInputsOf txTop ∪ CollInputsOf txTop ⊆ dom(utxo₀) -}
+  -- why not in SubUtxo
   runTest $ Shelley.validateBadInputsUTxO originalUtxo allInputs
 
   {- SpendInputsOf txTop ⊆ dom(utxo_s) — prevents double-spend with subtxs -}
+  -- A subtx spends the collateral input and the tx is phase 2 invalid
   runTest $ Shelley.validateBadInputsUTxO (utxosUtxo utxos) inputs
 
   {- minfee pp txTop utxo₀ ≤ txfee txb -}
