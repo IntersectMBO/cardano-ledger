@@ -37,6 +37,10 @@
   - Add `Generic`, `Eq` and `NFData` instances for it
 * Change `resetStakeDistribution` to seed the set and go snapshots together with the mark snapshot, so stake from genesis staking now earns rewards in the first epochs
 
+### `cddl`
+
+* Rename `headerRule` to `shelleyHeaderRule`
+
 ### `testlib`
 
 * Add `impEpochFirstSlot`

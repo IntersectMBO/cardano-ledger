@@ -120,28 +120,26 @@ shuffle = liftGen . QC.shuffle
 -- | Generate a list of @n@ pairwise-distinct elements. Returns 'Nothing' if
 -- the underlying generator could not produce enough distinct elements within
 -- the per-element retry budget.
-antiVectorOfUnique :: Eq a => Int -> AntiGen a -> AntiGen (Maybe [a])
+antiVectorOfUnique :: Eq a => Int -> AntiGen a -> AntiGen [a]
 antiVectorOfUnique = antiVectorOfUniqueBy (==)
 
 -- | Like 'antiVectorOfUnique', but compares elements by a key projection.
-antiVectorOfUniqueOn :: Eq b => (a -> b) -> Int -> AntiGen a -> AntiGen (Maybe [a])
+antiVectorOfUniqueOn :: Eq b => (a -> b) -> Int -> AntiGen a -> AntiGen [a]
 antiVectorOfUniqueOn key = antiVectorOfUniqueBy ((==) `on` key)
 
 -- | Like 'antiVectorOfUnique', but takes a user-supplied equivalence relation.
-antiVectorOfUniqueBy :: (a -> a -> Bool) -> Int -> AntiGen a -> AntiGen (Maybe [a])
-antiVectorOfUniqueBy eq n gen = do
-  disallowDuplicates <- faultyBool True
-  let
-    triesPerElement = 10 :: Int
-    go _ 0 _ = pure Nothing
-    go m tries elems
-      | m > 0 = do
-          x <- gen
-          if disallowDuplicates && any (eq x) elems
-            then go m (tries - 1) elems
-            else go (m - 1) triesPerElement (x : elems)
-      | otherwise = pure (Just elems)
-  go n triesPerElement []
+antiVectorOfUniqueBy :: (a -> a -> Bool) -> Int -> AntiGen a -> AntiGen [a]
+antiVectorOfUniqueBy eq n gen = scaleWeight (/ fromIntegral n) $ go n []
+  where
+    go m elems
+      | m <= 0 = pure elems
+      | not (null elems) = do
+          let isUnique x = not $ any (eq x) elems
+          e <- (gen `commitSuchThat` isUnique) ||! elements elems
+          go (m - 1) (e : elems)
+      | otherwise = do
+          e <- gen
+          go (m - 1) (e : elems)
 
 -- Term validators
 
