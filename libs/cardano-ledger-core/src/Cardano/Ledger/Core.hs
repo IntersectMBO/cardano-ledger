@@ -194,10 +194,12 @@ class
   auxDataTxL :: Lens' (Tx l era) (StrictMaybe (TxAuxData era))
 
   -- | For fee calculation and estimations of impact on block space
-  sizeTxF :: HasCallStack => SimpleGetter (Tx l era) Word32
+  -- make this topTx
+  sizeTxF :: HasCallStack => SimpleGetter (Tx TopTx era) Word32
 
   -- | For fee calculation and estimations of impact on block space
   -- To replace `sizeTxF` after it has been proved equivalent to it .
+  -- make this TopTx
   sizeTxForFeeCalculation :: (HasCallStack, SafeToHash (TxWits era), Typeable l) => Tx l era -> Word32
   sizeTxForFeeCalculation tx =
     errorFail $
@@ -211,6 +213,7 @@ class
   validateNativeScript :: Tx l era -> NativeScript era -> Bool
 
   -- | Minimum fee calculation excluding witnesses
+  -- make this TopTx
   getMinFeeTx ::
     PParams era ->
     Tx l era ->

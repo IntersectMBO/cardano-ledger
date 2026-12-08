@@ -283,6 +283,7 @@ class EraTx era => EraUTxO era where
     CertState era -> UTxO era -> TxBody t era -> Set (KeyHash Witness)
 
   -- | Minimum fee computation, excluding witnesses and including ref scripts size
+  -- make this TopTx
   getMinFeeTxUtxo :: PParams era -> Tx t era -> UTxO era -> Coin
 
   -- | Minimum fee computation for the ledger rules, with reference scripts size
