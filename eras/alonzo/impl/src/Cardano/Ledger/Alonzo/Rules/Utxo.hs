@@ -500,7 +500,6 @@ utxoTransition ::
   , Signal (EraRule "UTXOS" era) ~ StAnnTx TopTx era
   , EraCertState era
   , EraStake era
-  , SafeToHash (TxWits era)
   , GovState era ~ ShelleyGovState era
   ) =>
   TransitionRule (EraRule "UTXO" era)

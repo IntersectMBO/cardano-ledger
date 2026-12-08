@@ -124,8 +124,7 @@ instance EraBlockBody AlonzoEra where
   blockBodySize (ProtVer v _) = BS.length . serialize' v . encCBORGroup
 
 mkBasicBlockBodyAlonzo ::
-  ( SafeToHash (TxWits era)
-  , BlockBody era ~ AlonzoBlockBody era
+  ( BlockBody era ~ AlonzoBlockBody era
   , AlonzoEraTx era
   ) =>
   BlockBody era
@@ -133,8 +132,7 @@ mkBasicBlockBodyAlonzo = AlonzoBlockBody mempty
 {-# INLINEABLE mkBasicBlockBodyAlonzo #-}
 
 txSeqBlockBodyAlonzoL ::
-  ( SafeToHash (TxWits era)
-  , BlockBody era ~ AlonzoBlockBody era
+  ( BlockBody era ~ AlonzoBlockBody era
   , AlonzoEraTx era
   ) =>
   Lens' (BlockBody era) (StrictSeq (Tx TopTx era))

@@ -114,7 +114,6 @@ ledgerTransition ::
   , EraRule "LEDGER" era ~ someLEDGER era
   , InjectRuleFailure "LEDGER" Shelley.ShelleyLedgerPredFailure era
   , BlockBodyLimits era ~ AlonzoBlockBodyLimits era
-  , SafeToHash (TxWits era)
   ) =>
   TransitionRule (someLEDGER era)
 ledgerTransition = do

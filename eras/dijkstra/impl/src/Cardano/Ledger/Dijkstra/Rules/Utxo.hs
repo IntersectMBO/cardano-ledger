@@ -429,7 +429,6 @@ dijkstraUtxoTransition = do
 --------------------------------------------------------------------------------
 
 instance
-  forall era.
   ( EraTx era
   , DijkstraEraUTxO era
   , EraStake era
@@ -454,7 +453,6 @@ instance
   , Signal (EraRule "UTXOS" era) ~ StAnnTx TopTx era
   , EraCertState era
   , EraRule "UTXO" era ~ UTXO era
-  , SafeToHash (TxWits era)
   ) =>
   STS (UTXO era)
   where

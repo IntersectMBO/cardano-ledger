@@ -365,7 +365,6 @@ conwayLedgerTransitionTRC ::
   , InjectRuleFailure "LEDGER" Shelley.ShelleyLedgerPredFailure era
   , InjectRuleFailure "LEDGER" ConwayLedgerPredFailure era
   , BlockBodyLimits era ~ ConwayBlockBodyLimits era
-  , SafeToHash (TxWits era)
   ) =>
   TRC (someLEDGER era) ->
   TransitionRule (someLEDGER era)
@@ -539,7 +538,6 @@ conwayLedgerTransition ::
   , InjectRuleFailure "LEDGER" Shelley.ShelleyLedgerPredFailure era
   , InjectRuleFailure "LEDGER" ConwayLedgerPredFailure era
   , BlockBodyLimits era ~ ConwayBlockBodyLimits era
-  , SafeToHash (TxWits era)
   ) =>
   TransitionRule (someLEDGER era)
 conwayLedgerTransition = judgmentContext >>= conwayLedgerTransitionTRC
