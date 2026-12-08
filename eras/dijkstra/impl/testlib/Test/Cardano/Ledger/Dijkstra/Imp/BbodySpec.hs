@@ -130,7 +130,7 @@ spec = describe "BBODY" $ do
             . modifyBlockBody protVer (leiosCertBlockBodyL .~ SNothing)
         )
         (pure ())
-        $ \_ -> pure [injectFailure LeiosCertBlockHeaderFlagMismatch]
+        $ \_ -> pure [injectFailure $ LeiosCertBlockHeaderFlagMismatch $ Mismatch False True]
 
     it "Block body contains a certificate, while the block header claims it does not" $ do
       (eb, cert) <- announceCertifiableEb
@@ -142,7 +142,7 @@ spec = describe "BBODY" $ do
             . modifyBlockBody protVer (leiosCertBlockBodyL .~ SJust cert)
         )
         (pure ())
-        $ \_ -> pure [injectFailure LeiosCertBlockHeaderFlagMismatch]
+        $ \_ -> pure [injectFailure $ LeiosCertBlockHeaderFlagMismatch $ Mismatch True False]
 
   it "LeiosCertBlockBodyHasTxs" $ do
     protVer <- getProtVer

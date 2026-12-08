@@ -113,7 +113,7 @@ data DijkstraBbodyPredFailure era
     LedgersFailure (PredicateFailure (EraRule "LEDGERS" era))
   | PerasCertValidationFailed PerasCert Nonce
   | HeaderProtVerTooLow (Mismatch RelGTEQ Word32)
-  | LeiosCertBlockHeaderFlagMismatch
+  | LeiosCertBlockHeaderFlagMismatch (Mismatch RelEQ Bool)
   | LeiosCertBlockBodyHasTxs
   | LeiosCertFailure (PredicateFailure (EraRule "LEIOSCERT" era))
   | LeiosCertWithoutEbAnnouncement
@@ -162,7 +162,7 @@ instance
       PerasCertValidationFailed cert nonce ->
         Sum PerasCertValidationFailed 3 !> To cert !> To nonce
       HeaderProtVerTooLow mm -> Sum HeaderProtVerTooLow 4 !> To mm
-      LeiosCertBlockHeaderFlagMismatch -> Sum LeiosCertBlockHeaderFlagMismatch 5
+      LeiosCertBlockHeaderFlagMismatch mm -> Sum LeiosCertBlockHeaderFlagMismatch 5 !> To mm
       LeiosCertBlockBodyHasTxs -> Sum LeiosCertBlockBodyHasTxs 6
       LeiosCertFailure f -> Sum (LeiosCertFailure @era) 7 !> To f
       LeiosCertWithoutEbAnnouncement -> Sum LeiosCertWithoutEbAnnouncement 8
@@ -181,7 +181,7 @@ instance
     2 -> SumD LedgersFailure <! From
     3 -> SumD PerasCertValidationFailed <! From <! From
     4 -> SumD HeaderProtVerTooLow <! From
-    5 -> SumD LeiosCertBlockHeaderFlagMismatch
+    5 -> SumD LeiosCertBlockHeaderFlagMismatch <! From
     6 -> SumD LeiosCertBlockBodyHasTxs
     7 -> SumD LeiosCertFailure <! From
     8 -> SumD LeiosCertWithoutEbAnnouncement
@@ -434,7 +434,14 @@ dijkstraBbodyTransition = do
        in validatePerasCert nonce PerasKey cert ?! injectFailure (PerasCertValidationFailed cert nonce)
 
   (block ^. blockBodyContainsLeiosCertBlockHeaderL == isSJust (blockBody ^. leiosCertBlockBodyL))
-    ?! injectFailure LeiosCertBlockHeaderFlagMismatch
+    ?! injectFailure
+      ( LeiosCertBlockHeaderFlagMismatch
+          ( Mismatch
+              { mismatchSupplied = isSJust (blockBody ^. leiosCertBlockBodyL)
+              , mismatchExpected = block ^. blockBodyContainsLeiosCertBlockHeaderL
+              }
+          )
+      )
 
   for_ (blockBody ^. leiosCertBlockBodyL) $ \leiosCert -> do
     isSJust (ls ^. lsLastEbAnnouncementL) ?! injectFailure LeiosCertWithoutEbAnnouncement
