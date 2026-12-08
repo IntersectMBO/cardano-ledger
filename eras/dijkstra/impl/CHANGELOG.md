@@ -2,6 +2,13 @@
 
 ## 0.6.0.0
 
+* Move the activation of future stake pool parameters from `POOLREAP` to the new `POOLUPDATE` rule, which runs after `SNAP` and after the DRep pulser is initialized, so that delegators get an entire epoch to respond to the changes:
+  - Add `Cardano.Ledger.Dijkstra.Rules.PoolUpdate` module
+  - Add `POOLUPDATE` and the `EraRule "POOLUPDATE" DijkstraEra` type instance to `Cardano.Ledger.Dijkstra.Era`
+  - Add `Embed (POOLUPDATE era) (EPOCH era)` instance
+  - Add `Embed (EraRule "POOLUPDATE" era) (EPOCH era)` and the `Environment`, `State` and `Signal` equalities for `EraRule "POOLUPDATE" era` to the `STS (EPOCH era)` instance
+  - Retire stake pools with their active parameters, so `POOLREAP` refunds the deposit to the reward account of those parameters, and drop the future parameters of retired stake pools
+  - Record a BLS key that a re-registration adds as registered in the epoch after the boundary that activates it, which is when it first enters the mark snapshot
 * Add `neededTxInsForEndorserBlock`
 * Add `dijkstraAllTxIdsTx`
 * Add `EraEndorserBlockReBuilder` class and `DijkstraEra` instance

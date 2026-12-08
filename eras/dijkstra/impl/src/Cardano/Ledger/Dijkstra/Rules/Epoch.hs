@@ -50,9 +50,10 @@ import Cardano.Ledger.Conway.Rules (
   updateNumDormantEpochs,
  )
 import Cardano.Ledger.Conway.State
-import Cardano.Ledger.Dijkstra.Era (EPOCH, POOLREAP, SNAP)
+import Cardano.Ledger.Dijkstra.Era (EPOCH, POOLREAP, POOLUPDATE, SNAP)
 import Cardano.Ledger.Dijkstra.PParams (DijkstraEraPParams)
 import Cardano.Ledger.Dijkstra.Rules.PoolReap ()
+import Cardano.Ledger.Dijkstra.Rules.PoolUpdate ()
 import Cardano.Ledger.Dijkstra.Rules.Snap ()
 import Cardano.Ledger.Shelley.LedgerState (
   EpochState (..),
@@ -102,6 +103,10 @@ instance
   , Environment (EraRule "POOLREAP" era) ~ ()
   , State (EraRule "POOLREAP" era) ~ Shelley.ShelleyPoolreapState era
   , Signal (EraRule "POOLREAP" era) ~ EpochNo
+  , Embed (EraRule "POOLUPDATE" era) (EPOCH era)
+  , Environment (EraRule "POOLUPDATE" era) ~ ()
+  , State (EraRule "POOLUPDATE" era) ~ PState era
+  , Signal (EraRule "POOLUPDATE" era) ~ EpochNo
   , Embed (EraRule "RATIFY" era) (EPOCH era)
   , Environment (EraRule "RATIFY" era) ~ RatifyEnv era
   , GovState era ~ ConwayGovState era
@@ -135,6 +140,10 @@ epochTransition ::
   , Environment (EraRule "POOLREAP" era) ~ ()
   , State (EraRule "POOLREAP" era) ~ Shelley.ShelleyPoolreapState era
   , Signal (EraRule "POOLREAP" era) ~ EpochNo
+  , Embed (EraRule "POOLUPDATE" era) (EPOCH era)
+  , Environment (EraRule "POOLUPDATE" era) ~ ()
+  , State (EraRule "POOLUPDATE" era) ~ PState era
+  , Signal (EraRule "POOLUPDATE" era) ~ EpochNo
   , Embed (EraRule "RATIFY" era) (EPOCH era)
   , Environment (EraRule "RATIFY" era) ~ RatifyEnv era
   , State (EraRule "RATIFY" era) ~ RatifyState era
@@ -234,11 +243,19 @@ epochTransition = do
         setFreshDRepPulsingState currentEpochNo (msStakePoolDistr (ssStakeMark snapshots)) $
           epochState & esSnapshotsL .~ snapshots
 
+    -- Stake pools adopt their future parameters only after the mark snapshot
+    -- is taken, which gives their delegators an entire epoch to respond to
+    -- the changes, as the Shelley specification promises.
+    updatePools currentEpochNo =
+      esLStateL . lsCertStateL . certPStateL $ \pState ->
+        trans @(EraRule "POOLUPDATE" era) $ TRC ((), pState, currentEpochNo)
+
   TRC ((), epochState, currentEpochNo) <- judgmentContext
   reapPools currentEpochNo epochState
     >>= applyRatifyState currentEpochNo
     >>= hardFork
     >>= rotateSnapshots currentEpochNo
+    >>= updatePools currentEpochNo
 
 instance
   ( Era era
@@ -249,6 +266,15 @@ instance
   where
   wrapFailed = \case {}
   wrapEvent = PoolReapEvent
+
+instance
+  ( Era era
+  , STS (POOLUPDATE era)
+  ) =>
+  Embed (POOLUPDATE era) (EPOCH era)
+  where
+  wrapFailed = \case {}
+  wrapEvent = absurd
 
 instance
   ( EraTxOut era

@@ -36,7 +36,7 @@ spec :: forall era. DijkstraEraImp era => SpecWith (ImpInit (LedgerSpec era))
 spec = describe "EPOCH" $ do
   describe "Stake pools that re-register" $ do
     it
-      "adopt their new parameters at the next epoch boundary and are in the mark snapshot with them from that boundary"
+      "adopt their new parameters at the next epoch boundary and are in the mark snapshot with them from the one after"
       $ do
         pps <- registerFreshPool
         delegator <- delegateBillion (sppId pps)
@@ -52,14 +52,14 @@ spec = describe "EPOCH" $ do
         expectDelegatedToPool delegator (sppId newPps)
         expectKeysReleased pps
         expectKeysInUse newPps
-        expectMarkParams newPps
-        expectMarkOwners (sppId pps) (Set.singleton owner) (Coin 1_000_000_000)
+        expectMarkParams pps
+        expectMarkOwners (sppId pps) mempty mempty
         passEpoch
         expectMarkParams newPps
         expectMarkOwners (sppId pps) (Set.singleton owner) (Coin 1_000_000_000)
 
     it
-      "vote by default according to their new reward account from the next epoch boundary"
+      "vote by default according to their new reward account from the epoch boundary after the next one"
       $ do
         modifyPParams $ \pp ->
           pp
@@ -74,7 +74,7 @@ spec = describe "EPOCH" $ do
         submitTx_ $ regPoolTx pps {sppAccountAddress = accountAddress}
         _ <- submitGovAction $ NoConfidence (SJust committeeGovId)
         initialMembers <- getCommitteeMembers
-        passEpoch
+        passNEpochs 2
         getCommitteeMembers `shouldReturn` initialMembers
         passEpoch
         getCommitteeMembers `shouldReturn` mempty
@@ -93,6 +93,8 @@ spec = describe "EPOCH" $ do
       newKey <- blsKeyOf newPps
       submitTx_ $ regPoolTx newPps
       passEpoch
+      isSeatedInMark newKey `shouldReturn` False
+      passEpoch
       isSeatedInMark newKey `shouldReturn` True
       passEpoch
       isSeatedInMark newKey `shouldReturn` True
@@ -101,7 +103,7 @@ spec = describe "EPOCH" $ do
       expectActiveParams newPps
 
   describe "Stake pools that re-register and retire in the same epoch" $ do
-    it "retire with their new parameters at the next epoch boundary" $ do
+    it "retire with their active parameters at the next epoch boundary" $ do
       pps <- registerFreshPool
       delegator <- delegateBillion (sppId pps)
       passEpoch
@@ -113,8 +115,8 @@ spec = describe "EPOCH" $ do
       expectRetired (sppId pps)
       expectKeysReleased pps
       expectKeysReleased newPps
-      getAccountBalance (sppAccountAddress pps) `shouldReturn` mempty
-      getAccountBalance (sppAccountAddress newPps) `shouldReturn` deposit
+      getAccountBalance (sppAccountAddress pps) `shouldReturn` deposit
+      getAccountBalance (sppAccountAddress newPps) `shouldReturn` mempty
       expectNotDelegatedToAnyPool delegator
 
   describe "Stake pools that re-register, retire, or both, at the same epoch boundary" $ do

@@ -194,8 +194,9 @@ instance
 --
 -- The Dijkstra POOLREAP rule keeps these invariants at the epoch boundary: a
 -- pool whose future VRF or BLS key hash differs from its active one releases
--- the active one once the future parameters are adopted, and a retired pool
--- releases the key hashes it uses.
+-- the active one, which POOLUPDATE then replaces with the future one, and a
+-- retired pool releases the key hashes it uses, including those of its future
+-- parameters.
 poolTransition ::
   forall rule era.
   ( EraPParams era

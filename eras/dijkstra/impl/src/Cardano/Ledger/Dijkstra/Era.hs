@@ -24,6 +24,7 @@ module Cardano.Ledger.Dijkstra.Era (
   MEMPOOL,
   POOL,
   POOLREAP,
+  POOLUPDATE,
   SNAP,
   SUBCERT,
   SUBCERTS,
@@ -286,6 +287,10 @@ type instance EraRule "POOL" DijkstraEra = POOL DijkstraEra
 data POOLREAP era
 
 type instance EraRule "POOLREAP" DijkstraEra = POOLREAP DijkstraEra
+
+data POOLUPDATE era
+
+type instance EraRule "POOLUPDATE" DijkstraEra = POOLUPDATE DijkstraEra
 
 type instance EraRule "HARDFORK" DijkstraEra = Conway.HARDFORK DijkstraEra
 
