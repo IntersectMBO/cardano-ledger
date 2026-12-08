@@ -4,18 +4,21 @@
 
 *
 
-## 1.10.2.0
+## 1.11.0.0
 
 * Add `DecCBOR` and `EncCBOR` instances for `(LeiosVerificationKey pp)`
 * Add `serializeShortlived`
 * Change `decodeBytes` and `decodeByteArray` to accept only definite-length encodings, including starting with protocol version 12
 * Change `decodeBytes`, `decodeByteArray` and `decodeString` to reject indefinite-length encodings starting with protocol version 12
+* Change `decodeString` and the `DecCBOR` instance for `Text` to accept only definite-length encodings, including starting with protocol version 12
 * Add `decodeNonEmptyMapNoDuplicatesAnn`
 * Rename `decodeMapTraverse` to `decodeMapTraverseWithDuplicates`
 
 ### `testlib`
 
 * Add `Arbitrary` instance for `(LeiosVerificationKey pp)`
+* Remove `noTwiddle`
+* Remove the `heTwiddle` field from `HuddleEnv`, which is now a `newtype`
 
 ## 1.10.1.0
 
