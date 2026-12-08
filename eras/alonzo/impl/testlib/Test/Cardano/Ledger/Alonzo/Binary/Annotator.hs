@@ -171,19 +171,6 @@ deriving newtype instance (Era era, DecCBOR (NativeScript era)) => DecCBOR (Alon
 instance (AlonzoEraScript era, DecCBOR (NativeScript era)) => DecCBOR (AlonzoTxWitsRaw era) where
   decCBOR = decodeSparseKeyed TypeName [] emptyTxWitsRaw decoderByKey
     where
-      setDecoder :: (Ord a, DecCBOR a) => Decoder s (Set a)
-      setDecoder =
-        ifDecoderVersionAtLeast
-          (natVersion @9)
-          ( allowTag setTag
-              >> ifDecoderVersionAtLeast
-                (natVersion @12)
-                (decodeSetLikeEnforceNoDuplicates Set.insert (\s -> (length s, s)) decCBOR)
-                (Set.fromList . NE.toList <$> decodeNonEmptyList decCBOR)
-          )
-          (Set.fromList <$> decodeList decCBOR)
-      {-# INLINE setDecoder #-}
-
       addrWitsSetDecoder :: (Ord a, DecCBOR a) => Decoder s (Set a)
       addrWitsSetDecoder =
         do
@@ -210,7 +197,7 @@ instance (AlonzoEraScript era, DecCBOR (NativeScript era)) => DecCBOR (AlonzoTxW
           x <- nativeScriptsDecoder
           pure $ addScriptsTxWitsRaw x acc
         2 -> Just $ do
-          x <- setDecoder
+          x <- addrWitsSetDecoder
           pure $ acc {atwrBootAddrTxWits = x}
         3 -> Just $ do
           x <- alonzoPlutusScriptDecoder SPlutusV1
