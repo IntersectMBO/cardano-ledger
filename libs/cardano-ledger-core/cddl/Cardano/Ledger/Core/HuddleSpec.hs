@@ -27,8 +27,8 @@ import Cardano.Ledger.Huddle.Gen (
   MonadGen (choose),
   RuleTerm (..),
   arbitrary,
-  genArrayTerm,
   oneof,
+  twiddleArray,
   vectorOf,
  )
 import Codec.CBOR.Cuddle.Huddle as H
@@ -97,7 +97,7 @@ instance Era era => HuddleRule "unit_interval" era where
             , genUnitInterval64 (max64 - 1000) max64
             ]
         SingleTerm . TTagged 30
-          <$> genArrayTerm [TInteger $ toInteger n, TInteger $ toInteger d]
+          <$> twiddleArray [TInteger $ toInteger n, TInteger $ toInteger d]
 
 instance Era era => HuddleRule "nonnegative_interval" era where
   huddleRuleNamed pname p =
@@ -222,7 +222,6 @@ instance Era era => HuddleRule "address" era where
             pure $ packByteString slotNo <> packByteString txIx <> packByteString certIx
           _ -> pure mempty
         paymentCred <- genHash28
-        -- TODO use genBytesTerm once indefinite bytestring decoding has been fixed
         let bytesTerm = TBytes . BS.cons header $ paymentCred <> stakeCred
         pure $ SingleTerm bytesTerm
 
