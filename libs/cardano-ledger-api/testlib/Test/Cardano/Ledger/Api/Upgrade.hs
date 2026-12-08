@@ -36,7 +36,7 @@ import Data.Proxy (Proxy (..))
 import Data.Typeable (Typeable)
 import qualified Prettyprinter as Pretty
 import Test.Cardano.Ledger.Api.Arbitrary ()
-import Test.Cardano.Ledger.Binary.Cuddle (noTwiddle, specWithHuddle, toGenConfig)
+import Test.Cardano.Ledger.Binary.Cuddle (specWithHuddle, toGenConfig)
 import Test.Cardano.Ledger.Binary.RoundTrip
 import Test.Cardano.Ledger.Common
 import Test.Cardano.Ledger.Core.Arbitrary ()
@@ -163,7 +163,7 @@ nativeScriptUpgradeSpec =
       twiddleLists = \case
         TList ts -> elements [TList, TListI] <*> traverse twiddleLists ts
         t -> pure t
-   in specWithHuddle (collectFrom [HIRule nativeScriptRule]) . noTwiddle $
+   in specWithHuddle (collectFrom [HIRule nativeScriptRule]) $
         it ("upgradeScript preserves native scripts from " <> eraName @(PreviousEra era)) $ \env ->
           property $ do
             term <- runAntiGen $ runCBORGen (toGenConfig env) genNativeScript

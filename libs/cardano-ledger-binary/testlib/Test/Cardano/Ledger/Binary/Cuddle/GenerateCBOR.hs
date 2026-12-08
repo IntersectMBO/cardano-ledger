@@ -6,11 +6,11 @@ module Test.Cardano.Ledger.Binary.Cuddle.GenerateCBOR (
   generateCBORMain,
 ) where
 
-import Codec.CBOR.Cuddle.CBOR.Gen
+import Codec.CBOR.Cuddle.CBOR.Generator (generateFromName)
 import Codec.CBOR.Cuddle.CBOR.Validator
-import Codec.CBOR.Cuddle.CBOR.Validator.Trace
 import Codec.CBOR.Cuddle.CDDL
 import Codec.CBOR.Cuddle.CDDL.Custom.Generator
+import Codec.CBOR.Cuddle.CDDL.Custom.Validator (Evidenced (..), SValidity (..))
 import qualified Codec.CBOR.Cuddle.Huddle as Cuddle
 import Codec.CBOR.Cuddle.IndexMappable
 import qualified Codec.CBOR.Term as CBOR
@@ -125,7 +125,7 @@ generateCBORMain eraCDDLs = do
     Left err -> die $ "Failed to resolve CDDL: " <> err
     Right root -> do
       when (gcboBinary opts) $ hSetBinaryMode stdout True
-      let env = HuddleEnv {heTwiddle = True, heRoot = root}
+      let env = HuddleEnv root
           multipleRules = length (gcboRuleNames opts) > 1
       forM_ (gcboRuleNames opts) $ \ruleName -> do
         when (multipleRules && not (gcboBinary opts)) $
@@ -143,30 +143,33 @@ emitSample tries opts env ruleName sampleIx
       let cborGen = runCBORGen (toGenConfig env) (generateFromName (Name ruleName))
           gen = zapAntiGenResult (fromMaybe 0 (gcboZap opts)) cborGen
           retry = emitSample (tries + 1) opts env ruleName sampleIx
-      ZapResult {zrValue, zrZapped} <- case gcboSeed opts of
+      result <- case gcboSeed opts of
         Nothing -> generate gen
         Just seed -> pure $ unGen gen (mkQCGen (seed + sampleIx + gcboCount opts * tries)) 30
-      let
-        bs = CBOR.toStrictByteString (CBOR.encodeTerm zrValue)
-        outputBinary
-          | gcboBinary opts = BS.hPut stdout bs
-          | otherwise = BS8.putStrLn (Base16.encode bs)
-        validationResult = validateCBOR bs (Name ruleName) (mapIndex (heRoot env))
-      case gcboZap opts of
-        Just nZaps
-          | nZaps == 0 -> outputBinary
-          | zrZapped < nZaps ->
-              warn "Warning: not enough decision points for the zapper to zap, retrying" >> retry
-          | otherwise -> case validationResult of
-              Left (RuleDoesNotExist n) -> dieWithInfo $ "Failed to validate because rule does not exist: " <> show n
-              Left (LeftoverBytes _) ->
-                warn "Warning: leftover bytes after decoding generated CBOR, retrying" >> retry
-              Left (DecodingFailed e) ->
-                warn ("Warning: failed to decode generated CBOR, retrying (" <> show e <> ")") >> retry
-              Right (Evidenced SValid _) ->
-                warn "Warning: zapper failed to generate an invalid value, retrying" >> retry
-              Right (Evidenced SInvalid _) -> outputBinary
-        Nothing -> outputBinary
+      case zapLastValue result of
+        Nothing -> warn "Warning: failed to generate an initial value, retrying" >> retry
+        Just term -> do
+          let
+            bs = CBOR.toStrictByteString (CBOR.encodeTerm term)
+            outputBinary
+              | gcboBinary opts = BS.hPut stdout bs
+              | otherwise = BS8.putStrLn (Base16.encode bs)
+            validationResult = validateCBOR bs (Name ruleName) (mapIndex (heRoot env))
+          case gcboZap opts of
+            Just nZaps
+              | nZaps == 0 -> outputBinary
+              | successfulZapCount result < nZaps ->
+                  warn "Warning: not enough decision points for the zapper to zap, retrying" >> retry
+              | otherwise -> case validationResult of
+                  Left (RuleDoesNotExist n) -> dieWithInfo $ "Failed to validate because rule does not exist: " <> show n
+                  Left (LeftoverBytes _) ->
+                    warn "Warning: leftover bytes after decoding generated CBOR, retrying" >> retry
+                  Left (DecodingFailed e) ->
+                    warn ("Warning: failed to decode generated CBOR, retrying (" <> show e <> ")") >> retry
+                  Right (Evidenced SValid _) ->
+                    warn "Warning: zapper failed to generate an invalid value, retrying" >> retry
+                  Right (Evidenced SInvalid _) -> outputBinary
+            Nothing -> outputBinary
   where
     extraInfo = "\n(rule: " <> T.unpack ruleName <> ", index: " <> show sampleIx <> ")"
     warn msg
