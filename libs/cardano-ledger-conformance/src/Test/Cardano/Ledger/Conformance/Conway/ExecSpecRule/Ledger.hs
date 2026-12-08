@@ -14,6 +14,7 @@
 module Test.Cardano.Ledger.Conformance.Conway.ExecSpecRule.Ledger (ConwayLedgerTranslateContext (..)) where
 
 import Cardano.Ledger.BaseTypes (StrictMaybe)
+import Cardano.Ledger.Binary.Decoding (sizedSize)
 import Cardano.Ledger.Conway (ConwayEra)
 import Cardano.Ledger.Conway.Core (
   EraPParams (..),
@@ -24,6 +25,7 @@ import Cardano.Ledger.Conway.Core (
   EraTxWits (..),
   ScriptHash,
   TxLevel (..),
+  allSizedOutputsTxBodyF,
  )
 import Cardano.Ledger.Conway.Governance
 import qualified Cardano.Ledger.Conway.Rules as Conway
@@ -32,6 +34,8 @@ import qualified Cardano.Ledger.Shelley.Rules as Shelley
 import Control.State.Transition.Extended (TRC (..))
 import Data.Bifunctor (Bifunctor (..))
 import Data.Functor.Identity (Identity)
+import Data.Maybe (fromJust)
+import Data.Sequence.Strict (StrictSeq, (!?))
 import qualified Data.Text as T
 import GHC.Generics (Generic)
 import Lens.Micro
@@ -39,9 +43,7 @@ import qualified MAlonzo.Code.Ledger.Conway.Foreign.API as Agda
 import Test.Cardano.Ledger.Common (NFData, ToExpr)
 import Test.Cardano.Ledger.Conformance.Conway.ExecSpecRule.Utxow ()
 import Test.Cardano.Ledger.Conformance.Conway.SpecTranslate ()
-import Test.Cardano.Ledger.Conformance.Core.ExternalFunctions (
-  externalFunctions,
- )
+import qualified Test.Cardano.Ledger.Conformance.Core.ExternalFunctions as EF
 import Test.Cardano.Ledger.Conformance.ExecSpecRule (
   ExecSpecRule (..),
   ExecSpecTopLevelRule (..),
@@ -87,8 +89,16 @@ instance
   ) =>
   ToExpr (ConwayLedgerTranslateContext era)
 
+data ConwayLedgerExecContext era = ConwayLedgerExecContext {clecTxOutSizes :: StrictSeq Integer}
+  deriving (Generic)
+
+instance NFData (ConwayLedgerExecContext era)
+
+instance ToExpr (ConwayLedgerExecContext era)
+
 instance ExecSpecRule "LEDGER" ConwayEra where
   type TranslateContext "LEDGER" ConwayEra = ConwayLedgerTranslateContext ConwayEra
+  type ExecContext "LEDGER" ConwayEra = ConwayLedgerExecContext ConwayEra
 
   translateInputs (TRC (env, st, sig)) = do
     ConwayLedgerTranslateContext {..} <- askSpecTransM
@@ -97,9 +107,14 @@ instance ExecSpecRule "LEDGER" ConwayEra where
     agdaSig <- withCtxSpecTransM () $ toSpecRep sig
     pure $ SpecTRC agdaEnv agdaSt agdaSig
 
-  runAgdaRule _ trc =
-    let externalFunctions' = externalFunctions {Agda.extValidPlutusScript = Agda.isValid (strcSignal trc)}
-     in runFromAgdaFunction (Agda.ledgerStep externalFunctions') trc
+  runAgdaRule (ConwayLedgerExecContext {..}) trc =
+    runFromAgdaFunction (Agda.ledgerStep externalFunctions) trc
+    where
+      externalFunctions =
+        EF.externalFunctions
+          { Agda.extValidPlutusScript = Agda.isValid (strcSignal trc)
+          , Agda.extTxOutSize = \_ txout -> fromJust . (clecTxOutSizes !?) $ fromIntegral txout
+          }
 
   extraInfo
     globals
@@ -138,3 +153,14 @@ instance ExecSpecTopLevelRule "LEDGER" ConwayEra where
                     }
               }
         }
+
+  mkRuleExecContext (TRC (_, _, signal)) =
+    let tx :: Tx TopTx ConwayEra
+        tx = signal ^. txStAnnTxG
+        txBody :: TxBody TopTx ConwayEra
+        txBody = tx ^. bodyTxL
+        txOuts = txBody ^. allSizedOutputsTxBodyF
+     in pure
+          ConwayLedgerExecContext
+            { clecTxOutSizes = fmap (fromIntegral . sizedSize) txOuts
+            }

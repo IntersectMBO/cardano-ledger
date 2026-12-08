@@ -18,7 +18,11 @@ import Cardano.Ledger.Alonzo.Plutus.Context (ContextError)
 import Cardano.Ledger.Alonzo.Scripts (AsItem)
 import Cardano.Ledger.Alonzo.Tx (AlonzoEraTx)
 import Cardano.Ledger.BaseTypes (Globals (networkId), Network, StrictMaybe)
-import Cardano.Ledger.Conway.Core (
+import Cardano.Ledger.Binary.Decoding (sizedSize)
+import Cardano.Ledger.Conway.Governance
+import qualified Cardano.Ledger.Conway.Rules as Conway
+import Cardano.Ledger.Dijkstra (DijkstraEra)
+import Cardano.Ledger.Dijkstra.Core (
   EraPParams (..),
   EraTx (..),
   EraTxAuxData (..),
@@ -30,17 +34,24 @@ import Cardano.Ledger.Conway.Core (
   SubTx,
   TxCert,
   TxLevel (..),
+  allSizedOutputsTxBodyF,
+  subTransactionsTxBodyL,
+  txIdTx,
  )
-import Cardano.Ledger.Conway.Governance
-import qualified Cardano.Ledger.Conway.Rules as Conway
-import Cardano.Ledger.Dijkstra (DijkstraEra)
 import Cardano.Ledger.Dijkstra.Tx (DijkstraStAnnTx (..))
 import Cardano.Ledger.Shelley.LedgerState
 import qualified Cardano.Ledger.Shelley.Rules as Shelley
 import Cardano.Ledger.State (ScriptsNeeded, ScriptsProvided)
+import Cardano.Ledger.TxIn (TxId)
 import Control.DeepSeq (deepseq, rnf)
 import Control.State.Transition.Extended (TRC (..))
+import Data.Either (fromRight)
 import Data.Functor.Identity (Identity)
+import Data.Map (Map)
+import qualified Data.Map as Map
+import Data.Maybe (fromMaybe)
+import Data.OMap.Strict (toMap)
+import Data.Sequence.Strict (StrictSeq, (!?))
 import qualified Data.TreeDiff.OMap as OMap
 import GHC.Generics (Generic)
 import Lens.Micro
@@ -48,9 +59,7 @@ import Lens.Micro.Mtl (use)
 import qualified MAlonzo.Code.Ledger.Dijkstra.Foreign.API as Agda
 import qualified Test.Cardano.Ledger.Binary.TreeDiff as TD
 import Test.Cardano.Ledger.Common (NFData, ToExpr (..))
-import Test.Cardano.Ledger.Conformance.Core.ExternalFunctions (
-  externalFunctions,
- )
+import qualified Test.Cardano.Ledger.Conformance.Core.ExternalFunctions as EF
 import Test.Cardano.Ledger.Conformance.Dijkstra.SpecTranslate ()
 import Test.Cardano.Ledger.Conformance.ExecSpecRule (
   ExecSpecRule (..),
@@ -61,6 +70,7 @@ import Test.Cardano.Ledger.Conformance.ExecSpecRule (
 import Test.Cardano.Ledger.Conformance.SpecTranslate (
   SpecTranslate (..),
   askSpecTransM,
+  runSpecTransM,
   withCtxSpecTransM,
   withSpecTransM,
  )
@@ -98,6 +108,13 @@ instance
   , ToExpr (CertState era)
   ) =>
   ToExpr (DijkstraLedgerTranslateContext era)
+
+data DijkstraLedgerExecContext era = DijkstraLedgerExecContext {dlecTxOutSizes :: Map Integer (StrictSeq Integer)}
+  deriving (Generic)
+
+instance NFData (DijkstraLedgerExecContext era)
+
+instance ToExpr (DijkstraLedgerExecContext era)
 
 -- | Note: 'TxInfoResult' is forced only to WHNF since it contains thunks/functions
 -- (via 'PlutusTxInfoResult') that cannot be fully evaluated.
@@ -206,6 +223,7 @@ instance
 
 instance ExecSpecRule "LEDGER" DijkstraEra where
   type TranslateContext "LEDGER" DijkstraEra = DijkstraLedgerTranslateContext DijkstraEra
+  type ExecContext "LEDGER" DijkstraEra = DijkstraLedgerExecContext DijkstraEra
 
   translateInputs (TRC (env, st, sig)) = do
     DijkstraLedgerTranslateContext {..} <- askSpecTransM
@@ -216,9 +234,18 @@ instance ExecSpecRule "LEDGER" DijkstraEra where
 
   translateOutput _ = withSpecTransM dltcNetworkId . toSpecRep
 
-  runAgdaRule _ trc =
-    let externalFunctions' = externalFunctions {Agda.extValidPlutusScript = Agda.txtopIsValid (strcSignal trc)}
-     in runFromAgdaFunction (Agda.ledgerStep externalFunctions') trc
+  runAgdaRule (DijkstraLedgerExecContext {..}) trc =
+    runFromAgdaFunction (Agda.ledgerStep externalFunctions) trc
+    where
+      externalFunctions =
+        EF.externalFunctions
+          { Agda.extValidPlutusScript = Agda.txtopIsValid (strcSignal trc)
+          , Agda.extTxOutSize =
+              \txid txout ->
+                fromMaybe
+                  (error $ "extTxOutSize: missing size of " ++ show (txid, txout))
+                  (Map.lookup txid dlecTxOutSizes >>= (!? fromIntegral txout))
+          }
 
 instance ExecSpecTopLevelRule "LEDGER" DijkstraEra where
   mkRuleTranslateContext (TRC (env, LedgerStateWithLimits state _, signal)) = do
@@ -241,3 +268,22 @@ instance ExecSpecTopLevelRule "LEDGER" DijkstraEra where
               }
         , dltcNetworkId = netId
         }
+  mkRuleExecContext (TRC (_, _, signal)) =
+    let tx :: Tx TopTx DijkstraEra
+        tx = signal ^. txStAnnTxG
+     in pure
+          DijkstraLedgerExecContext
+            { dlecTxOutSizes =
+                Map.insert
+                  (transTxId (txIdTx tx))
+                  (txOutSizes tx)
+                  (Map.mapKeys transTxId . Map.map txOutSizes . toMap $ tx ^. bodyTxL . subTransactionsTxBodyL)
+            }
+    where
+      txOutSizes :: Tx l DijkstraEra -> StrictSeq Integer
+      txOutSizes tx = fmap (fromIntegral . sizedSize) (tx ^. bodyTxL . allSizedOutputsTxBodyF)
+
+      transTxId :: TxId -> Integer
+      transTxId txid =
+        fromRight (error "Error translating txid") $
+          runSpecTransM @DijkstraEra () (toSpecRep txid)
