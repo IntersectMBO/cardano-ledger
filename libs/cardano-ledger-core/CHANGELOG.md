@@ -2,6 +2,8 @@
 
 ## 1.24.0.0
 
+* Make `neededTxInsForBlock` ignore `TxIn`s produced by sub-transactions
+* Add `neededTxIns` and `allTxIdsTx`
 * Add `Storable` instance for `SafeHash`
 * Add `SafeToHash (TxWits era)` superclass constraint to `EraTxWits` type class
 * Add `originalBytesSize32` to `Cardano.Ledger.Hashes`

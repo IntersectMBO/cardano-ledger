@@ -225,6 +225,10 @@ class
   -- starting with Babbage era it will also include reference inputs.
   allInputsTxBodyF :: SimpleGetter (TxBody TopTx era) (Set TxIn)
 
+  -- | All `TxId` from the transaction. Prior to Dijkstra it will always be a singleton, since
+  -- it is only the Nested Transactions that make many `TxId`s per transaction possible.
+  allTxIdsTx :: Tx TopTx era -> Set TxId
+
 class
   ( EraTxOut era
   , EraTxCert era

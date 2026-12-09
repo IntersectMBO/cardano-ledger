@@ -35,6 +35,7 @@ import Cardano.Ledger.Shelley.Tx (
  )
 import Control.DeepSeq (NFData)
 import Data.Aeson (FromJSON (..), ToJSON (..))
+import qualified Data.Set as Set
 import GHC.Generics (Generic)
 import Lens.Micro (Lens', lens, to)
 import NoThunks.Class (NoThunks)
@@ -78,6 +79,9 @@ instance EraTx MaryEra where
 
   allInputsTxBodyF = inputsTxBodyL
   {-# INLINEABLE allInputsTxBodyF #-}
+
+  allTxIdsTx = Set.singleton . txIdTx
+  {-# INLINE allTxIdsTx #-}
 
 instance EqRaw (Tx t MaryEra) where
   eqRaw = shelleyTxEqRaw

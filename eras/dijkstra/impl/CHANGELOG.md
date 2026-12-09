@@ -2,6 +2,7 @@
 
 ## 0.6.0.0
 
+* Add `dijkstraAllTxIdsTx`
 * Add `EraEndorserBlockReBuilder` class and `DijkstraEra` instance
 * Add `EbReBuilderState`, `EbReBuilderResult`, `EbReBuilderInitError`, `EbReBuilderError` and `EbReBuilderFinalizerError`
 * Add `reBuildFullEndorserBlock` and `FullEbReBuilderError`

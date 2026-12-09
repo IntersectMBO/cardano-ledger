@@ -40,7 +40,7 @@ import Cardano.Ledger.Shelley.Tx (
  )
 import Control.DeepSeq (NFData)
 import Data.Aeson (FromJSON (..), ToJSON (..))
-import qualified Data.Set as Set (map)
+import qualified Data.Set as Set
 import GHC.Generics (Generic)
 import Lens.Micro (Lens', lens, to, (^.))
 import NoThunks.Class (NoThunks)
@@ -81,6 +81,9 @@ instance EraTx AllegraEra where
 
   allInputsTxBodyF = inputsTxBodyL
   {-# INLINEABLE allInputsTxBodyF #-}
+
+  allTxIdsTx = Set.singleton . txIdTx
+  {-# INLINE allTxIdsTx #-}
 
 instance HasEraTxLevel Tx AllegraEra where
   toSTxLevel (MkAllegraTx ShelleyTx {}) = STopTxOnly @AllegraEra

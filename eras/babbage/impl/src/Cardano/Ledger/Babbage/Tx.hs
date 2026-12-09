@@ -30,6 +30,7 @@ import Cardano.Ledger.MempoolTx.Internal (MempoolTx (UnsafeMkMempoolTx), unwrapM
 import Control.DeepSeq (NFData)
 import Data.Aeson (FromJSON (..), ToJSON (..))
 import qualified Data.Map.Strict as Map
+import qualified Data.Set as Set
 import GHC.Generics (Generic)
 import Lens.Micro (Lens', lens, to)
 import NoThunks.Class (NoThunks)
@@ -71,6 +72,9 @@ instance EraTx BabbageEra where
 
   allInputsTxBodyF = babbageAllInputsTxBodyF
   {-# INLINE allInputsTxBodyF #-}
+
+  allTxIdsTx = Set.singleton . txIdTx
+  {-# INLINE allTxIdsTx #-}
 
 instance EqRaw (Tx l BabbageEra) where
   eqRaw = alonzoTxEqRaw

@@ -33,6 +33,7 @@ module Cardano.Ledger.Dijkstra.Tx (
   toCBORForBlockInclusion,
   refScriptsSizeDijkstraStAnnTx,
   exUnitsDijkstraStAnnTx,
+  dijkstraAllTxIdsTx,
 ) where
 
 import Cardano.Ledger.Allegra.TxBody (AllegraEraTxBody (..), StrictMaybe)
@@ -91,11 +92,13 @@ import Cardano.Ledger.Plutus (Language, PlutusWithContext)
 import Cardano.Ledger.Plutus.ExUnits (ExUnits)
 import Cardano.Ledger.Shelley.Tx (shelleyTxEqRaw)
 import Cardano.Ledger.State
+import Cardano.Ledger.TxIn (TxId)
 import Control.DeepSeq (NFData (..), deepseq)
 import Data.Aeson (FromJSON (..), ToJSON (..), withObject, (.:), (.=))
 import qualified Data.Aeson as Aeson
 import Data.List.NonEmpty (NonEmpty)
 import qualified Data.Map.Strict as Map
+import qualified Data.OMap.Strict as OMap
 import Data.Set (Set)
 import qualified Data.Set as Set
 import Data.Typeable (Typeable)
@@ -338,6 +341,16 @@ instance EraTx DijkstraEra where
 
   allInputsTxBodyF = dijkstraAllInputsTxBodyF
   {-# INLINE allInputsTxBodyF #-}
+
+  allTxIdsTx = dijkstraAllTxIdsTx
+  {-# INLINE allTxIdsTx #-}
+
+dijkstraAllTxIdsTx ::
+  (EraTx era, DijkstraEraTxBody era) =>
+  Tx TopTx era -> Set TxId
+dijkstraAllTxIdsTx tx =
+  Set.insert (txIdTx tx) $ Map.keysSet (OMap.toMap (tx ^. bodyTxL . subTransactionsTxBodyL))
+{-# INLINE dijkstraAllTxIdsTx #-}
 
 bodyDijkstraTxL :: EraTx era => Lens' (DijkstraTx l era) (TxBody l era)
 bodyDijkstraTxL =

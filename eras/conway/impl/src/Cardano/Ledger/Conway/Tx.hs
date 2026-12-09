@@ -53,6 +53,7 @@ import Cardano.Ledger.Val (Val (..))
 import Control.DeepSeq (NFData)
 import Data.Aeson (FromJSON (..), ToJSON (..))
 import qualified Data.Map.Strict as Map
+import qualified Data.Set as Set
 import Data.Word (Word32)
 import GHC.Generics (Generic)
 import GHC.Stack
@@ -96,6 +97,9 @@ instance EraTx ConwayEra where
 
   allInputsTxBodyF = babbageAllInputsTxBodyF
   {-# INLINE allInputsTxBodyF #-}
+
+  allTxIdsTx = Set.singleton . txIdTx
+  {-# INLINE allTxIdsTx #-}
 
 instance EqRaw (Tx l ConwayEra) where
   eqRaw = alonzoTxEqRaw

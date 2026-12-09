@@ -1,3 +1,4 @@
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE ConstraintKinds #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE DeriveAnyClass #-}
@@ -30,6 +31,7 @@ module Cardano.Ledger.Block (
   PraosEraBlockHeader (..),
   LeiosEraBlockHeader (..),
   BlockHeaderVersionInfo (..),
+  neededTxIns,
   neededTxInsForBlock,
   EbReferencesAnnouncement (..),
   ebReferencesAnnouncementHashL,
@@ -49,7 +51,7 @@ import Cardano.Ledger.TxIn (TxIn (..))
 import Cardano.Slotting.Slot (SlotNo)
 import Control.DeepSeq (NFData)
 import Data.Aeson (ToJSON, (.=))
-import Data.Foldable (toList)
+import qualified Data.Foldable as F (foldl')
 import Data.Set (Set)
 import qualified Data.Set as Set
 import Data.Word (Word32)
@@ -110,12 +112,24 @@ neededTxInsForBlock ::
   EraBlockBody era =>
   Block h era ->
   Set TxIn
-neededTxInsForBlock Block {blockBody} = Set.filter isNotNewInput allTxIns
+neededTxInsForBlock Block {blockBody} = neededTxIns (blockBody ^. txSeqBlockBodyL)
+{-# INLINE neededTxInsForBlock #-}
+
+-- | Find all the unique `TxIn`s that are needed by the supplied transaction(s), excluding ones that
+-- are produced by preceding transactions.
+neededTxIns ::
+  (EraTx era, Foldable f) =>
+  f (Tx TopTx era) ->
+  Set TxIn
+neededTxIns = fst . F.foldl' accTxIns (Set.empty, Set.empty)
   where
-    txBodies = map (^. bodyTxL) $ toList $ blockBody ^. txSeqBlockBodyL
-    allTxIns = Set.unions $ map (^. allInputsTxBodyF) txBodies
-    newTxIds = Set.fromList $ map txIdTxBody txBodies
-    isNotNewInput (TxIn txId _) = txId `Set.notMember` newTxIds
+    accTxIns (!txIns, !txIds) tx =
+      let newTxIds = txIds `Set.union` allTxIdsTx tx
+          -- The only reason why we look into `newTxIds` instead of `txIds` is for the sake of an
+          -- unlikely forward compatibility to allow spending outputs created in the same transaction
+          isNotNewInput (TxIn txId _) = txId `Set.notMember` newTxIds
+          newTxIns = txIns `Set.union` Set.filter isNotNewInput (tx ^. bodyTxL . allInputsTxBodyF)
+       in (newTxIns, newTxIds)
 
 data TPraosBbodySignal era
   = forall h. (TPraosEraBlockHeader h era, EraBlockHeader h era) => TPraosBbodySignal (Block h era)
