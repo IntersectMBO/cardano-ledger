@@ -359,6 +359,12 @@ instance ToExpr (EbExUnitsTooBig era)
 
 instance ToExpr (EbRefScriptsSizeTooBig era)
 
+instance ToExpr (EbTxsCountMismatch era)
+
+instance ToExpr (EbTxHashMismatch era)
+
+instance ToExpr (EbTxSizeMismatch era)
+
 instance
   ToExpr (PredicateFailure (EraRule "EBLEDGERS" era)) =>
   ToExpr (EbPredFailure era)
