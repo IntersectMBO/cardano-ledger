@@ -39,8 +39,11 @@ module Test.Cardano.Ledger.Dijkstra.ImpTest (
   submitEndorserBlock,
   submitFailingEndorserBlock,
   makeEndorserBlock,
+  makeEndorserBlockFrom,
+  makeSimpleEndorserBlock,
   mkEbReferencesAnnouncement,
   announceEndorserBlock,
+  announceEndorserBlockWith,
 ) where
 
 import Cardano.Base.Typeable (Typeable)
@@ -803,6 +806,28 @@ makeEndorserBlock txs = do
       & transactionsEndorserBlockL .~ EbTransactions txs
       & referencesEndorserBlockL .~ EbReferences refs
 
+-- | Makes an endorser block of the transactions the action submits. The state is restored
+-- afterwards, so the transactions are valid on top of the current state, but not yet applied.
+makeEndorserBlockFrom ::
+  ( DijkstraEraImp era
+  , HashAnnotated (Tx TopTx era) EraIndependentTx
+  ) =>
+  ImpTestM era () ->
+  ImpTestM era (EndorserBlock era)
+makeEndorserBlockFrom act =
+  simulateThenRestore $ impRecordSubmittedTxs act >>= makeEndorserBlock
+
+-- | Like `makeEndorserBlockFrom`, but the transactions are a given number of basic ones, each made valid and
+-- distinct by the fixup.
+makeSimpleEndorserBlock ::
+  ( DijkstraEraImp era
+  , HashAnnotated (Tx TopTx era) EraIndependentTx
+  ) =>
+  Int ->
+  ImpTestM era (EndorserBlock era)
+makeSimpleEndorserBlock n =
+  makeEndorserBlockFrom . replicateM_ n . submitTx_ $ mkBasicTx mkBasicTxBody
+
 mkEbReferencesAnnouncement :: EraEndorserBlock era => EndorserBlock era -> EbReferencesAnnouncement
 mkEbReferencesAnnouncement eb =
   EbReferencesAnnouncement
@@ -812,14 +837,24 @@ mkEbReferencesAnnouncement eb =
   where
     references = eb ^. referencesEndorserBlockL
 
+-- | Submits an empty block that announces the endorser block.
 announceEndorserBlock ::
   ( HasCallStack
   , DijkstraEraImp era
   ) =>
   EndorserBlock era ->
   ImpTestM era (Block TestBlockHeader era)
-announceEndorserBlock eb = do
+announceEndorserBlock = announceEndorserBlockWith . mkEbReferencesAnnouncement
+
+-- | Submits an empty block that carries the given announcement.
+announceEndorserBlockWith ::
+  ( HasCallStack
+  , DijkstraEraImp era
+  ) =>
+  EbReferencesAnnouncement ->
+  ImpTestM era (Block TestBlockHeader era)
+announceEndorserBlockWith announcement = do
   tickToCurSlot
   withTxsInModifiedBlock
-    (ebReferencesAnnouncementBlockHeaderL .~ SJust (mkEbReferencesAnnouncement eb))
+    (ebReferencesAnnouncementBlockHeaderL .~ SJust announcement)
     (pure ())

@@ -16,7 +16,6 @@ import Cardano.Ledger.Block (
   ebReferencesAnnouncementSizeL,
   slotNoBlockHeaderL,
  )
-import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Dijkstra (
   DijkstraApplyBlock (..),
   InvalidEndorserBlockReferences (..),
@@ -50,7 +49,6 @@ import Cardano.Ledger.Shelley.LedgerState (
  )
 import Cardano.Ledger.Shelley.Scripts (pattern RequireSignature)
 import Cardano.Ledger.State (CanGetUTxO (..), EbAnnouncement (..))
-import Cardano.Ledger.Tools (ensureMinCoinTxOut)
 import Control.Exception (evaluate)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.State.Strict (MonadState (..), gets)
@@ -72,27 +70,14 @@ spec ::
 spec = describe "EB" $ do
   describe "Applying EB" $ do
     let
-      genSimpleTx :: ImpTestM era (AnyLevelTx era)
-      genSimpleTx = do
-        pp <- getsPParams id
-        addr <- freshKeyAddr_
-        amnt <- inject . Coin <$> choose (100, 1000000000)
-        pure $
-          AnyLevelTx $
-            mkBasicTx @era mkBasicTxBody
-              & bodyTxL . outputsTxBodyL .~ [ensureMinCoinTxOut pp $ mkBasicTxOut addr amnt]
-
-      submitSimpleTxs :: Int -> ImpTestM era ()
-      submitSimpleTxs n = replicateM_ n $ do
-        AnyLevelTx tx <- genSimpleTx
-        submitAnyTx tx
-
       genRBandEB = simulateThenRestore $ do
         nBlockTxs <- choose (0, 10)
-        blockTxs <- impRecordSubmittedTxs $ submitSimpleTxs nBlockTxs
+        blockTxs <-
+          impRecordSubmittedTxs $
+            replicateM_ nBlockTxs $
+              submitAnyTx_ (mkBasicTx mkBasicTxBody)
         nEbTxs <- choose (1, 100)
-        ebTxs <- impRecordSubmittedTxs $ submitSimpleTxs nEbTxs
-        eb <- makeEndorserBlock ebTxs
+        eb <- makeSimpleEndorserBlock nEbTxs
         pure (blockTxs, eb)
 
       submitAnnouncingRB blockTxs announcement = do
@@ -164,10 +149,12 @@ spec = describe "EB" $ do
           EbTxsSizeTooBig Mismatch {mismatchSupplied = txsSize, mismatchExpected = maxTxsSize}
 
       makeAnnouncedEbFrom txsAction = do
-        eb <- simulateThenRestore $ impRecordSubmittedTxs txsAction >>= makeEndorserBlock
+        eb <- makeEndorserBlockFrom txsAction
         eb <$ announceEndorserBlock eb
 
-      makeAnnouncedSimpleEb = choose (2, 10) >>= makeAnnouncedEbFrom . submitSimpleTxs
+      makeAnnouncedSimpleEb = do
+        eb <- choose (2, 10) >>= makeSimpleEndorserBlock
+        eb <$ announceEndorserBlock eb
 
       expectEbLimit ::
         EndorserBlock era ->

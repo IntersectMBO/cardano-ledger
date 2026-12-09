@@ -83,20 +83,20 @@ spec = describe "BBODY" $ do
 
     it "Records the announcement made in the block header" $ do
       ebRefsAnn <- arbitrary
-      block <- withTxsInModifiedBlock (announceEb ebRefsAnn) (pure ())
+      block <- announceEndorserBlockWith ebRefsAnn
       expectLastEbAnnouncement block ebRefsAnn
 
     it "Replaces it with a newer announcement" $ do
       ebRefsAnn1 <- arbitrary
-      _ <- withTxsInModifiedBlock (announceEb ebRefsAnn1) (pure ())
+      _ <- announceEndorserBlockWith ebRefsAnn1
       passTick
       ebRefsAnn2 <- arbitrary
-      block2 <- withTxsInModifiedBlock (announceEb ebRefsAnn2) (pure ())
+      block2 <- announceEndorserBlockWith ebRefsAnn2
       expectLastEbAnnouncement block2 ebRefsAnn2
 
     it "Clears it when a later block announces nothing" $ do
       ebRefsAnn <- arbitrary
-      block <- withTxsInModifiedBlock (announceEb ebRefsAnn) (pure ())
+      block <- announceEndorserBlockWith ebRefsAnn
       expectLastEbAnnouncement block ebRefsAnn
       passTick
       withTxsInBlock_ (pure ())
