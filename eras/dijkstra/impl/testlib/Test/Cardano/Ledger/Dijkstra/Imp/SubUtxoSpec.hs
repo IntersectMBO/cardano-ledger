@@ -8,11 +8,13 @@
 
 module Test.Cardano.Ledger.Dijkstra.Imp.SubUtxoSpec (spec) where
 
+import Cardano.Ledger.Alonzo.Scripts
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Coin
 import Cardano.Ledger.Core
 import Cardano.Ledger.Dijkstra.Core
 import Cardano.Ledger.Dijkstra.Rules
+import Cardano.Ledger.Plutus
 import Cardano.Ledger.Tools
 import Cardano.Ledger.TxIn
 import Control.Monad.State (gets)
@@ -26,6 +28,7 @@ import qualified Data.Set.NonEmpty as NES
 import Lens.Micro ((&), (.~), (<>~), (^.))
 import Test.Cardano.Ledger.Dijkstra.ImpTest
 import Test.Cardano.Ledger.Imp.Common
+import Test.Cardano.Ledger.Plutus.Examples
 
 spec :: forall era. DijkstraEraImp era => SpecWith (ImpInit (LedgerSpec era))
 spec = describe "SUBUTXO" $ do
@@ -164,6 +167,25 @@ spec = describe "SUBUTXO" $ do
           , mkBasicTx $ mkBasicTxBody & referenceInputsTxBodyL .~ [txIn]
           ]
       getUTxO >>= (`expectUTxOContent` [(txIn, isNothing)])
+
+    describe "spending a collateral input in a sub-tx" $ do
+      it "in a transaction without phase-2 scripts" $ do
+        txIn <- freshFundedTxIn
+        submitTx_ $
+          mkTopTxWithSubTxs [mkBasicTx $ mkBasicTxBody & inputsTxBodyL .~ [txIn]]
+            & bodyTxL . collateralInputsTxBodyL .~ [txIn]
+
+      describe "in a phase-2 invalid transaction" $
+        forM_ (eraLanguages @era) $ \lang ->
+          withSLanguage lang $ \slang ->
+            it (show lang) $ do
+              txIn <- freshKeyAddr_ >>= flip sendCoinTo (Coin 3_000_000)
+              txInScript <- produceScript . hashPlutusScript $ alwaysFailsWithDatum slang
+              let tx =
+                    mkTopTxWithSubTxs [mkBasicTx $ mkBasicTxBody & inputsTxBodyL .~ [txIn]]
+                      & bodyTxL . inputsTxBodyL .~ [txInScript]
+                      & bodyTxL . collateralInputsTxBodyL .~ [txIn]
+              submitPhase2Invalid_ tx
 
   describe "SubOutputBootAddrAttrsTooBig" $ do
     it "an output to a bootstrap address whose attributes exceed the limit" $ do
