@@ -67,6 +67,7 @@ import qualified Data.Aeson as Aeson
 import qualified Data.ByteString.Lazy as LBS
 import Data.Functor.Classes (Eq1 (..))
 import Data.Maybe.Strict (StrictMaybe (..))
+import qualified Data.Set as Set
 import Data.Typeable
 import Data.Word (Word32)
 import GHC.Generics (Generic)
@@ -237,6 +238,9 @@ instance EraTx ShelleyEra where
 
   allInputsTxBodyF = inputsTxBodyL
   {-# INLINE allInputsTxBodyF #-}
+
+  allTxIdsTx = Set.singleton . txIdTx
+  {-# INLINE allTxIdsTx #-}
 
 shelleyTxEqRaw :: EraTx era => Tx l era -> Tx l era -> Bool
 shelleyTxEqRaw tx1 tx2 =
