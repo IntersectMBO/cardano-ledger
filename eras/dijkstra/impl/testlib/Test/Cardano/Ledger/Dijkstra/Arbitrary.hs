@@ -250,6 +250,12 @@ deriving newtype instance Arbitrary (EbExUnitsTooBig era)
 
 deriving newtype instance Arbitrary (EbRefScriptsSizeTooBig era)
 
+deriving newtype instance Arbitrary (EbTxsCountMismatch era)
+
+deriving newtype instance Arbitrary (EbTxHashMismatch era)
+
+deriving newtype instance Arbitrary (EbTxSizeMismatch era)
+
 instance
   ( Era era
   , Arbitrary (PredicateFailure (EraRule "UTXOW" era))

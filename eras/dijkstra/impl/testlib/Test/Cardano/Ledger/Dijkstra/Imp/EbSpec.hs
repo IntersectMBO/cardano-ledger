@@ -38,6 +38,9 @@ import Cardano.Ledger.Dijkstra.Rules (
   EbExUnitsTooBig (..),
   EbRefScriptsSizeTooBig (..),
   EbReferencesSizeTooBig (..),
+  EbTxHashMismatch (..),
+  EbTxSizeMismatch (..),
+  EbTxsCountMismatch (..),
   EbTxsSizeTooBig (..),
   EbWasNotAnnounced (..),
  )
@@ -56,6 +59,7 @@ import Control.Monad.IO.Class (liftIO)
 import Control.Monad.State.Strict (MonadState (..), gets)
 import Control.State.Transition.Extended (SingEP (..), ValidationPolicy (..))
 import Data.Foldable (toList)
+import qualified Data.SimpleOMap.Strict as OMap
 import Data.Word (Word32)
 import Lens.Micro (Lens', (&), (.~), (^.))
 import Test.Cardano.Ledger.BlockHeader (TestBlockHeader)
@@ -168,6 +172,24 @@ spec = describe "EB" $ do
         eb <$ announceEndorserBlock eb
 
       makeAnnouncedSimpleEb = choose (2, 10) >>= makeAnnouncedEbFrom . submitSimpleTxs
+
+      makeSimpleEb = do
+        nEbTxs <- choose (2, 10)
+        simulateThenRestore $ impRecordSubmittedTxs (submitSimpleTxs nEbTxs) >>= makeEndorserBlock
+
+      mapEbReferences f eb =
+        eb
+          & referencesEndorserBlockL
+            .~ mkEbReferences
+              (OMap.fromFoldable . f . OMap.assocList $ eb ^. referencesEndorserBlockL . txRefsEbReferencesG)
+
+      modifyEbReferenceAt txIx f =
+        mapEbReferences $ zipWith (\ix txRef -> if ix == txIx then f txRef else txRef) [minBound ..]
+
+      chooseEbTx eb = do
+        i <- choose (0, length (endorsedTxs eb) - 1)
+        tx : _ <- pure . drop i $ endorsedTxs eb
+        pure (TxIx $ fromIntegral i, tx)
 
       expectEbLimit ::
         EndorserBlock era ->
@@ -313,3 +335,40 @@ spec = describe "EB" $ do
       zeroLimitUTxO <- (^. utxoG) <$> applyEbWithoutValidation eb
       impAnn "Apply EB without validation, ignoring the limit" $
         zeroLimitUTxO `shouldBeExpr` allTxsUTxO
+    it "Fails when an EB transaction does not match the hash of its reference" $ do
+      eb <- makeSimpleEb
+      (txIx, tx) <- chooseEbTx eb
+      wrongHash <- arbitrary
+      let tamperedEb = modifyEbReferenceAt txIx (\(_, txSize) -> (wrongHash, txSize)) eb
+      _ <- announceEndorserBlock tamperedEb
+      impAnn "Submit EB" $
+        submitFailingEndorserBlock
+          tamperedEb
+          [ injectEbFailure $
+              EbTxHashMismatch
+                (txIx, Mismatch {mismatchSupplied = hashAnnotated tx, mismatchExpected = wrongHash})
+          ]
+    it "Fails when an EB transaction does not match the size of its reference" $ do
+      eb <- makeSimpleEb
+      (txIx, tx) <- chooseEbTx eb
+      let txSize = originalBytesSize32 tx
+          tamperedEb = modifyEbReferenceAt txIx (\(txHash, _) -> (txHash, txSize + 1)) eb
+      _ <- announceEndorserBlock tamperedEb
+      impAnn "Submit EB" $
+        submitFailingEndorserBlock
+          tamperedEb
+          [ injectEbFailure $
+              EbTxSizeMismatch
+                (txIx, Mismatch {mismatchSupplied = txSize, mismatchExpected = txSize + 1})
+          ]
+    it "Fails when the EB transactions do not match the number of references" $ do
+      eb <- makeSimpleEb
+      let nEbTxs = length $ endorsedTxs eb
+          tamperedEb = mapEbReferences (take $ nEbTxs - 1) eb
+      _ <- announceEndorserBlock tamperedEb
+      impAnn "Submit EB" $
+        submitFailingEndorserBlock
+          tamperedEb
+          [ injectEbFailure $
+              EbTxsCountMismatch Mismatch {mismatchSupplied = nEbTxs, mismatchExpected = nEbTxs - 1}
+          ]

@@ -231,6 +231,9 @@ class
   , InjectRuleFailure "EB" EbTxsSizeTooBig era
   , InjectRuleFailure "EB" EbExUnitsTooBig era
   , InjectRuleFailure "EB" EbRefScriptsSizeTooBig era
+  , InjectRuleFailure "EB" EbTxsCountMismatch era
+  , InjectRuleFailure "EB" EbTxHashMismatch era
+  , InjectRuleFailure "EB" EbTxSizeMismatch era
   , Show (PredicateFailure (EraRule "EBLEDGERS" era))
   , Inject (NonEmpty (Conway.PredicateFailure (EraRule "MEMPOOL" era))) (ApplyTxError era)
   , STS (EraRule "EB" era)

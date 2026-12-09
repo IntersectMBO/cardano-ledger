@@ -47,6 +47,9 @@ import Cardano.Ledger.Dijkstra.Rules.EbLedgers (
   EbExUnitsTooBig,
   EbLedgersPredFailure,
   EbRefScriptsSizeTooBig,
+  EbTxHashMismatch,
+  EbTxSizeMismatch,
+  EbTxsCountMismatch,
   EbTxsSizeTooBig,
  )
 import Cardano.Ledger.Dijkstra.Rules.Ledger (DijkstraLedgerEvent)
@@ -325,6 +328,15 @@ instance InjectRuleFailure "EB" EbExUnitsTooBig DijkstraEra where
   injectFailure = EbLedgersFailure . injectFailure
 
 instance InjectRuleFailure "EB" EbRefScriptsSizeTooBig DijkstraEra where
+  injectFailure = EbLedgersFailure . injectFailure
+
+instance InjectRuleFailure "EB" EbTxsCountMismatch DijkstraEra where
+  injectFailure = EbLedgersFailure . injectFailure
+
+instance InjectRuleFailure "EB" EbTxHashMismatch DijkstraEra where
+  injectFailure = EbLedgersFailure . injectFailure
+
+instance InjectRuleFailure "EB" EbTxSizeMismatch DijkstraEra where
   injectFailure = EbLedgersFailure . injectFailure
 
 instance
