@@ -536,28 +536,26 @@ detectLegacyMode tx = do
   let stAnnTx = mkStAnnTx epochInfo systemStart pp utxo mempty tx
   pure $ stAnnTx ^. plutusLegacyModeStAnnTxG
 
--- | Add a collateral input to the top-level transaction when a
--- sub-transaction needs a Plutus script.
+-- | Add a collateral input to the top-level transaction when a sub-transaction
+-- needs a Plutus script.
 --
 -- Collateral is validated across the whole batch but the inherited
--- `addCollateralInput` step only inspects the top-level transaction's
--- own script needs. This step covers the sub-transactions. Both skip
--- when a collateral input is already present, so at most one collateral
--- input is added for the whole batch, and neither step overrides
--- collateral that a test set itself.
-addCollateralInputForSubTxs ::
-  DijkstraEraImp era =>
-  Tx TopTx era ->
-  ImpTestM era (Tx TopTx era)
+-- `addCollateralInput` step only inspects the top-level transaction's own
+-- script needs. This step covers the sub-transactions. Both skip when a
+-- collateral input is already present, so at most one collateral input is added
+-- for the whole batch, and neither step overrides collateral that a test
+-- already set. The collateral input covers the fee of the whole batch, as
+-- explained in `addCollateralInput`.
+addCollateralInputForSubTxs :: DijkstraEraImp era => Tx TopTx era -> ImpTestM era (Tx TopTx era)
 addCollateralInputForSubTxs tx
-  | not (null (tx ^. bodyTxL . collateralInputsTxBodyL)) = pure tx
+  | not $ null $ tx ^. bodyTxL . collateralInputsTxBodyL = pure tx
   | otherwise = do
       subTxContexts <-
         traverse impGetPlutusContexts . OMap.elems $ tx ^. bodyTxL . subTransactionsTxBodyL
       if all null subTxContexts
         then pure tx
         else impAnn "addCollateralInputForSubTxs" $ do
-          collateralInput <- makeCollateralInput
+          collateralInput <- makeFixupCollateralInput tx
           pure $ tx & bodyTxL . collateralInputsTxBodyL %~ Set.insert collateralInput
 
 fixupSubTransactions ::
