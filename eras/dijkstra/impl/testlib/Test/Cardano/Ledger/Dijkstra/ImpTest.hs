@@ -57,6 +57,7 @@ import Cardano.Ledger.Allegra.Scripts (
   pattern RequireTimeExpire,
   pattern RequireTimeStart,
  )
+import Cardano.Ledger.Babbage.Collateral (collOuts)
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Binary (DecCBOR, EncCBOR)
 import Cardano.Ledger.Block (
@@ -121,12 +122,14 @@ import Control.State.Transition.Extended (SingEP (..), ValidationPolicy (..))
 import Data.Foldable
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Map.Strict as Map
+import Data.Maybe (isJust, isNothing)
 import qualified Data.OMap.Strict as OMap
 import Data.Sequence.Strict (StrictSeq)
 import qualified Data.Set as Set
 import qualified Data.SimpleOMap.Strict as SimpleOMap
 import Data.Traversable (mapAccumM)
 import Lens.Micro
+import Lens.Micro.Extras (view)
 import Test.Cardano.Ledger.BlockHeader (TestBlockHeader)
 import Test.Cardano.Ledger.Conway.ImpTest
 import Test.Cardano.Ledger.Core.Binary.RoundTrip (roundTripEraExpectation)
@@ -165,7 +168,7 @@ instance ShelleyEraImp DijkstraEra where
   impScriptsProvided utxo tx =
     withBothTxLevels tx (getScriptsProvided utxo) $ \subTx ->
       getScriptsProvided utxo (mkTopTxWithSubTxs [subTx])
-  expectTxSuccess = impBabbageExpectTxSuccess
+  expectTxSuccess = impDijkstraExpectTxSuccess
   modifyImpInitProtVer = conwayModifyImpInitProtVer
   genRegTxCert = dijkstraGenRegTxCert
   genUnRegTxCert = dijkstraGenUnRegTxCert
@@ -185,6 +188,42 @@ dijkstraTopTxFromAnyLevel atx = do
         [ mkTopTxWithSubTxs @era [atx]
         , topTx
         ]
+
+impDijkstraExpectTxSuccess ::
+  ( HasCallStack
+  , AlonzoEraImp era
+  , DijkstraEraTxBody era
+  ) =>
+  Tx TopTx era -> ImpTestM era ()
+impDijkstraExpectTxSuccess tx = do
+  utxo <- getsNES utxoL
+  let allInputs = tx ^. bodyTxL . allInputsTxBodyF
+      spendInputs =
+        foldMap (view (bodyTxL . inputsTxBodyL)) (OMap.elems (tx ^. bodyTxL . subTransactionsTxBodyL))
+          <> (tx ^. bodyTxL . inputsTxBodyL)
+      collaterals = tx ^. bodyTxL . collateralInputsTxBodyL
+      outputs =
+        Map.toList . unUTxO $
+          foldMap (txouts . view bodyTxL) (OMap.elems (tx ^. bodyTxL . subTransactionsTxBodyL))
+            <> txouts (tx ^. bodyTxL)
+      returns = Map.toList . unUTxO . collOuts $ tx ^. bodyTxL
+  if tx ^. isPhase2ValidTxL == Phase2Valid
+    then do
+      impAnn "Spending inputs should be gone from UTxO" $
+        expectUTxOContent utxo [(txIn, isNothing) | txIn <- Set.toList spendInputs]
+      impAnn "Outputs should be in UTxO" $
+        expectUTxOContent utxo [(txIn, (== Just txOut)) | (txIn, txOut) <- outputs]
+      impAnn "Collateral return should not be in UTxO" $
+        expectUTxOContent utxo [(txIn, isNothing) | (txIn, _txOut) <- returns]
+    else do
+      impAnn "Non-collateral inputs should still be in UTxO" $
+        expectUTxOContent utxo [(txIn, isJust) | txIn <- Set.toList $ allInputs Set.\\ collaterals]
+      impAnn "Outputs should not be in UTxO" $
+        expectUTxOContent utxo [(txIn, isNothing) | (txIn, _txOut) <- outputs]
+      impAnn "Collateral inputs should not be in UTxO" $
+        expectUTxOContent utxo [(txIn, isNothing) | txIn <- Set.toList collaterals]
+      impAnn "Collateral return should be in UTxO" $
+        expectUTxOContent utxo [(txIn, (== Just txOut)) | (txIn, txOut) <- returns]
 
 instance AllegraEraImp DijkstraEra
 
