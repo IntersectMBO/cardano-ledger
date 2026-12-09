@@ -22,6 +22,7 @@ module Test.Cardano.Ledger.Plutus.Examples (
   inputSpendingGuard,
   partialWithdrawalVestingScript,
   mintBurnSameTxScript,
+  partialFillRfqScript,
 ) where
 
 import Cardano.Base.Bytes (byteArrayFromByteString)
@@ -1440,4 +1441,92 @@ mintBurnSameTxScript =
       , "9180080091114800c00a4520052293370e9000000e6002011007c00e00200f002800a00c801a010cc00402200f"
       , "006801a010046446004002646002002452003800488ca4c01800e003801801c004330040040011919800800890"
       , "0091091148016400694644941229003a50914998038020015286600200f003800aa660120122400201"
+      ]
+
+-- | Request-for-quote (RFQ) guard for a partially filled market maker quote
+-- When guarding at the top level, succeeds if topTxInfoDatums holds exactly one quote
+-- [owner, asset, price, max, fee], and taken <= max, where taken is the Lovelace in the inputs of
+-- the quote's sub-tx minus the Lovelace in the outputs to owner; those outputs pay at least
+-- ceil(taken * price / 1_000_000) of asset; and, if fee is (account, rate), the direct deposits
+-- to account cover ceil(taken * rate / 10_000)
+-- Fails when guarding inside a sub-tx, on malformed arguments or for any other purpose
+partialFillRfqScript :: SLanguage l -> Plutus l
+partialFillRfqScript =
+  decodeHexPlutus . mconcat . \case
+    SPlutusV1 -> error "Script not available in PlutusV1"
+    SPlutusV2 -> error "Script not available in PlutusV2"
+    SPlutusV3 -> error "Script not available in PlutusV3"
+    -- ScriptHash "8d6c4528c35e8e68b5128b297a77c8f0469aca5ff5fb80f272c1314e"
+    -- Preprocessed PlutusV4 Script:
+    -- @@@
+    -- partialFillRfqScript_0 :: PlutusTx.Builtins.Internal.BuiltinData ->
+    --                           PlutusTx.Builtins.Internal.BuiltinUnit
+    -- partialFillRfqScript_0 scriptContextData_1 = PlutusTx.Prelude.check GHC.Base.$ (case PlutusTx.IsData.Class.unsafeFromBuiltinData scriptContextData_1 of
+    --                                                                                 {PlutusLedgerApi.V4.Data.Contexts.ScriptContext _txInfo_2
+    --                                                                                                                                 (PlutusLedgerApi.V1.Scripts.Redeemer _redeemer_3)
+    --                                                                                                                                 scriptInfo_4
+    --                                                                                                                                 _ownHash_5 -> case scriptInfo_4 of
+    --                                                                                                                                               {PlutusLedgerApi.V4.Data.Contexts.GuardingScript _ix_6
+    --                                                                                                                                                                                                (GHC.Maybe.Just topTxInfo_7) -> let {ttis_8 = PlutusLedgerApi.V4.Data.Contexts.topTxInfoSimplified topTxInfo_7;
+    --                                                                                                                                                                                                                                     lovelaceOf_9 value_10 = PlutusLedgerApi.V1.Data.Value.valueOf value_10 PlutusLedgerApi.V1.Data.Value.adaSymbol PlutusLedgerApi.V1.Data.Value.adaToken;
+    --                                                                                                                                                                                                                                     sumOver_11 :: PlutusTx.IsData.Class.UnsafeFromData a_12 =>
+    --                                                                                                                                                                                                                                                   (a_12 ->
+    --                                                                                                                                                                                                                                                    GHC.Num.Integer.Integer) ->
+    --                                                                                                                                                                                                                                                   PlutusTx.Data.List.List a_12 ->
+    --                                                                                                                                                                                                                                                   GHC.Num.Integer.Integer;
+    --                                                                                                                                                                                                                                     sumOver_11 f_13 = PlutusTx.Data.List.foldr (\x_14 acc_15 -> f_13 x_14 PlutusTx.Numeric.+ acc_15) 0}
+    --                                                                                                                                                                                                                                 in case PlutusTx.Data.AssocMap.toSOPList (PlutusLedgerApi.V4.Data.Contexts.topTxInfoDatums topTxInfo_7) of
+    --                                                                                                                                                                                                                                    {[(quoteTxId_16,
+    --                                                                                                                                                                                                                                       PlutusLedgerApi.V1.Scripts.Datum quoteDatum_17)] -> case PlutusTx.IsData.Class.unsafeFromBuiltinData quoteDatum_17 of
+    --                                                                                                                                                                                                                                                                                           {[owner_18,
+    --                                                                                                                                                                                                                                                                                             assetData_19,
+    --                                                                                                                                                                                                                                                                                             priceData_20,
+    --                                                                                                                                                                                                                                                                                             maxTakenData_21,
+    --                                                                                                                                                                                                                                                                                             feeData_22] -> let {quoteAsset_23 = PlutusTx.IsData.Class.unsafeFromBuiltinData assetData_19 :: PlutusLedgerApi.V4.Data.Value.AssetClass;
+    --                                                                                                                                                                                                                                                                                                                 price_24 = PlutusTx.IsData.Class.unsafeFromBuiltinData priceData_20 :: GHC.Num.Integer.Integer;
+    --                                                                                                                                                                                                                                                                                                                 maxTaken_25 = PlutusTx.IsData.Class.unsafeFromBuiltinData maxTakenData_21 :: GHC.Num.Integer.Integer;
+    --                                                                                                                                                                                                                                                                                                                 ownerOutputs_26 = PlutusTx.Data.List.filter (\txOut_27 -> PlutusTx.IsData.Class.toBuiltinData (PlutusLedgerApi.V4.Data.Tx.txOutAddress txOut_27) PlutusTx.Eq.Class.== owner_18) (PlutusLedgerApi.V4.Data.Contexts.ttisOutputs ttis_8);
+    --                                                                                                                                                                                                                                                                                                                 quoteSubTxLovelace_28 = case PlutusTx.Data.List.find (\subTx_29 -> PlutusLedgerApi.V4.Data.Contexts.txInfoId subTx_29 PlutusTx.Eq.Class.== quoteTxId_16) (PlutusLedgerApi.V4.Data.Contexts.topTxInfoSubTransactions topTxInfo_7) of
+    --                                                                                                                                                                                                                                                                                                                                         {GHC.Maybe.Just subTx_30 -> sumOver_11 (lovelaceOf_9 GHC.Base.. (PlutusLedgerApi.V4.Data.Tx.txOutValue GHC.Base.. PlutusLedgerApi.V4.Data.Contexts.txInInfoResolved)) (PlutusLedgerApi.V4.Data.Contexts.txInfoInputs subTx_30);
+    --                                                                                                                                                                                                                                                                                                                                          GHC.Maybe.Nothing -> 0};
+    --                                                                                                                                                                                                                                                                                                                 taken_31 = quoteSubTxLovelace_28 PlutusTx.Numeric.- sumOver_11 (lovelaceOf_9 GHC.Base.. PlutusLedgerApi.V4.Data.Tx.txOutValue) ownerOutputs_26;
+    --                                                                                                                                                                                                                                                                                                                 owed_32 = ((taken_31 PlutusTx.Numeric.* price_24) PlutusTx.Numeric.+ 999999) `PlutusTx.Prelude.divide` 1000000;
+    --                                                                                                                                                                                                                                                                                                                 paid_33 = sumOver_11 (\txOut_34 -> PlutusLedgerApi.V4.Data.Value.assetClassValueOf (PlutusLedgerApi.V4.Data.Tx.txOutValue txOut_34) quoteAsset_23) ownerOutputs_26;
+    --                                                                                                                                                                                                                                                                                                                 isVenuePaid_35 = case PlutusTx.IsData.Class.unsafeFromBuiltinData feeData_22 :: GHC.Maybe.Maybe (PlutusLedgerApi.V1.Data.Credential.Credential,
+    --                                                                                                                                                                                                                                                                                                                                                                                                                  GHC.Num.Integer.Integer) of
+    --                                                                                                                                                                                                                                                                                                                                  {GHC.Maybe.Just (account_36,
+    --                                                                                                                                                                                                                                                                                                                                                   rate_37) -> let depositedTo_38 = case PlutusTx.Data.AssocMap.lookup account_36 (PlutusLedgerApi.V4.Data.Contexts.ttisDirectDeposits ttis_8) of
+    --                                                                                                                                                                                                                                                                                                                                                                                    {GHC.Maybe.Just (PlutusLedgerApi.V1.Data.Value.Lovelace deposit_39) -> deposit_39;
+    --                                                                                                                                                                                                                                                                                                                                                                                     GHC.Maybe.Nothing -> 0}
+    --                                                                                                                                                                                                                                                                                                                                                                in depositedTo_38 PlutusTx.Ord.Class.>= (((taken_31 PlutusTx.Numeric.* rate_37) PlutusTx.Numeric.+ 9999) `PlutusTx.Prelude.divide` 10000);
+    --                                                                                                                                                                                                                                                                                                                                   GHC.Maybe.Nothing -> GHC.Types.True}}
+    --                                                                                                                                                                                                                                                                                                             in (taken_31 PlutusTx.Ord.Class.<= maxTaken_25) PlutusTx.Bool.&& ((paid_33 PlutusTx.Ord.Class.>= owed_32) PlutusTx.Bool.&& isVenuePaid_35);
+    --                                                                                                                                                                                                                                                                                            _ -> GHC.Types.False};
+    --                                                                                                                                                                                                                                     _ -> GHC.Types.False};
+    --                                                                                                                                                _ -> GHC.Types.False}})
+    -- @@@
+    SPlutusV4 ->
+      [ "5903ff0102009800aba0aba1ab9cabd848888c8c8a64cc01120043758003223293370e90064800c880094a1990"
+      , "0191000a44652660024002601800529300993758003229001914800c88dd58020a5091480148c8c8c8c8c8c8c8"
+      , "a402ab2602a6eb000629424644320034a1229001a50914800d2848a40069424520033232329337120026eb401e"
+      , "943266e24cdc199b80483fa21e8cdc10009bad0094820225ea60024003299800baebae99ba548000dd60062028"
+      , "914c004c06000e00500140508012024a50c9980d998099000bad00594800c8c88cdc499b8333700904f4e0099b"
+      , "8200500148282700664c008cc01c8888888888888888880289a5001375a002c0092001a4000323001001229001"
+      , "9499baf00490019100124660080080032800c80148800460045288337032601f26eb0066452003229001911bac"
+      , "0061298009000ca6002602d26eb0006446052002a44100a4410040499800800c88888888888888888880464c80"
+      , "a1012520004c0048006530013015001a4500a441004045001404460166600244444444444444444401e4c4526e"
+      , "b24dd600cc8a400645200322302b0011229001914800c8a4006452003229001914800c8a400645200322900191"
+      , "4800c8a4006452003229001914800c8a40064520032298009bac0229bac0209bac01e9bac01c9bab01a9bab018"
+      , "9bac0169bab0149bab0128084dd60074dd60064dd60054dd58044dd58034dd60024cc0f1d68014dd69823800a0"
+      , "4800004892800c8c0040048a400645266ebe6002005222200493201a00599802002000ccc078008cc010010005"
+      , "4bd701224a032300100122900191499b8f98008014888888888888888888804e4c804002e66008008003800801"
+      , "18010888c8c8cc0040040148a40065266e3c018dd74800c88009233004004001918029bab90029100094800064"
+      , "6002002452003293371e0086eba400644004919802002000c8dd6c801488004a4000223223300248000004c8c0"
+      , "0400488a40064466e00c018c01c00a600200b004800a00a801088a4006520032280098030014c014c064004111"
+      , "49bac003914800c8a4006452003229001914800c8a4006452003229001914800c8a4006452003229001914800c"
+      , "8a4006452003229001914800c88ca60026eb809660020473758043375803f375803b37560373758033375602f3"
+      , "75602b37560270119bac00f9bab00d9bab00b9bab0099bab0079bac0059800801cdd6981d001204e302e75a000"
+      , "014c004006444400726400844526eb000e452003229001914c00401a6eac0120053300e75c6032002804014a02"
+      , "2900194004c00cc03800528010375400499319802a49035054350049a930c8c0040048a4006450038009bae900"
+      , "2910013200522001266008008002c000646002002452003228018014cc01001000580001"
       ]

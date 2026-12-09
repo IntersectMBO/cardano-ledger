@@ -75,6 +75,7 @@
 ### `testlib`
 
 * Add a `ToExpr` instance for `LeiosVerificationKey pp`
+* Add `partialFillRfqScript` PlutusV4 guarding script to `Test.Cardano.Ledger.Plutus.Examples`
 * Add `mintBurnSameTxScript` PlutusV4 minting and guarding script to `Test.Cardano.Ledger.Plutus.Examples`
 * Add `partialWithdrawalVestingScript` PlutusV4 withdrawing script to `Test.Cardano.Ledger.Plutus.Examples`
 * Add `applyPlutusParams` to `Test.Cardano.Ledger.Plutus`

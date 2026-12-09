@@ -280,4 +280,18 @@ allTestScripts =
            , "Fails when guarding inside a sub-tx, on malformed arguments or for any other purpose"
            ]
     )
+  ,
+    ( "partialFillRfqScript"
+    , \case
+        PlutusV4 -> Just V4.partialFillRfqScriptBytes
+        _ -> Nothing
+    , "Request-for-quote (RFQ) guard for a partially filled market maker quote"
+        :| [ "When guarding at the top level, succeeds if topTxInfoDatums holds exactly one quote"
+           , "[owner, asset, price, max, fee], and taken <= max, where taken is the Lovelace in the inputs of"
+           , "the quote's sub-tx minus the Lovelace in the outputs to owner; those outputs pay at least"
+           , "ceil(taken * price / 1_000_000) of asset; and, if fee is (account, rate), the direct deposits"
+           , "to account cover ceil(taken * rate / 10_000)"
+           , "Fails when guarding inside a sub-tx, on malformed arguments or for any other purpose"
+           ]
+    )
   ]
