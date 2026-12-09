@@ -25,12 +25,18 @@ module Cardano.Ledger.Dijkstra.Rules.EbLedgers (
   EbTxsSizeTooBig (..),
   EbExUnitsTooBig (..),
   EbRefScriptsSizeTooBig (..),
+  EbTxsCountMismatch (..),
+  EbTxHashMismatch (..),
+  EbTxSizeMismatch (..),
   validateEbTxsSize,
   validateEbExUnits,
   validateEbRefScriptsSize,
+  validateEbTxsCount,
+  validateEbTxHash,
+  validateEbTxSize,
 ) where
 
-import Cardano.Ledger.BaseTypes (Mismatch (..), Relation (..), ShelleyBase)
+import Cardano.Ledger.BaseTypes (Mismatch (..), Relation (..), ShelleyBase, TxIx)
 import Cardano.Ledger.Binary (DecCBOR (..), EncCBOR (..))
 import Cardano.Ledger.Binary.Coders (Decode (..), Encode (..), decode, encode, (!>), (<!))
 import Cardano.Ledger.Conway.BlockBody (ConwayBlockBodyLimits (..))
@@ -59,6 +65,13 @@ import Cardano.Ledger.Dijkstra.PParams (
  )
 import Cardano.Ledger.Dijkstra.Rules.Ledger (DijkstraLedgerEvent, DijkstraLedgerPredFailure)
 import Cardano.Ledger.Dijkstra.State (CanSetUTxO (..), EraStake)
+import Cardano.Ledger.Hashes (
+  EraIndependentTx,
+  HashAnnotated,
+  SafeHash,
+  hashAnnotated,
+  originalBytesSize32,
+ )
 import Cardano.Ledger.Plutus.ExUnits (ExUnits, OrdExUnits (..), pointWiseExUnits)
 import Cardano.Ledger.Rules.ValidationMode (Test)
 import Cardano.Ledger.Shelley.API (
@@ -88,6 +101,7 @@ import Control.State.Transition.Extended (
   whenFailureFreeDefault,
  )
 import Data.Foldable (Foldable (..))
+import qualified Data.SimpleOMap.Strict as OMap
 import Data.Word (Word32)
 import GHC.Generics (Generic)
 import Lens.Micro ((^.))
@@ -105,11 +119,27 @@ newtype EbRefScriptsSizeTooBig era = EbRefScriptsSizeTooBig (Mismatch RelLTEQ In
   deriving stock (Show, Generic)
   deriving newtype (Eq, Ord, NFData, EncCBOR, DecCBOR)
 
+newtype EbTxsCountMismatch era = EbTxsCountMismatch (Mismatch RelEQ Int)
+  deriving stock (Show, Generic)
+  deriving newtype (Eq, Ord, NFData, EncCBOR, DecCBOR)
+
+newtype EbTxHashMismatch era
+  = EbTxHashMismatch (TxIx, Mismatch RelEQ (SafeHash EraIndependentTx))
+  deriving stock (Show, Generic)
+  deriving newtype (Eq, Ord, NFData, EncCBOR, DecCBOR)
+
+newtype EbTxSizeMismatch era = EbTxSizeMismatch (TxIx, Mismatch RelEQ Word32)
+  deriving stock (Show, Generic)
+  deriving newtype (Eq, Ord, NFData, EncCBOR, DecCBOR)
+
 data EbLedgersPredFailure era
   = EbLedgersLedgerFailure (PredicateFailure (EraRule "LEDGER" era))
   | EbLedgersEbTxsSizeTooBig (EbTxsSizeTooBig era)
   | EbLedgersEbExUnitsTooBig (EbExUnitsTooBig era)
   | EbLedgersEbRefScriptsSizeTooBig (EbRefScriptsSizeTooBig era)
+  | EbLedgersEbTxsCountMismatch (EbTxsCountMismatch era)
+  | EbLedgersEbTxHashMismatch (EbTxHashMismatch era)
+  | EbLedgersEbTxSizeMismatch (EbTxSizeMismatch era)
   deriving (Generic)
 
 deriving instance Eq (PredicateFailure (EraRule "LEDGER" era)) => Eq (EbLedgersPredFailure era)
@@ -130,6 +160,9 @@ instance
       EbLedgersEbTxsSizeTooBig f -> Sum EbLedgersEbTxsSizeTooBig 1 !> To f
       EbLedgersEbExUnitsTooBig f -> Sum EbLedgersEbExUnitsTooBig 2 !> To f
       EbLedgersEbRefScriptsSizeTooBig f -> Sum EbLedgersEbRefScriptsSizeTooBig 3 !> To f
+      EbLedgersEbTxsCountMismatch f -> Sum EbLedgersEbTxsCountMismatch 4 !> To f
+      EbLedgersEbTxHashMismatch f -> Sum EbLedgersEbTxHashMismatch 5 !> To f
+      EbLedgersEbTxSizeMismatch f -> Sum EbLedgersEbTxSizeMismatch 6 !> To f
 
 instance
   ( Era era
@@ -142,6 +175,9 @@ instance
     1 -> SumD EbLedgersEbTxsSizeTooBig <! From
     2 -> SumD EbLedgersEbExUnitsTooBig <! From
     3 -> SumD EbLedgersEbRefScriptsSizeTooBig <! From
+    4 -> SumD EbLedgersEbTxsCountMismatch <! From
+    5 -> SumD EbLedgersEbTxHashMismatch <! From
+    6 -> SumD EbLedgersEbTxSizeMismatch <! From
     k -> Invalid k
 
 instance
@@ -157,6 +193,7 @@ instance
   , Embed (EraRule "LEDGER" era) (EBLEDGERS era)
   , BlockBodyLimits era ~ ConwayBlockBodyLimits era
   , DijkstraEraPParams era
+  , HashAnnotated (Tx TopTx era) EraIndependentTx
   ) =>
   STS (EBLEDGERS era)
   where
@@ -183,32 +220,39 @@ ebLedgersTransition ::
   , EraEndorserBlock era
   , BlockBodyLimits era ~ ConwayBlockBodyLimits era
   , DijkstraEraPParams era
+  , HashAnnotated (Tx TopTx era) EraIndependentTx
   ) =>
   TransitionRule (EBLEDGERS era)
 ebLedgersTransition = do
   TRC (LedgersEnv slot epochNo pp account, initLedgerState, endorserBlock) <- judgmentContext
   ei <- liftSTS $ asks epochInfo
   sysStart <- liftSTS $ asks systemStart
-  (LedgerStateWithLimits finalLedgerState _, _) <-
-    foldM
-      ( \acc@(!curLedgerState, stAnnTxCache) (ix, tx) ->
-          whenFailureFreeDefault acc $ do
-            let utxo = curLedgerState ^. lswlLedgerStateL . utxoL
-                stAnnTx = mkStAnnTx ei sysStart pp utxo stAnnTxCache tx
-            newLedgerState <-
-              trans @(EraRule "LEDGER" era) $
-                TRC (LedgerEnv slot (Just epochNo) ix pp account, curLedgerState, stAnnTx)
-            let ConwayBlockBodyLimits {cbblTxsSize, cbblExUnits, cbblRefScriptsSize} =
-                  newLedgerState ^. lswlBlockBodyLimitsL
-            validateTrans EbLedgersEbTxsSizeTooBig $ validateEbTxsSize pp cbblTxsSize
-            validateTrans EbLedgersEbExUnitsTooBig $ validateEbExUnits pp cbblExUnits
-            validateTrans EbLedgersEbRefScriptsSizeTooBig $
-              validateEbRefScriptsSize pp cbblRefScriptsSize
-            pure (newLedgerState, stAnnTx ^. cacheStAnnTxG)
-      )
-      (LedgerStateWithLimits initLedgerState mempty, mempty)
-      $ zip [minBound ..] (toList . unEbTransactions $ endorserBlock ^. transactionsEndorserBlockL)
-  pure finalLedgerState
+  let ebRefs = OMap.assocList $ endorserBlock ^. referencesEndorserBlockL . txRefsEbReferencesG
+      ebTxs = toList . unEbTransactions $ endorserBlock ^. transactionsEndorserBlockL
+  validateTrans EbLedgersEbTxsCountMismatch $ validateEbTxsCount (length ebTxs) (length ebRefs)
+  whenFailureFreeDefault initLedgerState $ do
+    (LedgerStateWithLimits finalLedgerState _, _) <-
+      foldM
+        ( \acc@(!curLedgerState, stAnnTxCache) (ix, (txRefHash, txRefSize), tx) ->
+            whenFailureFreeDefault acc $ do
+              validateTrans EbLedgersEbTxHashMismatch $ validateEbTxHash ix txRefHash tx
+              validateTrans EbLedgersEbTxSizeMismatch $ validateEbTxSize ix txRefSize tx
+              let utxo = curLedgerState ^. lswlLedgerStateL . utxoL
+                  stAnnTx = mkStAnnTx ei sysStart pp utxo stAnnTxCache tx
+              newLedgerState <-
+                trans @(EraRule "LEDGER" era) $
+                  TRC (LedgerEnv slot (Just epochNo) ix pp account, curLedgerState, stAnnTx)
+              let ConwayBlockBodyLimits {cbblTxsSize, cbblExUnits, cbblRefScriptsSize} =
+                    newLedgerState ^. lswlBlockBodyLimitsL
+              validateTrans EbLedgersEbTxsSizeTooBig $ validateEbTxsSize pp cbblTxsSize
+              validateTrans EbLedgersEbExUnitsTooBig $ validateEbExUnits pp cbblExUnits
+              validateTrans EbLedgersEbRefScriptsSizeTooBig $
+                validateEbRefScriptsSize pp cbblRefScriptsSize
+              pure (newLedgerState, stAnnTx ^. cacheStAnnTxG)
+        )
+        (LedgerStateWithLimits initLedgerState mempty, mempty)
+        $ zip3 [minBound ..] ebRefs ebTxs
+    pure finalLedgerState
 
 validateEbTxsSize ::
   DijkstraEraPParams era => PParams era -> Word32 -> Test (EbTxsSizeTooBig era)
@@ -243,6 +287,43 @@ validateEbRefScriptsSize pp refScriptsSize =
             , mismatchExpected = maxRefScriptsSize
             }
 
+validateEbTxsCount :: Int -> Int -> Test (EbTxsCountMismatch era)
+validateEbTxsCount ebTxsCount ebRefsCount =
+  failureUnless (ebTxsCount == ebRefsCount) $
+    EbTxsCountMismatch
+      Mismatch
+        { mismatchSupplied = ebTxsCount
+        , mismatchExpected = ebRefsCount
+        }
+
+validateEbTxHash ::
+  HashAnnotated (Tx TopTx era) EraIndependentTx =>
+  TxIx -> SafeHash EraIndependentTx -> Tx TopTx era -> Test (EbTxHashMismatch era)
+validateEbTxHash ix txRefHash tx =
+  let txHash = hashAnnotated tx
+   in failureUnless (txHash == txRefHash) $
+        EbTxHashMismatch
+          ( ix
+          , Mismatch
+              { mismatchSupplied = txHash
+              , mismatchExpected = txRefHash
+              }
+          )
+
+validateEbTxSize ::
+  HashAnnotated (Tx TopTx era) EraIndependentTx =>
+  TxIx -> Word32 -> Tx TopTx era -> Test (EbTxSizeMismatch era)
+validateEbTxSize ix txRefSize tx =
+  let txSize = originalBytesSize32 tx
+   in failureUnless (txSize == txRefSize) $
+        EbTxSizeMismatch
+          ( ix
+          , Mismatch
+              { mismatchSupplied = txSize
+              , mismatchExpected = txRefSize
+              }
+          )
+
 type instance EraRuleFailure "EBLEDGERS" DijkstraEra = EbLedgersPredFailure DijkstraEra
 
 instance InjectRuleFailure "EBLEDGERS" EbLedgersPredFailure DijkstraEra
@@ -255,6 +336,15 @@ instance InjectRuleFailure "EBLEDGERS" EbExUnitsTooBig DijkstraEra where
 
 instance InjectRuleFailure "EBLEDGERS" EbRefScriptsSizeTooBig DijkstraEra where
   injectFailure = EbLedgersEbRefScriptsSizeTooBig
+
+instance InjectRuleFailure "EBLEDGERS" EbTxsCountMismatch DijkstraEra where
+  injectFailure = EbLedgersEbTxsCountMismatch
+
+instance InjectRuleFailure "EBLEDGERS" EbTxHashMismatch DijkstraEra where
+  injectFailure = EbLedgersEbTxHashMismatch
+
+instance InjectRuleFailure "EBLEDGERS" EbTxSizeMismatch DijkstraEra where
+  injectFailure = EbLedgersEbTxSizeMismatch
 
 instance
   ( STS (LEDGER era)

@@ -2,6 +2,11 @@
 
 ## 0.6.0.0
 
+* Validate in the `EBLEDGERS` rule that the transactions of an `EndorserBlock` match its references in number, hash and size, stopping at the first transaction that does not match its reference:
+  - Add `EbTxsCountMismatch`, `EbTxHashMismatch` and `EbTxSizeMismatch` to `Cardano.Ledger.Dijkstra.Rules.EbLedgers`, and `InjectRuleFailure "EBLEDGERS"` and `InjectRuleFailure "EB"` instances for them
+  - Add `validateEbTxsCount`, `validateEbTxHash` and `validateEbTxSize` to `Cardano.Ledger.Dijkstra.Rules.EbLedgers`
+  - Add `EbLedgersEbTxsCountMismatch`, `EbLedgersEbTxHashMismatch` and `EbLedgersEbTxSizeMismatch` constructors to `EbLedgersPredFailure`
+  - Add the `HashAnnotated (Tx TopTx era) EraIndependentTx` constraint to the `STS` instance of `EBLEDGERS`
 * Add `EraEndorserBlockReBuilder` class and `DijkstraEra` instance
 * Add `EbReBuilderState`, `EbReBuilderResult`, `EbReBuilderInitError`, `EbReBuilderError` and `EbReBuilderFinalizerError`
 * Add `reBuildFullEndorserBlock` and `FullEbReBuilderError`
@@ -102,6 +107,7 @@
 
 ### `testlib`
 
+* Add `InjectRuleFailure "EB"` superclasses for `EbTxsCountMismatch`, `EbTxHashMismatch` and `EbTxSizeMismatch` to `DijkstraEraImp`, and `Arbitrary` and `ToExpr` instances for them
 * Add `InjectRuleFailure "EB"` superclasses for `EbTxsSizeTooBig`, `EbExUnitsTooBig` and `EbRefScriptsSizeTooBig` to `DijkstraEraImp`, and `Arbitrary` and `ToExpr` instances for them
 * Add `EraEndorserBlockBuilder` superclass to `DijkstraEraImp`
 * Add `announceEndorserBlock`
