@@ -218,7 +218,8 @@ class
     Int ->
     Coin
 
-  -- This getter is defined in `EraTx`, instead of `EraTxBody` in order to work around the GHC bug: <link TBA>
+  -- This getter is defined in `EraTx`, instead of `EraTxBody` in order to work around the GHC bug:
+  -- https://gitlab.haskell.org/ghc/ghc/-/work_items/28267
 
   -- | This getter will produce all inputs from the UTxO map that this transaction is
   -- referencing, even if some of them cannot be spent by the transaction. For example
