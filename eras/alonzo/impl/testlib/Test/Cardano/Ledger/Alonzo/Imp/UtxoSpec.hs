@@ -91,6 +91,26 @@ spec = describe "UTXO" $ do
               }
       ]
 
+  describe "Overlapping spending and collateral inputs are allowed" $ do
+    it "in a transaction without phase-2 scripts" $ do
+      txIn <- freshFundedTxIn
+      submitTx_ $
+        mkBasicTx mkBasicTxBody
+          & bodyTxL . inputsTxBodyL .~ [txIn]
+          & bodyTxL . collateralInputsTxBodyL .~ [txIn]
+
+    describe "in a phase-2 invalid transaction" $
+      forM_ (eraLanguages @era) $ \lang ->
+        withSLanguage lang $ \slang ->
+          it (show lang) $ do
+            txIn <- freshKeyAddr_ >>= flip sendCoinTo (Coin 3_000_000)
+            txInScript <- produceScript . hashPlutusScript $ alwaysFailsWithDatum slang
+            let tx =
+                  mkBasicTx mkBasicTxBody
+                    & bodyTxL . inputsTxBodyL .~ [txInScript, txIn]
+                    & bodyTxL . collateralInputsTxBodyL .~ [txIn]
+            submitPhase2Invalid_ tx
+
   forM_ (eraLanguages @era) $ \lang ->
     withSLanguage lang $ \slang ->
       describe (show lang) $ do
