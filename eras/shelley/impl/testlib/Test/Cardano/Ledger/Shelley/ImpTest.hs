@@ -16,6 +16,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TupleSections #-}
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilyDependencies #-}
 {-# LANGUAGE TypeOperators #-}
@@ -92,6 +93,7 @@ module Test.Cardano.Ledger.Shelley.ImpTest (
   withTxsInModifiedFailingBlockM,
   withTxsInModifiedFailingSubsetBlockM,
   withTxsInBlockEither,
+  withTxsInBlockModifiedAfterEither,
   withIssuerAndTxsInBlock_,
   withIssuerAndTxsInBlock,
   tryTxsInBlock,
@@ -1789,9 +1791,8 @@ withTxsInModifiedFailingSubsetBlockM modifyBlock act mkExpectedFailures = do
     significantSet
     expectedSet
 
--- | Given an action that submits transactions, try to resubmit the transactions as a block that
--- has been modified by the supplied function. Return that block and any predicate failures that
--- are produced.
+-- | Like `withTxsInBlockModifiedAfterEither`, but the block modification is given up front, so it
+-- cannot depend on the transactions' effects.
 withTxsInBlockEither ::
   forall era.
   ShelleyEraImp era =>
@@ -1804,13 +1805,34 @@ withTxsInBlockEither ::
         (NonEmpty (PredicateFailure (EraRule "BBODY" era)), Block TestBlockHeader era)
         (Block TestBlockHeader era)
     )
-withTxsInBlockEither modifyBlock mIssuer act = do
+withTxsInBlockEither modifyBlock mIssuer act =
+  fmap snd <$> withTxsInBlockModifiedAfterEither (pure ((), modifyBlock)) mIssuer act
+
+-- | Given an action that submits transactions:
+--   * run the transactions one by one, recording them and the state they produce
+--   * on the final state, run the given action, which returns a block modification and a result
+--   * roll back to the original state
+--   * put the recorded transactions into a block, apply the modification and submit the block
+withTxsInBlockModifiedAfterEither ::
+  forall era result.
+  ShelleyEraImp era =>
+  ImpTestM era (result, Block TestBlockHeader era -> Block TestBlockHeader era) ->
+  Maybe (KeyHash BlockIssuer) ->
+  ImpTestM era () ->
+  ImpTestM
+    era
+    ( Either
+        (NonEmpty (PredicateFailure (EraRule "BBODY" era)), Block TestBlockHeader era)
+        (result, Block TestBlockHeader era)
+    )
+withTxsInBlockModifiedAfterEither mkModifier mIssuer act = do
   stateBefore <- get
   txs <- impRecordSubmittedTxs act
   stateAfter <- get
+  (result, modifyBlock) <- mkModifier
   put stateBefore
   blockIssuer <- maybe freshKeyHash pure mIssuer
-  tryTxsInBlock modifyBlock txs stateAfter blockIssuer
+  fmap (result,) <$> tryTxsInBlock modifyBlock txs stateAfter blockIssuer
 
 -- | Given a sequence of fixed-up transactions and an expected final test state, try to submit the
 -- transactions as a block that has been modified by the supplied function. Return that block and
