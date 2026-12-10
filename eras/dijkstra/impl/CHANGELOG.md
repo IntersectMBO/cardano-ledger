@@ -2,6 +2,7 @@
 
 ## 0.6.0.0
 
+* Add `Show` instances for `EbBuilderState` and `EbReBuilderState`, and add them as superclasses of `EraEndorserBlockBuilder` and `EraEndorserBlockReBuilder`
 * Move the activation of future stake pool parameters from `POOLREAP` to the new `POOLUPDATE` rule, which runs after `SNAP` and after the DRep pulser is initialized, so that delegators get an entire epoch to respond to the changes:
   - Add `Cardano.Ledger.Dijkstra.Rules.PoolUpdate` module
   - Add `POOLUPDATE` and the `EraRule "POOLUPDATE" DijkstraEra` type instance to `Cardano.Ledger.Dijkstra.Era`

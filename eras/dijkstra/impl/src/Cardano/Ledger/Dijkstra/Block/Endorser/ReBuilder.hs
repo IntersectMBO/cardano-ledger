@@ -123,6 +123,15 @@ instance
   ) =>
   NFData (EbReBuilderState era)
 
+deriving instance
+  ( Show (EbReferences era)
+  , Show (Tx TopTx era)
+  , Show (BlockBodyLimits era)
+  , Show (NewEpochState era)
+  , Show (StAnnTxCache era)
+  ) =>
+  Show (EbReBuilderState era)
+
 data EbReBuilderInitError era
   = EbReBuilderInitNoAnnouncement !(EbWasNotAnnounced era)
   | EbReBuilderInitEbReferencesSizeTooBig !(EbReferencesSizeTooBig era)
@@ -174,6 +183,7 @@ newtype EbReBuilderFinalizerError era
 
 class
   ( ApplyTx era
+  , Show (EbReBuilderState era)
   , EraEndorserBlock era
   , Eq (EbReBuilderTxError era)
   , NFData (EbReBuilderTxError era)

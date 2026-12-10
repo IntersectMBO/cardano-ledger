@@ -5,6 +5,7 @@
 {-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE TypeOperators #-}
@@ -102,6 +103,13 @@ instance
   ) =>
   NFData (EbBuilderState era)
 
+deriving instance
+  ( Show (Tx TopTx era)
+  , Show (BlockBodyLimits era)
+  , Show (NewEpochState era)
+  ) =>
+  Show (EbBuilderState era)
+
 data EbBuilderResult era
   = -- | The transaction was added to the `EndorserBlock`
     EbBuilderSuccess !(EbBuilderState era)
@@ -113,7 +121,13 @@ data EbBuilderResult era
   deriving (Generic)
 
 -- | Interface for building `EndorserBlock`s for the purpose of announcing them
-class (ApplyTx era, EraEndorserBlock era) => EraEndorserBlockBuilder era where
+class
+  ( ApplyTx era
+  , EraEndorserBlock era
+  , Show (EbBuilderState era)
+  ) =>
+  EraEndorserBlockBuilder era
+  where
   -- | Start building an `EndorserBlock` on top of the state that it will be applied to.
   mkInitEbBuilderState ::
     -- | This is the state that was produced after applying an RB that will
