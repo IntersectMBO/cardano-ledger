@@ -96,6 +96,7 @@ import Cardano.Ledger.Dijkstra.Block.Endorser (
   EraEndorserBlock (..),
   pattern EbReferences,
  )
+import Cardano.Ledger.Dijkstra.Block.Endorser.ReBuilder (EraEndorserBlockReBuilder)
 import Cardano.Ledger.Dijkstra.BlockBody (DijkstraEraBlockBody)
 import Cardano.Ledger.Dijkstra.Core
 import Cardano.Ledger.Dijkstra.Rules
@@ -245,6 +246,7 @@ class
   , DijkstraEraBlockBody era
   , EraEndorserBlock era
   , EraEndorserBlockBuilder era
+  , EraEndorserBlockReBuilder era
   , InjectRuleFailure "BBODY" DijkstraBbodyPredFailure era
   , InjectRuleFailure "BBODY" DijkstraLeiosCertPredFailure era
   , InjectRuleFailure "LEDGER" DijkstraLedgerPredFailure era
@@ -274,6 +276,8 @@ class
   , InjectRuleFailure "EB" EbExUnitsTooBig era
   , InjectRuleFailure "EB" EbRefScriptsSizeTooBig era
   , Show (PredicateFailure (EraRule "EBLEDGERS" era))
+  , Show (BlockBodyLimits era)
+  , Show (StAnnTxCache era)
   , Inject (NonEmpty (Conway.PredicateFailure (EraRule "MEMPOOL" era))) (ApplyTxError era)
   , STS (EraRule "EB" era)
   , ToExpr (PredicateFailure (EraRule "EB" era))

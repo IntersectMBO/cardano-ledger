@@ -112,6 +112,7 @@
 
 ### `testlib`
 
+* Add `EraEndorserBlockReBuilder`, `Show (BlockBodyLimits era)` and `Show (StAnnTxCache era)` superclasses to `DijkstraEraImp`
 * Add `HashAnnotated (Tx TopTx era) EraIndependentTx` superclass to `DijkstraEraTest`
 * Add `makeEndorserBlockFrom`, `makeSimpleEndorserBlock` and `announceEndorserBlockWith`
 * Add `Test.Cardano.Ledger.Dijkstra.Imp.EpochSpec`
