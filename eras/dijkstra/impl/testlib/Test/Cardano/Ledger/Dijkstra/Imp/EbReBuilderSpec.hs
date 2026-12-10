@@ -47,9 +47,10 @@ import Cardano.Ledger.Dijkstra.Rules (
   EbWasNotAnnounced (..),
  )
 import Cardano.Ledger.Plutus (ExUnits (..), OrdExUnits (..), SLanguage (..), hashPlutusScript)
+import Cardano.Ledger.Shelley.API.Mempool (ValidatedTx)
 import Cardano.Ledger.Shelley.LedgerState (nesLastTickSlotNoL)
 import Cardano.Ledger.Shelley.Scripts (pattern RequireSignature)
-import Control.Monad (foldM)
+import Control.Monad (foldM, forM)
 import Control.Monad.State.Strict (gets)
 import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty (..))
@@ -86,6 +87,21 @@ spec = describe "EB re-builder" $ do
         Map.fromList [(hashAnnotated tx, Right tx) | tx <- ebTxs eb]
     fullyRebuiltEb `shouldBe` rebuiltEb
     fullyRebuiltNes `shouldBeExpr` rebuiltNes
+    impAnn "Submit EB" $ submitEndorserBlock eb
+    getsNES id >>= (`shouldBeExpr` rebuiltNes)
+
+  it "Re-builds an announced EB from ValidatedTx" $ do
+    nRbTxs <- choose (0, 10)
+    nEbTxs <- choose (1, 10)
+    eb <-
+      forgeAndAnnounce
+        (replicateM_ nRbTxs . submitTx_ $ mkBasicTx mkBasicTxBody)
+        (makeSimpleEndorserBlock nEbTxs)
+    validatedTxs <- validateTxsInSequence $ ebTxs eb
+    initState <- expectInitSuccess eb
+    finalState <- foldM expectValidatedSnocSuccess initState validatedTxs
+    (rebuiltEb, rebuiltNes) <- expectRight $ finalizeEbReBuilder finalState
+    rebuiltEb `shouldBe` eb
     impAnn "Submit EB" $ submitEndorserBlock eb
     getsNES id >>= (`shouldBeExpr` rebuiltNes)
 
@@ -266,14 +282,27 @@ spec = describe "EB re-builder" $ do
         announce eb =
           (eb, ebReferencesAnnouncementBlockHeaderL .~ SJust (mkEbReferencesAnnouncement eb))
 
-    trySnoc :: EbReBuilderState era -> Tx TopTx era -> ImpTestM era (EbReBuilderResult era)
-    trySnoc st tx = do
+    trySnoc ::
+      EbReBuilderState era ->
+      Either (ValidatedTx era) (Tx TopTx era) ->
+      ImpTestM era (EbReBuilderResult era)
+    trySnoc st validatedOrTx = do
       globals <- gets (^. impGlobalsL)
-      pure $ snocTxEbReBuilder globals st (Right tx)
+      pure $ snocTxEbReBuilder globals st validatedOrTx
 
     expectSnocSuccess :: EbReBuilderState era -> Tx TopTx era -> ImpTestM era (EbReBuilderState era)
-    expectSnocSuccess st tx =
-      trySnoc st tx >>= \case
+    expectSnocSuccess st = expectSnocSuccessOf st . Right
+
+    expectValidatedSnocSuccess ::
+      EbReBuilderState era -> ValidatedTx era -> ImpTestM era (EbReBuilderState era)
+    expectValidatedSnocSuccess st = expectSnocSuccessOf st . Left
+
+    expectSnocSuccessOf ::
+      EbReBuilderState era ->
+      Either (ValidatedTx era) (Tx TopTx era) ->
+      ImpTestM era (EbReBuilderState era)
+    expectSnocSuccessOf st validatedOrTx =
+      trySnoc st validatedOrTx >>= \case
         EbReBuilderSuccess st' _ -> pure st'
         EbReBuilderError err _ -> assertFailure $ "Expected success, got:\n" <> show err
         EbReBuilderTxError ix err ->
@@ -283,7 +312,7 @@ spec = describe "EB re-builder" $ do
     expectSnocError ::
       EbReBuilderState era -> Tx TopTx era -> EbReBuilderError era -> ImpTestM era ()
     expectSnocError st tx expected =
-      trySnoc st tx >>= \case
+      trySnoc st (Right tx) >>= \case
         EbReBuilderError err _ -> err `shouldBe` expected
         EbReBuilderSuccess _ _ -> assertFailure $ "Expected " <> show expected <> ", got success"
         EbReBuilderTxError ix err ->
@@ -292,7 +321,7 @@ spec = describe "EB re-builder" $ do
 
     expectSnocTxError :: EbReBuilderState era -> Tx TopTx era -> ImpTestM era Int
     expectSnocTxError st tx =
-      trySnoc st tx >>= \case
+      trySnoc st (Right tx) >>= \case
         EbReBuilderTxError ix _ -> pure ix
         EbReBuilderSuccess _ _ -> assertFailure "Expected a LEDGER failure, got success"
         EbReBuilderError err _ -> assertFailure $ "Expected a LEDGER failure, got:\n" <> show err
@@ -307,6 +336,14 @@ spec = describe "EB re-builder" $ do
     initEbReBuilder eb = do
       nes <- getsNES id
       pure $ mkInitEbReBuilderState nes (eb ^. referencesEndorserBlockL)
+
+    -- Turns the transactions into `ValidatedTx`s the way consensus would, with `applyTx`, each on
+    -- top of the ones before it. Nothing is applied.
+    validateTxsInSequence :: [Tx TopTx era] -> ImpTestM era [ValidatedTx era]
+    validateTxsInSequence txs =
+      simulateThenRestore . withNoFixup . forM txs $ \tx -> do
+        (_, validatedTx) <- expectRight =<< tryApplyMempoolTx tx
+        validatedTx <$ submitTx_ tx
 
     makeAnnouncedEb :: Int -> ImpTestM era (EndorserBlock era)
     makeAnnouncedEb = forgeAndAnnounce (pure ()) . makeSimpleEndorserBlock
