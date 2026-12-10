@@ -44,7 +44,6 @@ spec ::
   , Event (EraRule "NEWEPOCH" era) ~ Conway.ConwayNewEpochEvent era
   , Event (EraRule "HARDFORK" era) ~ Conway.ConwayHardForkEvent era
   , Event (EraRule "RUPD" era) ~ Shelley.RupdEvent
-  , HashAnnotated (Tx TopTx era) EraIndependentTx
   ) =>
   proxy era ->
   Spec

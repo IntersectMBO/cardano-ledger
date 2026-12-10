@@ -112,6 +112,7 @@
 
 ### `testlib`
 
+* Add `HashAnnotated (Tx TopTx era) EraIndependentTx` superclass to `DijkstraEraTest`
 * Add `makeEndorserBlockFrom`, `makeSimpleEndorserBlock` and `announceEndorserBlockWith`
 * Add `Test.Cardano.Ledger.Dijkstra.Imp.EpochSpec`
 * Add `InjectRuleFailure "EB"` superclasses for `EbTxsSizeTooBig`, `EbExUnitsTooBig` and `EbRefScriptsSizeTooBig` to `DijkstraEraImp`, and `Arbitrary` and `ToExpr` instances for them

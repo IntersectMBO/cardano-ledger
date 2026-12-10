@@ -793,9 +793,7 @@ submitFailingEndorserBlock eb expected = do
     e : es -> (e :| es) `shouldBeExpr` expected
 
 makeEndorserBlock ::
-  ( DijkstraEraImp era
-  , HashAnnotated (Tx TopTx era) EraIndependentTx
-  ) =>
+  DijkstraEraImp era =>
   StrictSeq (Tx TopTx era) ->
   ImpTestM era (EndorserBlock era)
 makeEndorserBlock txs = do
@@ -809,9 +807,7 @@ makeEndorserBlock txs = do
 -- | Makes an endorser block of the transactions the action submits. The state is restored
 -- afterwards, so the transactions are valid on top of the current state, but not yet applied.
 makeEndorserBlockFrom ::
-  ( DijkstraEraImp era
-  , HashAnnotated (Tx TopTx era) EraIndependentTx
-  ) =>
+  DijkstraEraImp era =>
   ImpTestM era () ->
   ImpTestM era (EndorserBlock era)
 makeEndorserBlockFrom act =
@@ -820,9 +816,7 @@ makeEndorserBlockFrom act =
 -- | Like `makeEndorserBlockFrom`, but the transactions are a given number of basic ones, each made valid and
 -- distinct by the fixup.
 makeSimpleEndorserBlock ::
-  ( DijkstraEraImp era
-  , HashAnnotated (Tx TopTx era) EraIndependentTx
-  ) =>
+  DijkstraEraImp era =>
   Int ->
   ImpTestM era (EndorserBlock era)
 makeSimpleEndorserBlock n =

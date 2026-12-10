@@ -28,9 +28,7 @@ import Test.Cardano.Ledger.Imp.Common
 
 spec ::
   forall era.
-  ( DijkstraEraImp era
-  , HashAnnotated (Tx TopTx era) EraIndependentTx
-  ) =>
+  DijkstraEraImp era =>
   SpecWith (ImpInit (LedgerSpec era))
 spec = describe "BBODY" $ do
   it "PerasCertValidationFailed" $ do
@@ -159,9 +157,7 @@ spec = describe "BBODY" $ do
 -- | Seats a Leios committee, announces an EB and certifies it with enough votes for the quorum.
 -- The certificate can be included 14 slots later.
 announceCertifiableEb ::
-  ( DijkstraEraImp era
-  , HashAnnotated (Tx TopTx era) EraIndependentTx
-  ) =>
+  DijkstraEraImp era =>
   ImpTestM era (EndorserBlock era, LeiosCert)
 announceCertifiableEb = do
   signKeys <- setupLeiosCommittee 4
