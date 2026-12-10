@@ -161,7 +161,6 @@ announceCertifiableEb ::
   ImpTestM era (EndorserBlock era, LeiosCert)
 announceCertifiableEb = do
   signKeys <- setupLeiosCommittee 4
-  eb <- makeEndorserBlock []
-  block <- announceEndorserBlock eb
-  cert <- mkLeiosCert (take 3 signKeys) $ block ^. blockHeaderHashBlockHeaderG
+  (eb, rb) <- forgeRbAnnouncingEndorserBlock (pure ()) $ makeEndorserBlock []
+  cert <- mkLeiosCert (take 3 signKeys) $ rb ^. blockHeaderHashBlockHeaderG
   pure (eb, cert)

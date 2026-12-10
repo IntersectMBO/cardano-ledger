@@ -12,7 +12,6 @@ module Test.Cardano.Ledger.Dijkstra.Imp.EbReBuilderSpec (spec) where
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Block (
   EbReferencesAnnouncement (..),
-  ebReferencesAnnouncementBlockHeaderL,
   ebReferencesAnnouncementHashL,
   ebReferencesAnnouncementSizeL,
   slotNoBlockHeaderL,
@@ -71,8 +70,8 @@ spec = describe "EB re-builder" $ do
   it "Re-builds an announced EB into the same block and state as the EB rule" $ do
     nRbTxs <- choose (0, 10)
     nEbTxs <- choose (1, 10)
-    eb <-
-      forgeAndAnnounce
+    (eb, _) <-
+      forgeRbAnnouncingEndorserBlock
         (replicateM_ nRbTxs . submitTx_ $ mkBasicTx mkBasicTxBody)
         (makeSimpleEndorserBlock nEbTxs)
     nes <- getsNES id
@@ -93,8 +92,8 @@ spec = describe "EB re-builder" $ do
   it "Re-builds an announced EB from ValidatedTx" $ do
     nRbTxs <- choose (0, 10)
     nEbTxs <- choose (1, 10)
-    eb <-
-      forgeAndAnnounce
+    (eb, _) <-
+      forgeRbAnnouncingEndorserBlock
         (replicateM_ nRbTxs . submitTx_ $ mkBasicTx mkBasicTxBody)
         (makeSimpleEndorserBlock nEbTxs)
     validatedTxs <- validateTxsInSequence $ ebTxs eb
@@ -112,8 +111,7 @@ spec = describe "EB re-builder" $ do
         EbWasNotAnnounced (hashAnnotated $ eb ^. referencesEndorserBlockL)
 
     it "EB references exceed the size limit" $ do
-      eb <- choose (1, 10) >>= makeSimpleEndorserBlock
-      _ <- announceEndorserBlock eb
+      eb <- choose (1, 10) >>= makeAnnouncedEb
       let refsSize = originalBytesSize32 $ eb ^. referencesEndorserBlockL
       modifyPParams $ ppMaxEndorserBlockReferencesSizeL .~ refsSize - 1
       expectInitError eb . EbReBuilderInitEbReferencesSizeTooBig $
@@ -145,8 +143,7 @@ spec = describe "EB re-builder" $ do
             }
 
     it "The EB was already applied" $ do
-      eb <- choose (1, 10) >>= makeSimpleEndorserBlock
-      _ <- announceEndorserBlock eb
+      eb <- choose (1, 10) >>= makeAnnouncedEb
       impAnn "Submit EB" $ submitEndorserBlock eb
       expectInitError eb . EbReBuilderInitEbAlreadyApplied $
         EbAlreadyApplied (hashAnnotated $ eb ^. referencesEndorserBlockL)
@@ -268,19 +265,10 @@ spec = describe "EB re-builder" $ do
       finalizeEbReBuilder st
         `shouldBe` Left (EbReBuilderMissingTxsError $ hashAnnotated <$> missingTx :| missingTxs)
   where
-    -- Submits a block with the transactions that rbTxs submits, announcing the endorser block
-    -- on top of them. Returns that endorser block, whose transactions are valid on
-    -- the resulting state but not yet applied.
-    forgeAndAnnounce ::
-      ImpTestM era () -> ImpTestM era (EndorserBlock era) -> ImpTestM era (EndorserBlock era)
-    forgeAndAnnounce rbTxs mkEb = do
-      tickToCurSlot
-      (eb, _) <-
-        expectRightExpr =<< withTxsInBlockModifiedAfterEither (announce <$> mkEb) Nothing rbTxs
-      pure eb
-      where
-        announce eb =
-          (eb, ebReferencesAnnouncementBlockHeaderL .~ SJust (mkEbReferencesAnnouncement eb))
+    -- An EB of basic transactions, each made valid and distinct by the fixup
+    makeSimpleEndorserBlock :: Int -> ImpTestM era (EndorserBlock era)
+    makeSimpleEndorserBlock n =
+      makeEndorserBlockFrom . replicateM_ n . submitTx_ $ mkBasicTx mkBasicTxBody
 
     trySnoc ::
       EbReBuilderState era ->
@@ -346,7 +334,7 @@ spec = describe "EB re-builder" $ do
         validatedTx <$ submitTx_ tx
 
     makeAnnouncedEb :: Int -> ImpTestM era (EndorserBlock era)
-    makeAnnouncedEb = forgeAndAnnounce (pure ()) . makeSimpleEndorserBlock
+    makeAnnouncedEb = fmap fst . forgeRbAnnouncingEndorserBlock (pure ()) . makeSimpleEndorserBlock
 
     ebTxs :: EndorserBlock era -> [Tx TopTx era]
     ebTxs eb = toList . unEbTransactions $ eb ^. transactionsEndorserBlockL

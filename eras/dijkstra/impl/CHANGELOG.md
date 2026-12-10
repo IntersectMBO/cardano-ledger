@@ -114,7 +114,8 @@
 
 * Add `EraEndorserBlockReBuilder`, `Show (BlockBodyLimits era)` and `Show (StAnnTxCache era)` superclasses to `DijkstraEraImp`
 * Add `HashAnnotated (Tx TopTx era) EraIndependentTx` superclass to `DijkstraEraTest`
-* Add `makeEndorserBlockFrom`, `makeSimpleEndorserBlock` and `announceEndorserBlockWith`
+* Add `forgeRbAnnouncingEndorserBlock` and `forgeRbAnnouncingEndorserBlockWith`
+* Add `makeEndorserBlockFrom` and `announceEndorserBlockWith`
 * Add `Test.Cardano.Ledger.Dijkstra.Imp.EpochSpec`
 * Add `InjectRuleFailure "EB"` superclasses for `EbTxsSizeTooBig`, `EbExUnitsTooBig` and `EbRefScriptsSizeTooBig` to `DijkstraEraImp`, and `Arbitrary` and `ToExpr` instances for them
 * Add `EraEndorserBlockBuilder` superclass to `DijkstraEraImp`

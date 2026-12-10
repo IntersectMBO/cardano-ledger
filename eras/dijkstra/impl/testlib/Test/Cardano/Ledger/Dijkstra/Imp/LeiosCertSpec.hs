@@ -107,10 +107,8 @@ announceEb ::
   DijkstraEraImp era =>
   ImpTestM era (Block TestBlockHeader era)
 announceEb = do
-  eb <- makeEndorserBlock []
-  block <- announceEndorserBlock eb
-  submitEndorserBlock eb
-  pure block
+  (eb, rb) <- forgeRbAnnouncingEndorserBlock (pure ()) $ makeEndorserBlock []
+  rb <$ submitEndorserBlock eb
 
 certifyInBlock :: DijkstraEraImp era => LeiosCert -> ImpTestM era ()
 certifyInBlock cert = do
