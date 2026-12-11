@@ -2,6 +2,7 @@
 
 ## 1.24.0.0
 
+* Rename `spsBlsKeyL` to `spsBlsKeyStateL`
 * Change the type of `bksKey` and `bksKeyL` in `BlsKeyState`
   from `BlsKey` to `LeiosVerificationKey ProvenPossession`
 * Change `stakePoolStateToStakePoolParams` to always return `SNothing` in `sppBlsKey`
