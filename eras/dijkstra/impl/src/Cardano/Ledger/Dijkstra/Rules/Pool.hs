@@ -281,7 +281,7 @@ poolTransition = do
           let activeVrf = stakePoolState ^. spsVrfL
               mbFutureParams = Map.lookup sppId psFutureStakePoolParams
               mbFutureVrf = (^. sppVrfL) <$> mbFutureParams
-              activeBlsKey = bksKey <$> stakePoolState ^. spsBlsKeyL
+              activeBlsKey = bksKey <$> stakePoolState ^. spsBlsKeyStateL
               futureBlsKey = sppBlsKey =<< maybeToStrictMaybe mbFutureParams
               -- The only reference to this VRF key hash, if any, must be the
               -- pool's own, held through its active or its future parameters.
