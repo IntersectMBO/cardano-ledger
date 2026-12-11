@@ -103,7 +103,11 @@ spec = describe "UTXO" $ do
       forM_ (eraLanguages @era) $ \lang ->
         withSLanguage lang $ \slang ->
           it (show lang) $ do
-            txIn <- freshKeyAddr_ >>= flip sendCoinTo (Coin 3_000_000)
+            addr <-
+              if lang >= PlutusV4
+                then freshKeyAddrNoPtr_
+                else freshKeyAddr_
+            txIn <- sendCoinTo addr (Coin 3_000_000)
             txInScript <- produceScript . hashPlutusScript $ alwaysFailsWithDatum slang
             let tx =
                   mkBasicTx mkBasicTxBody
