@@ -97,7 +97,9 @@ instance SpecTranslate DijkstraEra (TxBody TopTx DijkstraEra) where
         <$> toSpecRep (txb ^. inputsTxBodyL)
         <*> toSpecRep (txb ^. referenceInputsTxBodyL)
         <*> toSpecRep (txb ^. collateralInputsTxBodyL)
-        <*> (Agda.MkHSMap . zip [0 ..] <$> toSpecRep (txb ^. outputsTxBodyL))
+        <*> toSpecRep (txb ^. totalCollateralTxBodyL)
+        <*> toSpecRep (txb ^. collateralReturnTxBodyL)
+        <*> toSpecRep (txb ^. outputsTxBodyL)
         <*> toSpecRep txId
         <*> toSpecRep (txb ^. certsTxBodyL)
         <*> toSpecRep (txb ^. feeTxBodyL)
@@ -128,7 +130,7 @@ instance SpecTranslate DijkstraEra (TxBody SubTx DijkstraEra) where
       Agda.MkTxBodySub
         <$> toSpecRep (txb ^. inputsTxBodyL)
         <*> toSpecRep (txb ^. referenceInputsTxBodyL)
-        <*> (Agda.MkHSMap . zip [0 ..] <$> toSpecRep (txb ^. outputsTxBodyL))
+        <*> toSpecRep (txb ^. outputsTxBodyL)
         <*> toSpecRep txId
         <*> toSpecRep (txb ^. certsTxBodyL)
         <*> toSpecRep (txb ^. withdrawalsTxBodyL)

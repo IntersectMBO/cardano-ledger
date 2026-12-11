@@ -69,7 +69,9 @@ instance SpecTranslate ConwayEra (TxBody TopTx ConwayEra) where
         <$> toSpecRep (txb ^. inputsTxBodyL)
         <*> toSpecRep (txb ^. referenceInputsTxBodyL)
         <*> toSpecRep (txb ^. collateralInputsTxBodyL)
-        <*> (Agda.MkHSMap . zip [0 ..] <$> toSpecRep (txb ^. outputsTxBodyL))
+        <*> toSpecRep (txb ^. totalCollateralTxBodyL)
+        <*> toSpecRep (txb ^. collateralReturnTxBodyL)
+        <*> toSpecRep (txb ^. outputsTxBodyL)
         <*> toSpecRep txId
         <*> toSpecRep (txb ^. certsTxBodyL)
         <*> toSpecRep (txb ^. feeTxBodyL)
