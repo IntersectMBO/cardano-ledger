@@ -8,6 +8,8 @@ import Test.Cardano.Ledger.Binary.Golden (goldenForHashHex)
 import Test.Cardano.Ledger.Common
 import Test.Cardano.Ledger.Dijkstra.Era ()
 import Test.Cardano.Ledger.Dijkstra.Examples (exampleDijkstraTx)
+import Test.Cardano.Ledger.Dijkstra.Genesis (expectedDijkstraGenesis)
+import Test.Cardano.Ledger.Dijkstra.TreeDiff ()
 
 spec :: Spec
 spec =
@@ -17,3 +19,4 @@ spec =
         goldenForHashHex
           "golden/hashtx.hex"
           (extractHash $ hashAnnotated exampleDijkstraTx)
+    aesonGoldenSpec getDataFileName "golden/dijkstra-genesis.json" expectedDijkstraGenesis
