@@ -25,6 +25,7 @@ module Cardano.Ledger.Dijkstra.Rules.Utxo (
   UtxoEnv (..),
   DijkstraUtxoPredFailure (..),
   conwayToDijkstraUtxoPredFailure,
+  validateOutsideForecast,
 ) where
 
 import qualified Cardano.Ledger.Allegra.Rules as Allegra
@@ -74,6 +75,8 @@ import Cardano.Ledger.Shelley.LedgerState (UTxOState (..))
 import qualified Cardano.Ledger.Shelley.Rules as Shelley
 import Cardano.Ledger.Shelley.UTxO (produced)
 import Cardano.Ledger.TxIn (TxIn)
+import Cardano.Slotting.EpochInfo (EpochInfo, epochInfoSlotToUTCTime)
+import Cardano.Slotting.Time (SystemStart)
 import Control.DeepSeq (NFData)
 import Control.Monad (when)
 import Control.Monad.Trans.Reader (asks)
@@ -89,6 +92,7 @@ import Control.State.Transition.Extended (
   validate,
  )
 import Data.Bifunctor
+import Data.Either (isRight)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map.NonEmpty (NonEmptyMap)
 import qualified Data.Map.Strict as Map
@@ -298,6 +302,26 @@ validateValueNotConservedUTxO pp utxo pState txBody =
     consumedValue = dijkstraConsumed pp utxo txBody
     producedValue = produced pp pState txBody
 
+-- | If tx has non-native scripts, end of validity interval must translate to time
+--
+-- > (_,i_f) := txvldt tx
+-- > ◇ ∉ { txrdmrs tx, i_f } ⇒ epochInfoSlotToUTCTime epochInfo systemTime i_f ≠ ◇
+validateOutsideForecast ::
+  ( AllegraEraTxBody era
+  , AlonzoEraTxWits era
+  , EraTx era
+  ) =>
+  EpochInfo (Either a) ->
+  SystemStart ->
+  Tx l era ->
+  Test (DijkstraUtxoPredFailure era)
+validateOutsideForecast ei sysSt tx =
+  case tx ^. bodyTxL . vldtTxBodyL of
+    ValidityInterval _ (SJust ifj)
+      | not . null $ tx ^. witsTxL . rdmrsTxWitsL . unRedeemersL ->
+          failureUnless (isRight (epochInfoSlotToUTCTime ei sysSt ifj)) $ OutsideForecast ifj
+    _ -> pure ()
+
 dijkstraUtxoTransition ::
   forall era.
   ( DijkstraEraUTxO era
@@ -337,7 +361,7 @@ dijkstraUtxoTransition = do
   sysSt <- liftSTS $ asks systemStart
   ei <- liftSTS $ asks epochInfo
 
-  runTest $ Alonzo.validateOutsideForecast ei slot sysSt tx
+  runTest $ validateOutsideForecast ei sysSt tx
 
   {- SpendInputs ≠ ∅ -}
   runTestOnSignal $ Shelley.validateInputSetEmptyUTxO txBody

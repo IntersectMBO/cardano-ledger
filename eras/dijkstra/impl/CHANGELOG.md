@@ -2,6 +2,8 @@
 
 ## 0.6.0.0
 
+* Add `validateOutsideForecast` that can return an `OutsideForecast` failure:
+  - Add `InjectRuleFailure "SUBUTXO" DijkstraUtxoPredFailure era` constraint to the `STS (SUBUTXO era)` instance
 * Move the activation of future stake pool parameters from `POOLREAP` to the new `POOLUPDATE` rule, which runs after `SNAP` and after the DRep pulser is initialized, so that delegators get an entire epoch to respond to the changes:
   - Add `Cardano.Ledger.Dijkstra.Rules.PoolUpdate` module
   - Add `POOLUPDATE` and the `EraRule "POOLUPDATE" DijkstraEra` type instance to `Cardano.Ledger.Dijkstra.Era`
@@ -111,6 +113,7 @@
 
 ### `testlib`
 
+* Add `withForecastHorizon`
 * Add `Test.Cardano.Ledger.Dijkstra.Imp.EpochSpec`
 * Add `InjectRuleFailure "EB"` superclasses for `EbTxsSizeTooBig`, `EbExUnitsTooBig` and `EbRefScriptsSizeTooBig` to `DijkstraEraImp`, and `Arbitrary` and `ToExpr` instances for them
 * Add `EraEndorserBlockBuilder` superclass to `DijkstraEraImp`
