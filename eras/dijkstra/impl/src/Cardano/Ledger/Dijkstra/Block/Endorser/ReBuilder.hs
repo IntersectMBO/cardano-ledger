@@ -303,13 +303,14 @@ snocTxEbReBuilderDijkstra ::
   EbReBuilderResult era
 snocTxEbReBuilderDijkstra globals ebrbState@EbReBuilderState {..} validatedOrTx =
   either id (uncurry EbReBuilderSuccess) $ do
-    (LedgerStateWithLimits newLedgerState newLimits, validatedTx) <-
+    (newStAnnTxCache, (LedgerStateWithLimits newLedgerState newLimits, validatedTx)) <-
       case validatedOrTx of
         Left vTx
           | pvMajor (getValidatedTxProtocolVersion vTx) == pvMajor (pp ^. ppProtocolVersionL) -> do
               (txIx, claimedTxHash, claimedTxSize) <- lookupEbReference vTx
               validateClaimedSizeAndHash txIx vTx claimedTxHash claimedTxSize
-              runLedgerRule (getValidatedTxStAnnTx vTx) (ValidateSuchThat (notElem lblStatic))
+              (,) ebrbsStAnnTxCache
+                <$> runLedgerRule (getValidatedTxStAnnTx vTx) (ValidateSuchThat (notElem lblStatic))
         _ -> do
           let stAnnTx =
                 mkStAnnTx
@@ -322,16 +323,14 @@ snocTxEbReBuilderDijkstra globals ebrbState@EbReBuilderState {..} validatedOrTx 
           res@(_, vTx) <- runLedgerRule stAnnTx ValidateAll
           (txIx, claimedTxHash, claimedTxSize) <- lookupEbReference vTx
           validateClaimedSizeAndHash txIx vTx claimedTxHash claimedTxSize
-          pure res
+          pure (stAnnTx ^. cacheStAnnTxG, res)
     validateBlockLimits newLimits validatedTx
     let newEbReBuilderState =
           ebrbState
             { ebrbsTxs = Map.insert txHash tx ebrbsTxs
             , ebrbsBlockBodyLimits = newLimits
             , ebrbsNewEpochState = ebrbsNewEpochState & nesEsL . esLStateL .~ newLedgerState
-            , ebrbsStAnnTxCache =
-                ebrbsStAnnTxCache
-                  <> getValidatedTxStAnnTx validatedTx ^. cacheStAnnTxG
+            , ebrbsStAnnTxCache = newStAnnTxCache
             }
     pure (newEbReBuilderState, validatedTx)
   where
