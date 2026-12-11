@@ -78,7 +78,7 @@ poolUpdateTransition = do
           ( Map.zipWithMatched $ \_ stakePoolParams stakePoolState ->
               mkStakePoolState
                 (succ currentEpochNo)
-                (stakePoolState ^. spsBlsKeyL)
+                (stakePoolState ^. spsBlsKeyStateL)
                 (stakePoolState ^. spsDepositL)
                 (stakePoolState ^. spsDelegatorsL)
                 -- The BLS key was verified previously in `poolTransition` when its `RegPool`
