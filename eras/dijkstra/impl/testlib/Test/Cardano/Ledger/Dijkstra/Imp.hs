@@ -19,6 +19,7 @@ import qualified Test.Cardano.Ledger.Dijkstra.Imp.CertSpec as CERT
 import qualified Test.Cardano.Ledger.Dijkstra.Imp.EbBuilderSpec as EbBuilder
 import qualified Test.Cardano.Ledger.Dijkstra.Imp.EbSpec as EB
 import qualified Test.Cardano.Ledger.Dijkstra.Imp.EntitiesSpec as ENTITIES
+import qualified Test.Cardano.Ledger.Dijkstra.Imp.EpochSpec as EPOCH
 import qualified Test.Cardano.Ledger.Dijkstra.Imp.LedgerSpec as LEDGER
 import qualified Test.Cardano.Ledger.Dijkstra.Imp.LedgersSpec as LEDGERS
 import qualified Test.Cardano.Ledger.Dijkstra.Imp.LeiosCertSpec as LEIOSCERT
@@ -58,6 +59,7 @@ spec era = do
     SUBLEDGER.spec
     CERT.spec
     ENTITIES.spec
+    EPOCH.spec
     SUBGOV.spec
     POOL.spec
     SNAP.spec

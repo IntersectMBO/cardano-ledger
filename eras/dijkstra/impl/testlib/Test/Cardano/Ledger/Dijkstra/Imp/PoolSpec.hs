@@ -123,10 +123,12 @@ rewardsOfWellAndOverPledgedPools = do
   passNEpochs 3
   (,) <$> poolRewards (snd wellPledged) <*> poolRewards (snd overLeveraged)
 
+-- TODO: Change the `disableInConformanceIt` tests below back to `it` after the spec is updated.
+-- https://github.com/IntersectMBO/cardano-ledger/issues/6266
 spec :: forall era. DijkstraEraImp era => SpecWith (ImpInit (LedgerSpec era))
 spec = describe "POOL" $ do
   describe "Register and re-register pools" $ do
-    it "re-register a pool with its own future VRF" $ do
+    disableInConformanceIt "re-register a pool with its own future VRF" $ do
       (kh, vrf) <- registerNewPool
       vrfNew <- freshKeyHashVRF
       pps <- poolParams kh vrfNew
@@ -144,34 +146,36 @@ spec = describe "POOL" $ do
       expectFuturePool kh Nothing
       expectVRFs [(vrfNew, 1)]
 
-    it "keep tracking the active VRF after re-registering with it and then with a fresh one" $ do
-      (kh, vrf) <- registerNewPool
-      -- re-register with the pool's own active VRF ...
-      poolParams kh vrf >>= \pps -> submitAnyTx_ $ registerPoolTx pps
-      expectFuturePool kh (Just vrf)
-      expectVRFs [(vrf, 1)]
-      -- ... and then with a fresh one
-      vrfNew <- freshKeyHashVRF
-      poolParams kh vrfNew >>= \pps -> submitAnyTx_ $ registerPoolTx pps
-      -- the pool keeps producing blocks with the original VRF until the
-      -- epoch boundary, so it must still be tracked
-      expectPool kh (Just vrf)
-      expectFuturePool kh (Just vrfNew)
-      expectVRFs [(vrf, 1), (vrfNew, 1)]
-      khNew <- freshKeyHash
-      registerPoolTx <$> poolParams khNew vrf >>= \tx ->
-        submitFailingTx tx (pure . injectFailure $ VRFKeyHashAlreadyRegistered khNew vrf)
-      passEpoch
-      expectPool kh (Just vrfNew)
-      expectVRFs [(vrfNew, 1)]
-      -- after the epoch boundary the original VRF can be taken over ...
-      poolParams khNew vrf >>= \pps -> submitAnyTx_ $ registerPoolTx pps
-      expectPool khNew (Just vrf)
-      expectVRFs [(vrf, 1), (vrfNew, 1)]
-      -- ... but only by a single pool
-      kh3 <- freshKeyHash
-      registerPoolTx <$> poolParams kh3 vrf >>= \tx ->
-        submitFailingTx tx (pure . injectFailure $ VRFKeyHashAlreadyRegistered kh3 vrf)
+    disableInConformanceIt
+      "keep tracking the active VRF after re-registering with it and then with a fresh one"
+      $ do
+        (kh, vrf) <- registerNewPool
+        -- re-register with the pool's own active VRF ...
+        poolParams kh vrf >>= \pps -> submitAnyTx_ $ registerPoolTx pps
+        expectFuturePool kh (Just vrf)
+        expectVRFs [(vrf, 1)]
+        -- ... and then with a fresh one
+        vrfNew <- freshKeyHashVRF
+        poolParams kh vrfNew >>= \pps -> submitAnyTx_ $ registerPoolTx pps
+        -- the pool keeps producing blocks with the original VRF until the
+        -- epoch boundary, so it must still be tracked
+        expectPool kh (Just vrf)
+        expectFuturePool kh (Just vrfNew)
+        expectVRFs [(vrf, 1), (vrfNew, 1)]
+        khNew <- freshKeyHash
+        registerPoolTx <$> poolParams khNew vrf >>= \tx ->
+          submitFailingTx tx (pure . injectFailure $ VRFKeyHashAlreadyRegistered khNew vrf)
+        passEpoch
+        expectPool kh (Just vrfNew)
+        expectVRFs [(vrfNew, 1)]
+        -- after the epoch boundary the original VRF can be taken over ...
+        poolParams khNew vrf >>= \pps -> submitAnyTx_ $ registerPoolTx pps
+        expectPool khNew (Just vrf)
+        expectVRFs [(vrf, 1), (vrfNew, 1)]
+        -- ... but only by a single pool
+        kh3 <- freshKeyHash
+        registerPoolTx <$> poolParams kh3 vrf >>= \tx ->
+          submitFailingTx tx (pure . injectFailure $ VRFKeyHashAlreadyRegistered kh3 vrf)
 
     it "a pending future VRF cannot be claimed by another pool" $ do
       (kh1, vrf1) <- registerNewPool
@@ -205,27 +209,29 @@ spec = describe "POOL" $ do
       expectPool khNew (Just vrfNew)
       expectVRFs [(vrf, 1), (vrfNew, 1)]
 
-    it "oscillating between the active and a fresh VRF within an epoch keeps the active one taken" $ do
-      (kh, vrf) <- registerNewPool
-      vrfNew <- freshKeyHashVRF
-      -- switch to a fresh VRF, back to the active one and to the fresh one again
-      poolParams kh vrfNew >>= \pps -> submitAnyTx_ $ registerPoolTx pps
-      expectVRFs [(vrf, 1), (vrfNew, 1)]
-      poolParams kh vrf >>= \pps -> submitAnyTx_ $ registerPoolTx pps
-      expectVRFs [(vrf, 1)]
-      poolParams kh vrfNew >>= \pps -> submitAnyTx_ $ registerPoolTx pps
-      expectPool kh (Just vrf)
-      expectFuturePool kh (Just vrfNew)
-      -- the active VRF stays in use until the epoch boundary, so it must stay taken
-      expectVRFs [(vrf, 1), (vrfNew, 1)]
-      khNew <- freshKeyHash
-      registerPoolTx <$> poolParams khNew vrf >>= \tx ->
-        submitFailingTx tx (pure . injectFailure $ VRFKeyHashAlreadyRegistered khNew vrf)
-      passEpoch
-      expectPool kh (Just vrfNew)
-      expectVRFs [(vrfNew, 1)]
-      poolParams khNew vrf >>= \pps -> submitAnyTx_ $ registerPoolTx pps
-      expectVRFs [(vrf, 1), (vrfNew, 1)]
+    disableInConformanceIt
+      "oscillating between the active and a fresh VRF within an epoch keeps the active one taken"
+      $ do
+        (kh, vrf) <- registerNewPool
+        vrfNew <- freshKeyHashVRF
+        -- switch to a fresh VRF, back to the active one and to the fresh one again
+        poolParams kh vrfNew >>= \pps -> submitAnyTx_ $ registerPoolTx pps
+        expectVRFs [(vrf, 1), (vrfNew, 1)]
+        poolParams kh vrf >>= \pps -> submitAnyTx_ $ registerPoolTx pps
+        expectVRFs [(vrf, 1)]
+        poolParams kh vrfNew >>= \pps -> submitAnyTx_ $ registerPoolTx pps
+        expectPool kh (Just vrf)
+        expectFuturePool kh (Just vrfNew)
+        -- the active VRF stays in use until the epoch boundary, so it must stay taken
+        expectVRFs [(vrf, 1), (vrfNew, 1)]
+        khNew <- freshKeyHash
+        registerPoolTx <$> poolParams khNew vrf >>= \tx ->
+          submitFailingTx tx (pure . injectFailure $ VRFKeyHashAlreadyRegistered khNew vrf)
+        passEpoch
+        expectPool kh (Just vrfNew)
+        expectVRFs [(vrfNew, 1)]
+        poolParams khNew vrf >>= \pps -> submitAnyTx_ $ registerPoolTx pps
+        expectVRFs [(vrf, 1), (vrfNew, 1)]
 
     describe "a VRF shared by two pools" $ do
       -- GHC 9.14 requires the type signatures of these helpers: without them, type checking
@@ -270,7 +276,7 @@ spec = describe "POOL" $ do
         -- and the shared VRF stays taken while any pool still uses it
         expectTaken vrf
 
-      it "stays taken across the epoch boundary when one holder moves away" $ do
+      disableInConformanceIt "stays taken across the epoch boundary when one holder moves away" $ do
         -- When one holder switches to a fresh VRF, the other pool's reference to the
         -- shared VRF must survive the epoch boundary.
         (kh1, kh2, vrf) <- registerTwoPoolsSharingVRF
@@ -286,7 +292,7 @@ spec = describe "POOL" $ do
         passEpoch
         expectReleased vrf [(vrfNew1, 1), (vrfNew2, 1)]
 
-      it "is released once both holders move away in the same epoch" $ do
+      disableInConformanceIt "is released once both holders move away in the same epoch" $ do
         (kh1, kh2, vrf) <- registerTwoPoolsSharingVRF
         vrfNew1 <- switchToFreshVRF kh1
         vrfNew2 <- switchToFreshVRF kh2
@@ -409,7 +415,7 @@ spec = describe "POOL" $ do
       pools <- getPools
       expectNothing $ Map.lookup (sppId pps) pools
 
-    it "re-registering with the same and different BLS key" $ do
+    disableInConformanceIt "re-registering with the same and different BLS key" $ do
       blsKey <- freshBlsKey
       pps <- registerPoolWithBlsKey (SJust blsKey)
       registeredIn <- getsNES nesELL
@@ -422,9 +428,9 @@ spec = describe "POOL" $ do
       submitAnyTx_ $ registerPoolTx pps {sppBlsKey = SJust newBlsKey}
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState blsKey registeredIn))
       passEpoch
-      -- dated one epoch after the re-registration was submitted,
-      -- because re-registration is applied by POOLREAP on entering the next epoch
-      expectBlsKeyState (sppId pps) (SJust (BlsKeyState newBlsKey (succ renewalSubmittedIn)))
+      -- dated two epochs after the re-registration was submitted, because POOLUPDATE applies it
+      -- on entering the next epoch, and dates it to when it enters the mark snapshot after that
+      expectBlsKeyState (sppId pps) (SJust (BlsKeyState newBlsKey (succ (succ renewalSubmittedIn))))
 
     it "re-registering with the same BLS key within the same epoch" $ do
       blsKey <- freshBlsKey
@@ -435,7 +441,7 @@ spec = describe "POOL" $ do
       passEpoch
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState blsKey registeredIn))
 
-    it "re-registering with a new BLS key within the same epoch" $ do
+    disableInConformanceIt "re-registering with a new BLS key within the same epoch" $ do
       blsKey <- freshBlsKey
       pps <- registerPoolWithBlsKey (SJust blsKey)
       newBlsKey <- freshBlsKey
@@ -443,9 +449,9 @@ spec = describe "POOL" $ do
       registeredIn <- getsNES nesELL
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState blsKey registeredIn))
       passEpoch
-      expectBlsKeyState (sppId pps) (SJust (BlsKeyState newBlsKey (succ registeredIn)))
+      expectBlsKeyState (sppId pps) (SJust (BlsKeyState newBlsKey (succ (succ registeredIn))))
 
-    it "changing other pool parameters does not renew the BLS key" $ do
+    disableInConformanceIt "changing other pool parameters does not renew the BLS key" $ do
       blsKey <- freshBlsKey
       pps <- registerPoolWithBlsKey (SJust blsKey)
       registeredIn <- getsNES nesELL
@@ -455,7 +461,7 @@ spec = describe "POOL" $ do
       passEpoch
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState blsKey registeredIn))
 
-    it "dropping the BLS key clears it" $ do
+    disableInConformanceIt "dropping the BLS key clears it" $ do
       pps <- registerPoolWithBlsKey . SJust =<< freshBlsKey
       passEpoch
       submitAnyTx_ $ registerPoolTx pps {sppBlsKey = SNothing}
@@ -472,7 +478,7 @@ spec = describe "POOL" $ do
       passEpoch
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState blsKey registeredIn))
 
-    it "re-registering a dropped BLS key starts a fresh lifetime" $ do
+    disableInConformanceIt "re-registering a dropped BLS key starts a fresh lifetime" $ do
       blsKey <- freshBlsKey
       pps <- registerPoolWithBlsKey (SJust blsKey)
       passEpoch
@@ -483,7 +489,7 @@ spec = describe "POOL" $ do
       submitAnyTx_ $ registerPoolTx pps
       expectBlsKeyState (sppId pps) SNothing
       passEpoch
-      expectBlsKeyState (sppId pps) (SJust (BlsKeyState blsKey (succ reRegisteredIn)))
+      expectBlsKeyState (sppId pps) (SJust (BlsKeyState blsKey (succ (succ reRegisteredIn))))
 
     it "un-retiring a pool by re-registration does not renew its BLS key" $ do
       blsKey <- freshBlsKey
@@ -544,7 +550,7 @@ spec = describe "POOL" $ do
       expectBlsKeyTaken kh2 newKey
       expectBlsKeys [key1, newKey]
 
-    it "a pool can re-register with its own active key" $ do
+    disableInConformanceIt "a pool can re-register with its own active key" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       reregisterBlsPool kh (SJust key)
@@ -554,7 +560,7 @@ spec = describe "POOL" $ do
       expectActiveBlsKey kh (SJust key)
       expectBlsKeys [key]
 
-    it "a pool can re-register with its own pending future key" $ do
+    disableInConformanceIt "a pool can re-register with its own pending future key" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       newKey <- freshBlsKey
@@ -568,7 +574,7 @@ spec = describe "POOL" $ do
       expectActiveBlsKey kh (SJust newKey)
       expectBlsKeys [newKey]
 
-    it "a pending future key is released as soon as the pool replaces it" $ do
+    disableInConformanceIt "a pending future key is released as soon as the pool replaces it" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       futureKey <- freshBlsKey
@@ -585,7 +591,7 @@ spec = describe "POOL" $ do
       expectActiveBlsKey kh (SJust newFutureKey)
       expectBlsKeys [futureKey, newFutureKey]
 
-    it "the active key stays taken when the future parameters move away from it" $ do
+    disableInConformanceIt "the active key stays taken when the future parameters move away from it" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       reregisterBlsPool kh (SJust key)
@@ -598,7 +604,7 @@ spec = describe "POOL" $ do
       expectActiveBlsKey kh (SJust newKey)
       expectBlsKeys [newKey]
 
-    it "a key is released when its holder switches to a fresh one" $ do
+    disableInConformanceIt "a key is released when its holder switches to a fresh one" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       newKey <- freshBlsKey
@@ -615,7 +621,7 @@ spec = describe "POOL" $ do
       -- ... but only a single one
       expectBlsKeyTakenByNewPool key
 
-    it "a key is released when its holder drops it" $ do
+    disableInConformanceIt "a key is released when its holder drops it" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       reregisterBlsPool kh SNothing
@@ -643,7 +649,7 @@ spec = describe "POOL" $ do
       expectActiveBlsKey other (SJust key)
       expectBlsKeys [key]
 
-    it "retiring with a pending future key releases both keys" $ do
+    disableInConformanceIt "retiring with a pending future key releases both keys" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       newKey <- freshBlsKey
@@ -725,7 +731,7 @@ spec = describe "POOL" $ do
             , ("to drop the BLS key", SJust <$> freshBlsKey, pure SNothing)
             ]
       forM_ blsKeyChanges $ \(title, mkOldBlsKey, mkNewBlsKey) ->
-        it title $ do
+        disableInConformanceIt title $ do
           pps <- registerPoolWithOwners =<< mkOldBlsKey
           newBlsKey <- mkNewBlsKey
           let rotated = pps {sppBlsKey = newBlsKey}

@@ -1,6 +1,7 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE UndecidableInstances #-}
@@ -16,7 +17,7 @@ import Cardano.Ledger.Compactible (fromCompact)
 import Cardano.Ledger.Credential (Credential)
 import Cardano.Ledger.Dijkstra.Core
 import Cardano.Ledger.Dijkstra.Era (DijkstraEra, POOLREAP)
-import Cardano.Ledger.Shelley.LedgerState (UTxOState (..))
+import Cardano.Ledger.Shelley.LedgerState (utxosDepositedL)
 import Cardano.Ledger.Shelley.Rules (
   ShelleyPoolreapEvent (..),
   ShelleyPoolreapState (..),
@@ -26,8 +27,6 @@ import Cardano.Ledger.Shelley.Rules (
 import Cardano.Ledger.State
 import Cardano.Ledger.Val ((<+>), (<->))
 import Control.State.Transition (
-  Assertion (..),
-  AssertionViolation (..),
   STS (..),
   TRC (..),
   TransitionRule,
@@ -36,7 +35,7 @@ import Control.State.Transition (
  )
 import Data.Default (Default)
 import Data.Foldable (fold)
-import Data.Foldable as F (foldl')
+import qualified Data.Foldable as F (foldl')
 import qualified Data.Map.Merge.Strict as Map
 import qualified Data.Map.Strict as Map
 import Data.Set (Set)
@@ -52,7 +51,8 @@ import Lens.Micro
 -- just like every retired pool releases a single reference to the VRF key hash it uses.
 -- The BLS key hashes that pools stop using in the same way are removed from
 -- `psBlsKeyHashes`.
--- The `POOLREAP` rule type itself is declared in "Cardano.Ledger.Dijkstra.Era".
+-- Unlike Shelley, it does not activate future stake pool parameters: all stake pools
+-- activate theirs in the `POOLUPDATE` rule, after `SNAP`.
 type instance EraRuleEvent "POOLREAP" DijkstraEra = ShelleyPoolreapEvent DijkstraEra
 
 instance
@@ -71,155 +71,115 @@ instance
   type Event (POOLREAP era) = ShelleyPoolreapEvent era
   transitionRules = [poolReapTransition]
 
-  renderAssertionViolation av =
-    renderPoolReapViolation av <> foldMap renderKeyHashes (avState av)
-  assertions =
-    poolReapAssertions
-      <> [ PostCondition
-             "VRF and BLS key hashes must match those recomputed from the stake pools (PoolReap)"
-             (\_trc -> uncurry (==) . recomputedKeyHashes)
-         ]
-
--- | The pool state that @POOLREAP@ leaves behind, together with the same state with its VRF
--- and BLS key hashes recomputed from the stake pools that remain registered. Its
--- post-condition requires them to be equal.
-recomputedKeyHashes :: EraCertState era => ShelleyPoolreapState era -> (PState era, PState era)
-recomputedKeyHashes st = (ps, populateBlsKeyHashes (populateVRFKeyHashes ps))
-  where
-    ps = prCertState st ^. certPStateL
-
-renderKeyHashes :: EraCertState era => ShelleyPoolreapState era -> String
-renderKeyHashes st =
-  "\nVRF key hash counts (psVRFKeyHashes) = "
-    <> show (unNonZero <$> psVRFKeyHashes ps)
-    <> "\nVRF key hash counts recomputed from the stake pools (populateVRFKeyHashes) = "
-    <> show (unNonZero <$> psVRFKeyHashes recomputed)
-    <> "\nBLS key hashes (psBlsKeyHashes) = "
-    <> show (psBlsKeyHashes ps)
-    <> "\nBLS key hashes recomputed from the stake pools (populateBlsKeyHashes) = "
-    <> show (psBlsKeyHashes recomputed)
-  where
-    (ps, recomputed) = recomputedKeyHashes st
+  renderAssertionViolation = renderPoolReapViolation
+  assertions = poolReapAssertions
 
 poolReapTransition :: forall era. EraCertState era => TransitionRule (POOLREAP era)
 poolReapTransition = do
-  TRC (_, PoolreapState us a cs0, e) <- judgmentContext
+  TRC (_, PoolreapState utxoState chainAccountState certState, currentEpochNo) <- judgmentContext
+
   let
-    ps0 = cs0 ^. certPStateL
-    -- The keys that pools stop using, as given by `activeKey` and `futureKey` for their
-    -- active and future parameters: a pool whose future parameters change its key stops
-    -- using the active one once they are adopted, and a retiring pool stops using the one
-    -- it has by then. A key that several of these pools share is listed once for each of
-    -- them.
-    releasedKeys :: Eq k => (StakePoolState -> k) -> (StakePoolParams era -> k) -> [k]
-    releasedKeys activeKey futureKey =
-      Map.elems
-        ( Map.merge
-            Map.dropMissing
-            Map.dropMissing
-            ( Map.zipWithMaybeMatched $ \_ sps sppF ->
-                let key = activeKey sps in if key /= futureKey sppF then Just key else Nothing
-            )
-            (ps0 ^. psStakePoolsL)
-            (ps0 ^. psFutureStakePoolParamsL)
-        )
-        <> (activeKey <$> Map.elems retiringPools)
+    pState = certState ^. certPStateL
 
-    -- activate future stakePools
-    ps =
-      ps0
-        { psStakePools =
-            Map.merge
-              Map.dropMissing
-              Map.preserveMissing
-              ( Map.zipWithMatched $ \_ futureParams currentState ->
-                  mkStakePoolState
-                    e
-                    -- the pool keeps the epoch its voting key was registered in unless the re-registration actually rotates it
-                    (currentState ^. spsBlsKeyL)
-                    (currentState ^. spsDepositL)
-                    (currentState ^. spsDelegatorsL)
-                    futureParams
-              )
-              (ps0 ^. psFutureStakePoolParamsL)
-              (ps0 ^. psStakePoolsL)
-        , psFutureStakePoolParams = Map.empty
-        }
-    cs = cs0 & certPStateL .~ ps
+    retiringPoolIds :: Set (KeyHash StakePool)
+    retiringPoolIds =
+      Set.fromDistinctAscList
+        [ poolId
+        | (poolId, retirementEpochNo) <- Map.toAscList (psRetiring pState)
+        , retirementEpochNo == currentEpochNo
+        ]
 
-    ds = cs ^. certDStateL
-    -- The set of pools retiring this epoch
-    retired :: Set (KeyHash StakePool)
-    retired = Set.fromDistinctAscList [k | (k, v) <- Map.toAscList (psRetiring ps), v == e]
-    -- The Map of pools retiring this epoch
     retiringPools :: Map.Map (KeyHash StakePool) StakePoolState
-    retiringPools = Map.restrictKeys (psStakePools ps) retired
+    retiringPools = Map.restrictKeys (psStakePools pState) retiringPoolIds
 
-    -- Every pool releases a single reference to each VRF key hash it stops using, and the BLS
-    -- key hashes that pools stop using are removed, which keeps the invariants documented in
-    -- "Cardano.Ledger.Dijkstra.Rules.Pool".
-    vrfKeyHashes =
-      F.foldl'
-        (flip removeVRFKeyHashOccurrence)
-        (psVRFKeyHashes ps0)
-        (releasedKeys spsVrf sppVrf)
-    blsKeyHashes =
-      psBlsKeyHashes ps0
-        `Set.difference` Set.fromList
-          [ blsKeyHash
-          | SJust blsKeyHash <-
-              releasedKeys (fmap (hashBlsKey . bksKey) . spsBlsKey) (fmap hashBlsKey . sppBlsKey)
-          ]
+    -- Every pool releases a single reference to each VRF key hash it stops
+    -- using, and the BLS key hashes that pools stop using are removed, which
+    -- keeps the invariants documented in "Cardano.Ledger.Dijkstra.Rules.Pool".
+    (vrfKeyHashes, blsKeyHashes) =
+      let
+        -- For retiring pools only, we need to release their futureKey
+        -- occurrence _also_ because their future parameters haven't been
+        -- adopted yet and never will be. While for non-retiring pools, future
+        -- parameters _will_ be later adopted in POOLUPDATE.
+        releasedKeys :: Eq k => (StakePoolState -> k) -> (StakePoolParams era -> k) -> [k]
+        releasedKeys activeKey futureKey =
+          concat . Map.elems $
+            Map.merge
+              ( Map.mapMissing $ \poolId stakePoolState ->
+                  [activeKey stakePoolState | poolId `Set.member` retiringPoolIds]
+              )
+              Map.dropMissing
+              ( Map.zipWithMatched $ \poolId stakePoolState stakePoolParams ->
+                  let
+                    active = activeKey stakePoolState
+                    future = futureKey stakePoolParams
+                   in
+                    [active | active /= future] <> [future | poolId `Set.member` retiringPoolIds]
+              )
+              (pState ^. psStakePoolsL)
+              (pState ^. psFutureStakePoolParamsL)
+       in
+        ( F.foldl'
+            (flip removeVRFKeyHashOccurrence)
+            (psVRFKeyHashes pState)
+            (releasedKeys spsVrf sppVrf)
+        , psBlsKeyHashes pState
+            `Set.difference` Set.fromList
+              [ blsKeyHash
+              | SJust blsKeyHash <-
+                  releasedKeys (fmap (hashBlsKey . bksKey) . spsBlsKey) (fmap hashBlsKey . sppBlsKey)
+              ]
+        )
 
-    -- collect all of the potential refunds
-    accountRefunds :: Map.Map (Credential Staking) (CompactForm Coin)
-    accountRefunds =
-      Map.fromListWith
-        (<>)
-        [(unAccountId $ spsAccountId sps, spsDeposit sps) | sps <- Map.elems retiringPools]
-    accounts = ds ^. accountsL
-    -- Deposits that can be refunded and those that are unclaimed (to be deposited into the treasury).
+    -- Deposits that can be refunded and those that are unclaimed (to be
+    -- deposited into the treasury).
     refunds, unclaimedDeposits :: Map.Map (Credential Staking) (CompactForm Coin)
     (refunds, unclaimedDeposits) =
       Map.partitionWithKey
-        (\stakeCred _ -> isAccountRegistered stakeCred accounts) -- (k ∈ dom (rewards ds))
-        accountRefunds
+        (\stakeCredential _ -> isAccountRegistered stakeCredential $ certState ^. certDStateL . accountsL)
+        ( Map.fromListWith
+            (<>)
+            [ (unAccountId $ spsAccountId stakePoolState, spsDeposit stakePoolState)
+            | stakePoolState <- Map.elems retiringPools
+            ]
+        )
+    refundsTotal, unclaimedDepositsTotal :: CompactForm Coin
+    refundsTotal = fold refunds
+    unclaimedDepositsTotal = fold unclaimedDeposits
 
-    refunded = fold refunds
-    unclaimed = fold unclaimedDeposits
-
-  tellEvent $
-    let rewardAccountsWithPool =
+    (refundPools, unclaimedPools) =
+      let
+        rewardAccountsWithPool =
           Map.foldrWithKey'
-            ( \poolId sps ->
-                let cred = unAccountId $ spsAccountId sps
-                 in Map.insertWith (Map.unionWith (<>)) cred (Map.singleton poolId (spsDeposit sps))
+            ( \poolId stakePoolState ->
+                Map.insertWith
+                  (Map.unionWith (<>))
+                  (unAccountId $ spsAccountId stakePoolState)
+                  (Map.singleton poolId (spsDeposit stakePoolState))
             )
             Map.empty
             retiringPools
-        (refundPools', unclaimedPools') =
-          Map.partitionWithKey
-            (\cred _ -> isAccountRegistered cred accounts)
-            rewardAccountsWithPool
-     in RetiredPools
-          { refundPools = refundPools'
-          , unclaimedPools = unclaimedPools'
-          , epochNo = e
-          }
+       in
+        Map.partitionWithKey
+          (\credential _ -> isAccountRegistered credential $ certState ^. certDStateL . accountsL)
+          rewardAccountsWithPool
+
+  tellEvent $
+    RetiredPools
+      { refundPools
+      , unclaimedPools
+      , epochNo = currentEpochNo
+      }
   pure $
     PoolreapState
-      us {utxosDeposited = utxosDeposited us <-> fromCompact (unclaimed <> refunded)}
-      a {casTreasury = casTreasury a <+> fromCompact unclaimed}
-      ( cs
+      (utxoState & utxosDepositedL %~ (<-> (fromCompact $ unclaimedDepositsTotal <> refundsTotal)))
+      (chainAccountState & casTreasuryL %~ (<+> fromCompact unclaimedDepositsTotal))
+      ( certState
           & certDStateL . accountsL
-            %~ removeStakePoolDelegations (delegsToClear cs retired)
+            %~ removeStakePoolDelegations (foldMap spsDelegators retiringPools)
               . addToBalanceAccounts refunds
-          & certPStateL . psStakePoolsL %~ (`Map.withoutKeys` retired)
-          & certPStateL . psRetiringL %~ (`Map.withoutKeys` retired)
+          & certPStateL . psStakePoolsL %~ (`Map.withoutKeys` retiringPoolIds)
+          & certPStateL . psRetiringL %~ (`Map.withoutKeys` retiringPoolIds)
           & certPStateL . psVRFKeyHashesL .~ vrfKeyHashes
           & certPStateL . psBlsKeyHashesL .~ blsKeyHashes
       )
-  where
-    delegsToClear cState pools =
-      foldMap spsDelegators $
-        Map.restrictKeys (cState ^. certPStateL . psStakePoolsL) pools
