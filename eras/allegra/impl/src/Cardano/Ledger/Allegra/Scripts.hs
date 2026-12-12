@@ -98,7 +98,7 @@ import Cardano.Ledger.MemoBytes (
   packMemoBytesM,
   unpackMemoBytesM,
  )
-import Cardano.Ledger.MemoBytes.Internal (MemoBytes (..), mkMemoBytesShort)
+import Cardano.Ledger.MemoBytes.Internal (MemoBytes (..), mkMemoBytesByteArray)
 import Cardano.Ledger.Shelley.Scripts (
   ShelleyEraScript (..),
   nativeMultiSigTag,
@@ -218,8 +218,8 @@ translateTimelock ::
   ) =>
   Timelock era1 ->
   Timelock era2
-translateTimelock (MkTimelock (Memo tl sbs)) =
-  let rewrap rtl = MkTimelock $ mkMemoBytesShort rtl sbs
+translateTimelock (MkTimelock (Memo tl ba)) =
+  let rewrap rtl = MkTimelock $ mkMemoBytesByteArray rtl ba
    in case tl of
         TimelockSignature s -> rewrap $ TimelockSignature s
         TimelockAllOf l -> rewrap . TimelockAllOf $ translateTimelock <$> l

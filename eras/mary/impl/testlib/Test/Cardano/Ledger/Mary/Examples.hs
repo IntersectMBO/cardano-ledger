@@ -16,6 +16,7 @@ module Test.Cardano.Ledger.Mary.Examples (
   exampleMultiAssetValue,
 ) where
 
+import Cardano.Base.Bytes (byteArrayFromShortByteString)
 import Cardano.Ledger.Allegra.Scripts (AllegraEraScript)
 import Cardano.Ledger.Coin
 import Cardano.Ledger.Genesis (NoGenesis (..))
@@ -92,4 +93,4 @@ exampleMultiAsset x =
   where
     policyId = PolicyID $ mkScriptHash x
     couttsCoin :: AssetName
-    couttsCoin = AssetName "couttsCoin"
+    couttsCoin = AssetName (byteArrayFromShortByteString "couttsCoin")

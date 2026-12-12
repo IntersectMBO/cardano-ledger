@@ -50,6 +50,7 @@ import qualified Data.Set.NonEmpty as NES
 import GHC.Exts (fromString)
 import Lens.Micro
 import Test.Cardano.Ledger.Core.KeyPair (KeyPair (..), mkWitnessesVKey)
+import Test.Cardano.Ledger.Mary.Era ()
 import Test.Cardano.Ledger.Mary.Examples (testMaryNoDelegLEDGER)
 import qualified Test.Cardano.Ledger.Mary.Examples.Cast as Cast
 import Test.Tasty (TestTree, testGroup)
@@ -138,10 +139,10 @@ purplePolicyId :: PolicyID
 purplePolicyId = PolicyID $ hashScript @MaryEra purplePolicy
 
 plum :: AssetName
-plum = AssetName "plum"
+plum = "plum"
 
 amethyst :: AssetName
-amethyst = AssetName "amethyst"
+amethyst = "amethyst"
 
 ------------------------
 -- Mint Purple Tokens --
@@ -265,7 +266,7 @@ boundedTimePolicyId :: PolicyID
 boundedTimePolicyId = PolicyID $ hashScript @MaryEra boundedTimePolicy
 
 tokenTimeEx :: AssetName
-tokenTimeEx = AssetName "tokenTimeEx"
+tokenTimeEx = "tokenTimeEx"
 
 ------------------------------------
 -- Mint Bounded Time Range Tokens --
@@ -385,7 +386,7 @@ alicePolicyId :: PolicyID
 alicePolicyId = PolicyID $ hashScript @MaryEra alicePolicy
 
 tokenSingWitEx1 :: AssetName
-tokenSingWitEx1 = AssetName "tokenSingWitEx1"
+tokenSingWitEx1 = "tokenSingWitEx1"
 
 -----------------------
 -- Mint Alice Tokens --
@@ -542,7 +543,9 @@ bigValue =
   MultiAsset $
     Map.singleton
       purplePolicyId
-      (Map.fromList $ map (\x -> (AssetName . fromString $ show x, 1)) [1 .. numAssets])
+      ( Map.fromList $
+          map (\x -> (fromString (show x), 1)) [1 .. numAssets]
+      )
 
 bigOut :: TxOut MaryEra
 bigOut = mkBasicTxOut Cast.aliceAddr $ MaryValue mempty bigValue <+> Val.inject minUtxoBigEx

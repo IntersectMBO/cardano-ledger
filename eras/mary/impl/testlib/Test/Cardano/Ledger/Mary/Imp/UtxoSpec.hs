@@ -6,6 +6,7 @@
 
 module Test.Cardano.Ledger.Mary.Imp.UtxoSpec (spec, maryOnlySpec) where
 
+import Cardano.Base.Bytes (byteArrayFromShortByteString)
 import Cardano.Ledger.Allegra.Rules
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Mary
@@ -28,7 +29,7 @@ mintBasicToken = do
   keyHash <- freshKeyHash
   scriptHash <- impAddNativeScript $ RequireSignature keyHash
   Positive amount <- arbitrary
-  let txAsset = MultiAsset $ Map.singleton (PolicyID scriptHash) $ Map.singleton (AssetName "testAsset") amount
+  let txAsset = MultiAsset $ Map.singleton (PolicyID scriptHash) $ Map.singleton "testAsset" amount
       txValue :: MaryValue
       txValue = MaryValue mempty txAsset
       txBody =
@@ -83,7 +84,8 @@ maryOnlySpec = describe "UTXO" $
       pp <- getsPParams id
       policyId <- PolicyID <$> (impAddNativeScript . RequireSignature =<< freshKeyHash)
       -- Serialized, 125 asset names of 32 bytes exceed the 4000 bytes allowed for a `Value`
-      assetNames <- replicateM 125 $ AssetName <$> uniformShortByteStringM 32
+      assetNames <-
+        replicateM 125 $ AssetName . byteArrayFromShortByteString <$> uniformShortByteStringM 32
       addr <- freshKeyAddr_
       let multiAsset = multiAssetFromList [(policyId, assetName, 1) | assetName <- assetNames]
           txOut = setMinCoinTxOut pp . mkBasicTxOut addr $ MaryValue mempty multiAsset

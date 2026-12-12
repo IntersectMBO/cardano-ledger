@@ -3,6 +3,7 @@
 
 module Cardano.Ledger.Plutus.Preprocessor (display) where
 
+import Cardano.Base.Bytes (byteArrayToByteString)
 import Cardano.Ledger.Plutus.Language (
   Language (..),
   Plutus (..),
@@ -15,7 +16,6 @@ import qualified Cardano.Ledger.Plutus.Preprocessor.Binary.V1 as V1
 import qualified Cardano.Ledger.Plutus.Preprocessor.Binary.V2 as V2
 import qualified Cardano.Ledger.Plutus.Preprocessor.Binary.V3 as V3
 import qualified Cardano.Ledger.Plutus.Preprocessor.Binary.V4 as V4
-import Data.ByteString.Short as SBS (fromShort)
 import Data.Foldable (forM_)
 import Data.List (intercalate)
 import Data.List.NonEmpty (NonEmpty (..))
@@ -41,14 +41,14 @@ display h = do
       , indent $ intercalate ",\n  " [name | (name, _, _) <- allTestScripts] ++ ","
       , ") where"
       , ""
+      , "import Cardano.Base.Bytes (byteArrayFromByteString)"
       , "import Cardano.Ledger.Plutus.Language (Plutus (..), PlutusBinary (..), SLanguage (..))"
       , "import Data.ByteString (ByteString)"
       , "import qualified Data.ByteString.Base16 as Base16 (decode)"
-      , "import qualified Data.ByteString.Short as SBS (toShort)"
       , "import GHC.Stack"
       , ""
       , "decodeHexPlutus :: HasCallStack => ByteString -> Plutus l"
-      , "decodeHexPlutus = either error (Plutus . PlutusBinary . SBS.toShort) . Base16.decode"
+      , "decodeHexPlutus = either error (Plutus . PlutusBinary . byteArrayFromByteString) . Base16.decode"
       ]
   forM_ allTestScripts $ \(scriptName, scriptLangLookup, haddockFirst :| haddockRest) -> do
     hPutStr h $
@@ -79,7 +79,7 @@ display h = do
                  , indent . indent $ "S" ++ show lang ++ " ->"
                  , indent . indent . indent $
                      let sep = (("\n" ++) . indent . indent . indent $ ", ")
-                         hexChunks = map show $ showHexBytesGrouped 90 (SBS.fromShort scriptBytes)
+                         hexChunks = map show $ showHexBytesGrouped 90 (byteArrayToByteString scriptBytes)
                       in "[ " ++ intercalate sep hexChunks
                  , indent . indent . indent $ "]"
                  ]

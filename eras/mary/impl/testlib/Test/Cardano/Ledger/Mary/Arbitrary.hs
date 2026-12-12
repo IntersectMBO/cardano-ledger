@@ -22,6 +22,7 @@ module Test.Cardano.Ledger.Mary.Arbitrary (
   genNonNegativeInt,
 ) where
 
+import Cardano.Base.Bytes (byteArrayFromShortByteString)
 import Cardano.Crypto.Hash.Class (castHash, hashWith)
 import Cardano.Ledger.Coin
 import Cardano.Ledger.Compactible
@@ -40,19 +41,23 @@ import Cardano.Ledger.MempoolTx.Internal (MempoolTx (UnsafeMkMempoolTx))
 import Data.Int (Int64)
 import qualified Data.Map.Strict as Map (empty)
 import Data.Maybe (fromMaybe)
-import Data.String (IsString (fromString))
-import Test.Cardano.Base.Bytes (genByteString, genShortByteString)
+import Data.String (IsString (..))
+import Test.Cardano.Base.Bytes (genByteArray, genByteString)
 import Test.Cardano.Data (genNonEmptyMap)
 import Test.Cardano.Ledger.Allegra.Arbitrary ()
 import Test.Cardano.Ledger.Common
 
+-- | Uses the bytes of the string, just like `IsString` instance for `ShortByteString` does, i.e. each
+-- character is truncated to a single byte.
+instance IsString AssetName where
+  fromString = AssetName . byteArrayFromShortByteString . fromString
+
 instance Arbitrary AssetName where
   arbitrary =
-    AssetName
-      <$> frequency
-        [ (3, elements digitByteStrings)
-        , (7, genShortByteString =<< choose (1, 32))
-        ]
+    frequency
+      [ (3, elements digitByteStrings)
+      , (7, AssetName <$> (genByteArray =<< choose (1, 32)))
+      ]
 
 instance Arbitrary (TxBody TopTx MaryEra) where
   arbitrary =
@@ -142,7 +147,7 @@ genMultiAssetZero = MultiAsset <$> genNonEmptyMap arbitrary (genNonEmptyMap arbi
 -- The first Bool argument indicates whether the generation is for use in a MaryValue (MaryValue MultiAssets have Positive values)
 genMultiAssetToFail :: Bool -> Gen MultiAsset
 genMultiAssetToFail isForMaryValue = do
-  let genAssetNameToFail = AssetName <$> genShortByteString 32
+  let genAssetNameToFail = AssetName <$> genByteArray 32
       genPolicyIDToFail = PolicyID . ScriptHash . castHash . hashWith id <$> genByteString 28
   (numP, numA) <- do
     -- When numAssetNames > 1489 it is enough to have at least 1 policy id
