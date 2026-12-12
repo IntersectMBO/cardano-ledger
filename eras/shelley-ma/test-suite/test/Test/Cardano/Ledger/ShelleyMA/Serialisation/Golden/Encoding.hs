@@ -23,7 +23,13 @@ import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Credential (Credential (..), StakeReference (..))
 import Cardano.Ledger.Mary (MaryEra)
 import Cardano.Ledger.Mary.Core
-import Cardano.Ledger.Mary.Value (AssetName (..), MaryValue (..), MultiAsset (..), PolicyID (..))
+import Cardano.Ledger.Mary.Value (
+  AssetName (..),
+  MaryValue (..),
+  MultiAsset (..),
+  PolicyID (..),
+  assetNameToByteString,
+ )
 import Cardano.Ledger.Shelley.PParams (
   Update,
   pattern ProposedPPUpdates,
@@ -41,13 +47,13 @@ import Cardano.Ledger.Slot (EpochNo (..), SlotNo (..))
 import Cardano.Ledger.TxIn (mkTxInPartial)
 import qualified Cardano.Ledger.Val as Val
 import Codec.CBOR.Encoding (Tokens (..))
-import qualified Data.ByteString.Short as SBS
 import qualified Data.Map.Strict as Map
 import qualified Data.Sequence.Strict as StrictSeq
 import qualified Data.Set as Set
 import Lens.Micro
 import Test.Cardano.Ledger.Binary.RoundTrip (roundTripCborRangeFailureExpectation)
 import Test.Cardano.Ledger.Mary.Binary.Annotator ()
+import Test.Cardano.Ledger.Mary.Era ()
 import Test.Cardano.Ledger.Shelley.Generator.EraGen (genesisId)
 import Test.Cardano.Ledger.Shelley.Serialisation.GoldenUtils (
   ToTokens (..),
@@ -72,13 +78,13 @@ policyID1 = PolicyID . hashScript @AllegraEra $ policy1
 policyID2 :: PolicyID
 policyID2 = PolicyID . hashScript @AllegraEra . RequireAllOf . StrictSeq.fromList $ []
 
-assetName1 :: SBS.ShortByteString
+assetName1 :: AssetName
 assetName1 = "a1"
 
-assetName2 :: SBS.ShortByteString
+assetName2 :: AssetName
 assetName2 = "a2"
 
-assetName3 :: SBS.ShortByteString
+assetName3 :: AssetName
 assetName3 = "a3"
 
 -- ===========================================
@@ -303,13 +309,13 @@ goldenEncodingTestsMary =
                 [
                   ( policyID1
                   , Map.fromList
-                      [ (AssetName assetName1, 13)
-                      , (AssetName assetName2, 17)
+                      [ (assetName1, 13)
+                      , (assetName2, 17)
                       ]
                   )
                 ,
                   ( policyID2
-                  , Map.singleton (AssetName assetName3) 19
+                  , Map.singleton assetName3 19
                   )
                 ]
         )
@@ -321,28 +327,28 @@ goldenEncodingTestsMary =
             <> S policyID1
             <> T
               ( TkMapLen 2
-                  . TkBytes (SBS.fromShort assetName1)
+                  . TkBytes (assetNameToByteString assetName1)
                   . TkInteger 13
-                  . TkBytes (SBS.fromShort assetName2)
+                  . TkBytes (assetNameToByteString assetName2)
                   . TkInteger 17
               )
             <> S policyID2
             <> T
               ( TkMapLen 1
-                  . TkBytes (SBS.fromShort assetName3)
+                  . TkBytes (assetNameToByteString assetName3)
                   . TkInteger 19
               )
         )
     , checkEncodingCBOR
         (eraProtVerHigh @MaryEra)
         "multiasset_with_negative"
-        (MultiAsset $ Map.singleton policyID1 (Map.singleton (AssetName assetName1) (-19)))
+        (MultiAsset $ Map.singleton policyID1 (Map.singleton assetName1 (-19)))
         ( T
             (TkMapLen 1)
             <> S policyID1
             <> T
               ( TkMapLen 1
-                  . TkBytes (SBS.fromShort assetName1)
+                  . TkBytes (assetNameToByteString assetName1)
                   . TkInteger (-19)
               )
         )
@@ -351,7 +357,7 @@ goldenEncodingTestsMary =
         "value_with_negative"
         ( MaryValue (Coin 1) $
             MultiAsset $
-              Map.singleton policyID1 (Map.singleton (AssetName assetName1) (-19))
+              Map.singleton policyID1 (Map.singleton assetName1 (-19))
         )
         ( T
             ( TkListLen 2
@@ -361,7 +367,7 @@ goldenEncodingTestsMary =
             <> S policyID1
             <> T
               ( TkMapLen 1
-                  . TkBytes (SBS.fromShort assetName1)
+                  . TkBytes (assetNameToByteString assetName1)
                   . TkInteger (-19)
               )
         )
@@ -396,7 +402,7 @@ goldenEncodingTestsMary =
           ras = Map.singleton (AccountAddress Testnet (AccountId (KeyHashObj testKeyHash))) (Coin 123)
           up = testUpdate
           mdh = hashTxAuxData @AllegraEra $ AllegraTxAuxData Map.empty StrictSeq.empty
-          mint = Map.singleton policyID1 $ Map.singleton (AssetName assetName1) 13
+          mint = Map.singleton policyID1 $ Map.singleton assetName1 13
        in checkEncodingCBORAnnotated
             (eraProtVerHigh @MaryEra)
             "full_txn_body"
@@ -441,7 +447,7 @@ goldenEncodingTestsMary =
 assetName32Bytes :: Assertion
 assetName32Bytes =
   roundTripCborRangeFailureExpectation (eraProtVerHigh @MaryEra) maxBound $
-    AssetName "123456789-123456789-123456789-123"
+    ("123456789-123456789-123456789-123" :: AssetName)
 
 -- | Golden Tests for Allegra and Mary
 goldenEncodingTests :: TestTree

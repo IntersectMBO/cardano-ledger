@@ -30,6 +30,7 @@ source-repository-package
   tag: e8f6fa9184a15022a33aff0dfcb0c9938cfe3323
   --sha256: sha256-uL3wz3hE59bUmOWnDrrjoMz536rJ2ClplN+kJePv15w=
   subdir:
+    cardano-base
     cardano-crypto-class
     cardano-crypto-leios
 

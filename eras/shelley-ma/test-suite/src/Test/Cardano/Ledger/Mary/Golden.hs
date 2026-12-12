@@ -1,3 +1,4 @@
+{-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE TupleSections #-}
 {-# LANGUAGE TypeApplications #-}
@@ -28,12 +29,11 @@ import Cardano.Ledger.Mary.TxOut (scaledMinDeposit)
 import Cardano.Ledger.Mary.Value (AssetName (..), MaryValue (..), MultiAsset (..), PolicyID (..))
 import Cardano.Ledger.Shelley.Scripts
 import Cardano.Ledger.Slot (SlotNo (..))
-import qualified Data.ByteString.Short as SBS
 import qualified Data.Map.Strict as Map
 import qualified Data.Sequence.Strict as StrictSeq
-import qualified Data.Text as Text
-import qualified Data.Text.Encoding as Text
 import Data.Word (Word8)
+import GHC.Exts (fromList)
+import Test.Cardano.Ledger.Mary.Era ()
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 
@@ -61,19 +61,19 @@ pid3 =
 
 -- | The smallest asset name has length zero
 smallestName :: AssetName
-smallestName = AssetName $ SBS.pack []
+smallestName = AssetName $ fromList []
 
 -- | The small asset names have length one
 smallName :: Word8 -> AssetName
-smallName c = AssetName $ SBS.pack [c]
+smallName c = AssetName $ fromList [c]
 
 -- | The largest asset names have length thirty-two
 largestName :: Word8 -> AssetName
-largestName c = AssetName . SBS.pack $ c : [1 .. 31]
+largestName c = AssetName . fromList $ c : [1 .. 31]
 
 -- | try using a real asset name the way the CLI handles input
 realName :: AssetName
-realName = AssetName . SBS.toShort . Text.encodeUtf8 . Text.pack $ "ATADAcoin"
+realName = "ATADAcoin"
 
 -- | This is the current value of the protocol parameter
 --  at the time this comment was written, namely one Ada.

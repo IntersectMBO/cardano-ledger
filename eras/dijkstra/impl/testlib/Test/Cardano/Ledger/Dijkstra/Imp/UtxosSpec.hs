@@ -47,7 +47,7 @@ import Cardano.Ledger.Dijkstra.Core (
 import Cardano.Ledger.Dijkstra.Rules (DijkstraUtxoPredFailure (..), EntitiesPredFailure (..))
 import Cardano.Ledger.Dijkstra.Scripts (AccountBalanceInterval (..), AccountBalanceIntervals (..))
 import Cardano.Ledger.Keys (KeyHash, KeyRole (..))
-import Cardano.Ledger.Mary.Value (AssetName (..), MaryValue (..), MultiAsset (..), PolicyID (..))
+import Cardano.Ledger.Mary.Value (MaryValue (..), MultiAsset (..), PolicyID (..))
 import Cardano.Ledger.Plutus (
   ExUnits (..),
   Language (..),
@@ -148,7 +148,7 @@ spec = describe "UTXOS" $ do
               submitOrders nbOrdersWithToken nbOrdersWithoutToken = do
                 let
                   protocolPolicyId = PolicyID $ hashPlutusScript $ alwaysSucceedsNoDatum slang
-                  mkProtocolTokenMultiAsset = MultiAsset . Map.singleton protocolPolicyId . Map.singleton (AssetName "protocol")
+                  mkProtocolTokenMultiAsset = MultiAsset . Map.singleton protocolPolicyId . Map.singleton "protocol"
                   mkOrderTxOut = mkBasicTxOut (mkAddr inputSpendingGuardScriptHash StakeRefNull) . MaryValue mempty
                   orderTxOuts =
                     replicate nbOrdersWithToken (mkOrderTxOut $ mkProtocolTokenMultiAsset 1)

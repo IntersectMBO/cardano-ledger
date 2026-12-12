@@ -13,6 +13,7 @@
 
 module Test.Cardano.Ledger.PlutusSpec (spec) where
 
+import Cardano.Base.Bytes (byteArrayFromShortByteString)
 import Cardano.Ledger.BaseTypes (
   EpochInterval (..),
   NonNegativeInterval,
@@ -171,7 +172,9 @@ decodePlutusRunnableSpec =
                     plutusLedgerLang <- expectRight $ plutusLanguageOf lang
                     forM_ [minBound .. maxBound :: DefaultFun] $ \f -> do
                       let bs = P.serialiseUPLC (Program () plcVersion (Builtin () f))
-                          actualLedgerRes = plutusRunnableResult $ decodePlutusRunnable protVer (Plutus @l $ PlutusBinary bs)
+                          actualLedgerRes =
+                            plutusRunnableResult $
+                              decodePlutusRunnable protVer (Plutus @l $ PlutusBinary $ byteArrayFromShortByteString bs)
                           actualPlutusRes = P.deserialiseScript plutusLedgerLang (P.MajorProtocolVersion $ getVersion protVer) bs
                       -- We can't simply use `actualLedgerRes `shouldBe` actualPlutusRes`, because
                       -- on failure the flat decoder renders raw memory addresses of its input

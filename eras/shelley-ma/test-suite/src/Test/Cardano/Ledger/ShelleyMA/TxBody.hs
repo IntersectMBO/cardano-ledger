@@ -19,18 +19,17 @@ import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Core
 import Cardano.Ledger.Mary (MaryEra)
 import Cardano.Ledger.Mary.TxBody (MaryEraTxBody (..))
-import Cardano.Ledger.Mary.Value (AssetName (..), MultiAsset (..), PolicyID (..))
+import Cardano.Ledger.Mary.Value (MultiAsset (..), PolicyID (..))
 import Cardano.Ledger.MemoBytes (getMemoRawBytes)
 import Cardano.Ledger.Shelley.Scripts
 import Cardano.Ledger.Shelley.TxBody (ShelleyEraTxBody (..))
 import Cardano.Slotting.Slot (SlotNo (..))
-import qualified Data.ByteString.Short as Short
 import qualified Data.Map.Strict as Map
 import Data.Sequence.Strict (fromList)
 import qualified Data.Sequence.Strict as StrictSeq
 import Data.Set (empty)
-import Data.String (fromString)
 import Lens.Micro
+import Test.Cardano.Ledger.Mary.Era ()
 import Test.Cardano.Ledger.Shelley.Serialisation.Generators ()
 import Test.Tasty
 import Test.Tasty.HUnit
@@ -49,7 +48,7 @@ testMint :: MultiAsset
 testMint = MultiAsset $ Map.singleton policyId (Map.singleton aname 2)
   where
     policyId = PolicyID . hashScript @MaryEra . RequireAnyOf $ fromList []
-    aname = AssetName $ fromString "asset name"
+    aname = "asset name"
 
 fieldTests :: TestTree
 fieldTests =
@@ -75,5 +74,5 @@ txBodyTest =
   testGroup
     "TxBody"
     [ fieldTests
-    , testCase "length" (assertEqual "length" 57 (Short.length (getMemoRawBytes txM)))
+    , testCase "length" (assertEqual "length" 57 (originalBytesSize (getMemoRawBytes txM)))
     ]

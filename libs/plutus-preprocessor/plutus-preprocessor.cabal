@@ -21,6 +21,7 @@ source-repository head
 library
   exposed-modules:
     Cardano.Ledger.Plutus.Preprocessor
+    Cardano.Ledger.Plutus.Preprocessor.Binary.Common
     Cardano.Ledger.Plutus.Preprocessor.Binary.V1
     Cardano.Ledger.Plutus.Preprocessor.Binary.V2
     Cardano.Ledger.Plutus.Preprocessor.Binary.V3
@@ -42,6 +43,7 @@ library
   build-depends:
     base >=4.18 && <5,
     bytestring,
+    cardano-base,
     cardano-ledger-binary:testlib,
     cardano-ledger-core,
     plutus-ledger-api >=1.44,

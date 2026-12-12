@@ -58,7 +58,6 @@ import Cardano.Ledger.Compactible (Compactible (fromCompact))
 import Cardano.Ledger.Credential (Credential (..))
 import Cardano.Ledger.Mary (MaryEra)
 import Cardano.Ledger.Mary.Value (
-  AssetName (..),
   MultiAsset (..),
   PolicyID (..),
   multiAssetFromList,
@@ -227,8 +226,7 @@ genAlonzoMint startvalue = do
     Nothing -> pure (startvalue, [])
     Just (TwoPhase2ArgInfo script shash _ _) -> do
       count <- chooseEnum (1, 10)
-      let assetname = AssetName "purple"
-      pure (multiAssetFromList [(PolicyID shash, assetname, count)] <> startvalue, [script])
+      pure (multiAssetFromList [(PolicyID shash, "purple", count)] <> startvalue, [script])
 
 genPair :: Gen a -> Gen b -> Gen (a, b)
 genPair x y = (,) <$> x <*> y

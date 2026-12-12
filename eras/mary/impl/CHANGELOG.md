@@ -2,6 +2,8 @@
 
 ## 1.12.0.0
 
+* Add `assetNameToByteString`
+* Switch the representation of `AssetName` and of `CompactValueMultiAsset` from `ShortByteString` to `ByteArray`.
 * Add `NFData` for `TransitionConfig MaryEra`
 * Replace `TranslateEra MaryEra (Tx TopTx)` with `TranslateEra MaryEra MempoolTx`
 * Move `EncCBOR`, `ToCBOR` and annotator `DecCBOR` instances from `Tx l MaryEra` to `MempoolTx MaryEra`
@@ -9,6 +11,7 @@
 
 ### `testlib`
 
+* Add `IsString` instance for `AssetName` to `Test.Cardano.Ledger.Mary.Arbitrary`
 * Add `ToExpr` instance for `TransitionConfig MaryEra`
 * Add `EraSpec` instance for `MaryEra` into new `Test.Cardano.Ledger.Mary.Spec` module
 * Add `Arbitrary` instance for `MempoolTx MaryEra`

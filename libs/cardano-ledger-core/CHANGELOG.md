@@ -2,6 +2,11 @@
 
 ## 1.24.0.0
 
+* Change `Ord` instance for `MemoBytes`, `CompactAddr`, `PlutusBinary`, and `BinaryData` to no longer use lexicographic ordering on the underlying bytes.
+* Switch the representation of `CompactAddr`, `PlutusBinary`, `BinaryData` and `MemoBytes` from `ShortByteString` to `ByteArray`:
+  - Change the types of `unCompactAddr`, `unPlutusBinary`, `makeBinaryData`, `getMemoRawBytes` and the `Memo` pattern to use `ByteArray`
+  - Add `mkMemoBytesByteArray` to `Cardano.Ledger.MemoBytes.Internal`
+* Add `AddressBuffer` instance for `ByteArray`
 * Change the CBOR encoding of `BlsKey` to uncompressed points, and decode them without the subgroup checks
 * Add `NFData` and `Generic` instances for `NoGenesis`
 * Remove `EraIndependentTxWits` as no longer needed.
