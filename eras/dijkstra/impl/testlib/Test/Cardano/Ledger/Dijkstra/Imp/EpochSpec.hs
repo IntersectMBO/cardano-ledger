@@ -206,10 +206,13 @@ poolDeposit poolId =
   fromCompact . spsDeposit <$> (expectJust . Map.lookup poolId . psStakePools =<< getPState)
 
 expectActiveParams :: DijkstraEraImp era => StakePoolParams era -> ImpTestM era ()
-expectActiveParams pps = do
-  sps <- expectJust . Map.lookup (sppId pps) . psStakePools =<< getPState
-  stakePoolStateToStakePoolParams (aaNetworkId (sppAccountAddress pps)) (sppId pps) sps
-    `shouldBe` pps
+expectActiveParams spp = do
+  sps <- expectJust . Map.lookup (sppId spp) . psStakePools =<< getPState
+  let activeParams =
+        stakePoolStateToStakePoolParams (aaNetworkId (sppAccountAddress spp)) (sppId spp) sps
+      originalParams =
+        spp & sppBlsKeyL .~ SNothing -- stakePoolStateToStakePoolParams doesn't return the BLS key
+  activeParams `shouldBe` originalParams
 
 -- | The mark snapshot has the given parameters for the stake pool, both in its stake pool
 -- snapshot and in its stake distribution.
