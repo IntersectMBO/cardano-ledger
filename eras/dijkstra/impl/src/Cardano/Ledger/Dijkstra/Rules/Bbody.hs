@@ -42,6 +42,7 @@ import Cardano.Ledger.BaseTypes (
   ShelleyBase,
   StrictMaybe (..),
   getVersion32,
+  isSJust,
   pvMajor,
  )
 import Cardano.Ledger.Binary (DecCBOR (..), EncCBOR (..))
@@ -90,6 +91,7 @@ import Cardano.Ledger.Shelley.State
 import Cardano.Ledger.Slot (slotToEpochBoundary)
 import Control.DeepSeq (NFData)
 import Control.State.Transition
+import Data.Foldable (for_)
 import Data.Functor ((<&>))
 import Data.Sequence (Seq)
 import Data.Sequence.Strict (fromStrict)
@@ -111,7 +113,7 @@ data DijkstraBbodyPredFailure era
     LedgersFailure (PredicateFailure (EraRule "LEDGERS" era))
   | PerasCertValidationFailed PerasCert Nonce
   | HeaderProtVerTooLow (Mismatch RelGTEQ Word32)
-  | LeiosCertMissing
+  | LeiosCertBlockHeaderFlagMismatch (Mismatch RelEQ Bool)
   | LeiosCertBlockBodyHasTxs
   | LeiosCertFailure (PredicateFailure (EraRule "LEIOSCERT" era))
   | LeiosCertWithoutEbAnnouncement
@@ -160,7 +162,7 @@ instance
       PerasCertValidationFailed cert nonce ->
         Sum PerasCertValidationFailed 3 !> To cert !> To nonce
       HeaderProtVerTooLow mm -> Sum HeaderProtVerTooLow 4 !> To mm
-      LeiosCertMissing -> Sum LeiosCertMissing 5
+      LeiosCertBlockHeaderFlagMismatch mm -> Sum LeiosCertBlockHeaderFlagMismatch 5 !> To mm
       LeiosCertBlockBodyHasTxs -> Sum LeiosCertBlockBodyHasTxs 6
       LeiosCertFailure f -> Sum (LeiosCertFailure @era) 7 !> To f
       LeiosCertWithoutEbAnnouncement -> Sum LeiosCertWithoutEbAnnouncement 8
@@ -179,7 +181,7 @@ instance
     2 -> SumD LedgersFailure <! From
     3 -> SumD PerasCertValidationFailed <! From <! From
     4 -> SumD HeaderProtVerTooLow <! From
-    5 -> SumD LeiosCertMissing
+    5 -> SumD LeiosCertBlockHeaderFlagMismatch <! From
     6 -> SumD LeiosCertBlockBodyHasTxs
     7 -> SumD LeiosCertFailure <! From
     8 -> SumD LeiosCertWithoutEbAnnouncement
@@ -424,47 +426,56 @@ dijkstraBbodyTransition = do
         )
 
   let bhSlot = block ^. slotNoBlockHeaderL
+      txs = blockBody ^. txSeqBlockBodyL
   case blockBody ^. perasCertBlockBodyL of
     SNothing -> pure ()
     SJust cert ->
       let nonce = block ^. prevNonceBlockHeaderL
        in validatePerasCert nonce PerasKey cert ?! injectFailure (PerasCertValidationFailed cert nonce)
 
-  let txs = blockBody ^. txSeqBlockBodyL
-  case blockBody ^. leiosCertBlockBodyL of
-    SNothing ->
-      not (block ^. blockBodyContainsLeiosCertBlockHeaderL) ?! injectFailure LeiosCertMissing
-    SJust cert -> do
-      null txs ?! injectFailure LeiosCertBlockBodyHasTxs
+  (block ^. blockBodyContainsLeiosCertBlockHeaderL == isSJust (blockBody ^. leiosCertBlockBodyL))
+    ?! injectFailure
+      ( LeiosCertBlockHeaderFlagMismatch
+          ( Mismatch
+              { mismatchSupplied = isSJust (blockBody ^. leiosCertBlockBodyL)
+              , mismatchExpected = block ^. blockBodyContainsLeiosCertBlockHeaderL
+              }
+          )
+      )
+
+  for_ (blockBody ^. leiosCertBlockBodyL) $ \leiosCert -> do
+    isSJust (ls ^. lsLastEbAnnouncementL) ?! injectFailure LeiosCertWithoutEbAnnouncement
+    null txs ?! injectFailure LeiosCertBlockBodyHasTxs
+
+    for_ (ls ^. lsLastEbAnnouncementL) $ \EbAnnouncement {ebAnnouncementSlotNo, ebAnnouncedInBlockHeader, ebIsApplied} -> do
+      ebIsApplied ?! injectFailure LeiosCertEbNotApplied
+
       whenFailureFree $
-        case ls ^. lsLastEbAnnouncementL of
-          SNothing -> failBecause $ injectFailure LeiosCertWithoutEbAnnouncement
-          SJust EbAnnouncement {ebAnnouncementSlotNo, ebAnnouncedInBlockHeader, ebIsApplied} -> do
-            ebIsApplied ?! injectFailure LeiosCertEbNotApplied
-            trans @(EraRule "LEIOSCERT" era) $
-              TRC
-                ( LeiosCertEnv
-                    { lseCurrentSlotNo = bhSlot
-                    , lseAnnouncementSlotNo = ebAnnouncementSlotNo
-                    , lseAnnouncedInBlockHeader = ebAnnouncedInBlockHeader
-                    , lseLeiosCommittee = leiosCommittee
-                    , lseThreshold = pp ^. ppLeiosQuorumStakeThresholdL
-                    , lseAnnouncementPeriodLength = pp ^. ppLeiosAnnouncementPeriodLengthL
-                    , lseVotePeriodLength = pp ^. ppLeiosVotePeriodLengthL
-                    , lseDiffusionPeriodLength = pp ^. ppLeiosDiffusionPeriodLengthL
-                    }
-                , ()
-                , cert
-                )
+        trans @(EraRule "LEIOSCERT" era) $
+          TRC
+            ( LeiosCertEnv
+                { lseCurrentSlotNo = bhSlot
+                , lseAnnouncementSlotNo = ebAnnouncementSlotNo
+                , lseAnnouncedInBlockHeader = ebAnnouncedInBlockHeader
+                , lseLeiosCommittee = leiosCommittee
+                , lseThreshold = pp ^. ppLeiosQuorumStakeThresholdL
+                , lseAnnouncementPeriodLength = pp ^. ppLeiosAnnouncementPeriodLengthL
+                , lseVotePeriodLength = pp ^. ppLeiosVotePeriodLengthL
+                , lseDiffusionPeriodLength = pp ^. ppLeiosDiffusionPeriodLengthL
+                }
+            , ()
+            , leiosCert
+            )
 
   (firstSlot, curEpoch) <- liftSTS $ slotToEpochBoundary bhSlot
   ls' <-
-    trans @(EraRule "LEDGERS" era) $
-      TRC
-        ( Shelley.LedgersEnv bhSlot curEpoch pp account
-        , ls
-        , fromStrict txs
-        )
+    whenFailureFreeDefault ls $
+      trans @(EraRule "LEDGERS" era) $
+        TRC
+          ( Shelley.LedgersEnv bhSlot curEpoch pp account
+          , ls
+          , fromStrict txs
+          )
 
   -- Record the EB announced in this block's header, if any. A block that announces nothing
   -- removes any prior announcement.
@@ -482,7 +493,6 @@ dijkstraBbodyTransition = do
 
   pure $ Shelley.BbodyState ls'' $ incrBlocks block firstSlot (pp ^. ppDG) blocksMade
 
--- | Validate that Peras certificate is in the block body.
 conwayToDijkstraBbodyPredFailure ::
   forall era. Conway.ConwayBbodyPredFailure era -> DijkstraBbodyPredFailure era
 conwayToDijkstraBbodyPredFailure = \case

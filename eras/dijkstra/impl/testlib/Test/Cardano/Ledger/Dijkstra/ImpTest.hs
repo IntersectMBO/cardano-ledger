@@ -42,6 +42,8 @@ module Test.Cardano.Ledger.Dijkstra.ImpTest (
   mkEbReferencesAnnouncement,
   announceEndorserBlock,
   withForecastHorizon,
+  submitBlockWithLeiosCert,
+  submitFailingBlockWithLeiosCert,
 ) where
 
 import Cardano.Base.Typeable (Typeable)
@@ -61,11 +63,7 @@ import Cardano.Ledger.Allegra.Scripts (
 import Cardano.Ledger.Babbage.Collateral (collOuts)
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Binary (DecCBOR, EncCBOR)
-import Cardano.Ledger.Block (
-  Block,
-  EbReferencesAnnouncement (..),
-  ebReferencesAnnouncementBlockHeaderL,
- )
+import Cardano.Ledger.Block
 import Cardano.Ledger.Coin
 import Cardano.Ledger.Compactible
 import Cardano.Ledger.Conway.Governance (
@@ -94,7 +92,7 @@ import Cardano.Ledger.Dijkstra.Block.Endorser (
   EraEndorserBlock (..),
   pattern EbReferences,
  )
-import Cardano.Ledger.Dijkstra.BlockBody (DijkstraEraBlockBody)
+import Cardano.Ledger.Dijkstra.BlockBody
 import Cardano.Ledger.Dijkstra.Core
 import Cardano.Ledger.Dijkstra.Rules
 import Cardano.Ledger.Dijkstra.Scripts (
@@ -851,3 +849,27 @@ withForecastHorizon horizon action = do
   result <- action
   impGlobalsL .= originalGlobals
   pure result
+
+submitBlockWithLeiosCert :: (HasCallStack, DijkstraEraImp era) => LeiosCert -> ImpTestM era ()
+submitBlockWithLeiosCert cert = do
+  protVer <- getProtVer
+  void $
+    withTxsInModifiedBlock
+      ( (blockBodyContainsLeiosCertBlockHeaderL .~ True)
+          . modifyBlockBody protVer (leiosCertBlockBodyL .~ SJust cert)
+      )
+      (pure ())
+
+submitFailingBlockWithLeiosCert ::
+  (HasCallStack, DijkstraEraImp era) =>
+  LeiosCert ->
+  NonEmpty (PredicateFailure (EraRule "BBODY" era)) ->
+  ImpTestM era ()
+submitFailingBlockWithLeiosCert cert expectedFailures = do
+  protVer <- getProtVer
+  withTxsInModifiedFailingBlockM
+    ( (blockBodyContainsLeiosCertBlockHeaderL .~ True)
+        . modifyBlockBody protVer (leiosCertBlockBodyL .~ SJust cert)
+    )
+    (pure ())
+    (\_ -> pure expectedFailures)
