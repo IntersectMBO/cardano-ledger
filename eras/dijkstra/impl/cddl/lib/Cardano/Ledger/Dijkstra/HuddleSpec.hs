@@ -35,8 +35,9 @@ module Cardano.Ledger.Dijkstra.HuddleSpec (
 ) where
 
 import Cardano.Crypto.Leios (leiosSignatureSize, leiosSignatureToBytes)
-import Cardano.Ledger.Binary (maxLeiosCertSignersBytes, rawEncodeFixedSized)
+import Cardano.Ledger.Binary (maxLeiosCertSignersBytes, rawEncodeFixedSized, serialize')
 import Cardano.Ledger.Conway.HuddleSpec hiding (poolParamsGroup)
+import Cardano.Ledger.Core (eraProtVerLow)
 import Cardano.Ledger.Dijkstra (DijkstraEra)
 import Cardano.Ledger.Huddle.Gen (
   CBORGen,
@@ -79,6 +80,7 @@ import Data.Word (Word16, Word64)
 import GHC.TypeLits (KnownSymbol)
 import Test.AntiGen (withAnnotation)
 import Test.Cardano.Crypto.Leios.Gen (genLeiosSignature)
+import Test.Cardano.Crypto.Peras.Gen (genPerasCert)
 import Test.Cardano.Ledger.Core.Arbitrary ()
 import Text.Heredoc
 import Prelude hiding ((/))
@@ -1156,7 +1158,14 @@ instance HuddleRule "block" DijkstraEra where
         ]
 
 instance HuddleRule "peras_certificate" DijkstraEra where
-  huddleRuleNamed pname _era = pname =.= VBytes
+  huddleRuleNamed pname _era =
+    withCBORGen perasCertGen $
+      pname =.= VBytes
+    where
+      -- The bytes hold the CBOR of a Peras certificate.
+      perasCertGen = do
+        cert <- liftGen (genPerasCert True)
+        pure $ SingleTerm $ TBytes (serialize' (eraProtVerLow @DijkstraEra) cert)
 
 instance HuddleRule "leios_certificate" DijkstraEra where
   huddleRuleNamed pname era =

@@ -27,6 +27,7 @@ import Cardano.Ledger.Dijkstra.Block.Endorser (DijkstraEbReferences (MkDijkstraE
 import Cardano.Ledger.Dijkstra.BlockBody.Internal (
   DijkstraBlockBody (..),
   DijkstraBlockBodyRaw (..),
+  decodePerasCertBytes,
  )
 import Cardano.Ledger.Dijkstra.Core
 import Cardano.Ledger.Dijkstra.Scripts
@@ -254,7 +255,7 @@ instance DecCBOR (DijkstraBlockBodyRaw DijkstraEra) where
   decCBOR = decodeRecordNamed "DijkstraBlockBodyRaw" (const 3) $ do
     txs <- decodeSeq decodeDijkstraTopTxInBlock
     mbLeiosCert <- decodeNullStrictMaybe decCBOR
-    mbPerasCert <- decodeNullStrictMaybe decCBOR
+    mbPerasCert <- decodeNullStrictMaybe decodePerasCertBytes
     pure $ DijkstraBlockBodyRaw (StrictSeq.forceToStrict (coerce <$> txs)) mbLeiosCert mbPerasCert
 
 instance DecCBOR (DijkstraBlockBody DijkstraEra) where
