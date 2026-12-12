@@ -58,6 +58,7 @@ module Test.Cardano.Ledger.Alonzo.ImpTest (
   alonzoFixupFees,
 ) where
 
+import Cardano.Base.Bytes (byteArrayFromShortByteString)
 import Cardano.Ledger.Alonzo (AlonzoEra)
 import Cardano.Ledger.Alonzo.Core
 import Cardano.Ledger.Alonzo.Genesis (AlonzoGenesis (..))
@@ -513,7 +514,7 @@ plutusTestScripts lang =
          ]
 
 malformedPlutus :: Plutus l
-malformedPlutus = Plutus (PlutusBinary "invalid")
+malformedPlutus = Plutus (PlutusBinary (byteArrayFromShortByteString "invalid"))
 
 -- | Minting script that returns an integer instead of `()`. The `()` return
 -- value is the *only* valid result for PlutusV3 onwards.
@@ -526,7 +527,7 @@ nonUnitReturnValueNoDatum lang =
       args = replicate arity (UPLC.UVarDecl () (UPLC.DeBruijn 0))
       body = PLC.mkConstant () (0 :: Integer)
    in Plutus $
-        PlutusBinary $
+        PlutusBinary . byteArrayFromShortByteString $
           P.serialiseUPLC $
             UPLC.Program () PLC.plcVersion100 (UPLC.mkIterLamAbs args body)
 

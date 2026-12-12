@@ -35,6 +35,12 @@ module Cardano.Ledger.Mary.Value (
   assetNameToTextAsHex,
 ) where
 
+import Cardano.Base.Bytes (
+  byteArrayFromByteString,
+  byteArrayFromShortByteString,
+  byteArrayToByteString,
+  byteArrayToShortByteString,
+ )
 import qualified Cardano.Crypto.Hash.Class as Hash
 import Cardano.Ledger.BaseTypes (Inject (..), KeyValuePairs (..), ToKeyValuePairs (..))
 import Cardano.Ledger.Binary (
@@ -73,8 +79,6 @@ import qualified Data.Aeson as Aeson
 import Data.Aeson.Types (ToJSONKey (..), toJSONKeyText)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Base16 as BS16
-import Data.ByteString.Short (ShortByteString)
-import qualified Data.ByteString.Short as SBS
 import Data.CanonicalMaps (
   canonicalMap,
   canonicalMapUnion,
@@ -90,7 +94,6 @@ import Data.Map.Strict (assocs)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromJust)
 import Data.MemPack
-import Data.MemPack.Buffer (byteArrayFromShortByteString, byteArrayToShortByteString)
 import Data.Monoid (Sum (..))
 import Data.Ord (comparing)
 import qualified Data.Primitive.ByteArray as BA
@@ -105,32 +108,39 @@ import NoThunks.Class (NoThunks (..), OnlyCheckWhnfNamed (..))
 import Prelude hiding (lookup)
 
 -- | Asset Name
-newtype AssetName = AssetName {assetNameBytes :: SBS.ShortByteString}
+newtype AssetName = AssetName {assetNameBytes :: BA.ByteArray}
   deriving newtype
     ( Eq
     , EncCBOR
-    , Ord
     , NoThunks
     , NFData
     )
+
+-- | Lexicographic ordering of the bytes. Both the serialization of `MultiAsset` and the layout of
+-- `CompactValue` depend on it.
+instance Ord AssetName where
+  compare (AssetName ba1) (AssetName ba2) =
+    --  Note that `Ord` instance for `BA.ByteArray` compares the lengths
+    -- first, therefore it cannot be used here.
+    compare (byteArrayToShortByteString ba1) (byteArrayToShortByteString ba2)
 
 instance Show AssetName where
   show = show . assetNameToBytesAsHex
 
 assetNameToBytesAsHex :: AssetName -> BS.ByteString
-assetNameToBytesAsHex = BS16.encode . SBS.fromShort . assetNameBytes
+assetNameToBytesAsHex = BS16.encode . byteArrayToByteString . assetNameBytes
 
 assetNameToTextAsHex :: AssetName -> Text
 assetNameToTextAsHex = decodeLatin1 . assetNameToBytesAsHex
 
 assetNameFromText :: Text -> Either String AssetName
 assetNameFromText t =
-  AssetName . SBS.toShort <$> BS16.decode (encodeUtf8 t)
+  AssetName . byteArrayFromByteString <$> BS16.decode (encodeUtf8 t)
 
 instance DecCBOR AssetName where
   decCBOR = do
     an <- decCBOR
-    if SBS.length an > 32
+    if BA.sizeofByteArray an > 32
       then
         cborError $
           DecoderErrorCustom "asset name exceeds 32 bytes:" $
@@ -452,7 +462,7 @@ data CompactValue
   | CompactValueMultiAsset
       {-# UNPACK #-} !(CompactForm Coin) -- ada
       {-# UNPACK #-} !Word32 -- number of ma's
-      {-# UNPACK #-} !ShortByteString -- rep
+      {-# UNPACK #-} !BA.ByteArray -- rep
   deriving (Generic, Show)
 
 -- | We need to manually pack/unpack `CompactForm Coin` here because its MemPack instance can't be
@@ -673,16 +683,14 @@ to v@(MaryValue _ ma) = do
                   pidSize
 
         forM_ (Map.toList assetNameOffsetMap) $
-          \(AssetName anameBS, offset) ->
-            let anameBytes = anameBS
-                anameLen = SBS.length anameBS
-             in BA.copyByteArray
-                  byteArray
-                  (fromIntegral offset)
-                  (byteArrayFromShortByteString anameBytes)
-                  0
-                  anameLen
-        byteArrayToShortByteString <$> BA.unsafeFreezeByteArray byteArray
+          \(AssetName anameBytes, offset) ->
+            BA.copyByteArray
+              byteArray
+              (fromIntegral offset)
+              anameBytes
+              0
+              (BA.sizeofByteArray anameBytes)
+        BA.unsafeFreezeByteArray byteArray
   where
     (ada, triples) = gettriples v
     numTriples = length triples
@@ -712,7 +720,7 @@ to v@(MaryValue _ ma) = do
     -- is last, so the associated offset is pointing to the end of the array
     assetNames = Set.toDescList $ Set.fromList $ (\(_, an, _) -> an) <$> triples
 
-    assetNameLengths = fromIntegral . SBS.length . assetNameBytes <$> assetNames
+    assetNameLengths = fromIntegral . BA.sizeofByteArray . assetNameBytes <$> assetNames
 
     assetNameOffsetMap :: Map AssetName Word16
     assetNameOffsetMap =
@@ -758,7 +766,7 @@ representationSize xs = abcRegionSize + pidBlockSize + anameBlockSize
 
     assetNames = Set.fromList $ (\(_, an, _) -> an) <$> xs
     anameBlockSize =
-      getSum $ foldMap' (Sum . SBS.length . assetNameBytes) assetNames
+      getSum $ foldMap' (Sum . BA.sizeofByteArray . assetNameBytes) assetNames
 
 from :: CompactValue -> MaryValue
 from (CompactValueAdaOnly c) = MaryValue (fromCompact c) (MultiAsset Map.empty)
@@ -767,8 +775,6 @@ from (CompactValueMultiAsset c numAssets rep) =
    in assert (isMultiAssetSmallEnough ma) mv
   where
     n = fromIntegral numAssets
-
-    ba = byteArrayFromShortByteString rep
 
     getTripleForIndex :: Int -> (Word16, Word16, Word64)
     getTripleForIndex i =
@@ -779,9 +785,9 @@ from (CompactValueMultiAsset c numAssets rep) =
       -- pidix: 8n + 2i
       -- anameix: 8n + 2n + 2i
       -- Dividing by the sized (resp 8,2,2) yields the indices below
-      let q = BA.indexByteArray ba i
-          pidix = BA.indexByteArray ba (4 * n + i)
-          anameix = BA.indexByteArray ba (5 * n + i)
+      let q = BA.indexByteArray rep i
+          pidix = BA.indexByteArray rep (4 * n + i)
+          anameix = BA.indexByteArray rep (5 * n + i)
        in (pidix, anameix, q)
 
     -- raw triples :: [(pid offset, asset name offset, quantity)]
@@ -798,7 +804,7 @@ from (CompactValueMultiAsset c numAssets rep) =
     assetLens =
       -- This assumes that the triples are ordered by nondecreasing asset name offset
       let ixs = nubOrd $ map (\(_, x, _) -> x) rawTriples
-          ixPairs = zip ixs (drop 1 ixs ++ [fromIntegral $ SBS.length rep])
+          ixPairs = zip ixs (drop 1 ixs ++ [fromIntegral $ BA.sizeofByteArray rep])
        in Map.fromList $ (\(a, b) -> (a, fromIntegral $ b - a)) <$> ixPairs
     assetLen :: Word16 -> Int
     assetLen ix = fromJust (Map.lookup ix assetLens)
@@ -809,11 +815,12 @@ from (CompactValueMultiAsset c numAssets rep) =
       ( PolicyID $
           ScriptHash $
             Hash.UnsafeHash $
-              readShortByteString
-                rep
-                (fromIntegral p)
-                (fromIntegral $ Hash.hashSize ([] :: [ADDRHASH]))
-      , AssetName $ readShortByteString rep (fromIntegral a) (assetLen a)
+              byteArrayToShortByteString $
+                BA.cloneByteArray
+                  rep
+                  (fromIntegral p)
+                  (fromIntegral $ Hash.hashSize ([] :: [ADDRHASH]))
+      , AssetName $ BA.cloneByteArray rep (fromIntegral a) (assetLen a)
       , fromIntegral i
       )
 
@@ -827,10 +834,6 @@ nubOrd =
       | a `Set.member` s = loop s as
       | otherwise =
           let s' = Set.insert a s in s' `seq` a : loop s' as
-
-readShortByteString :: ShortByteString -> Int -> Int -> ShortByteString
-readShortByteString sbs start len =
-  byteArrayToShortByteString $ BA.cloneByteArray (byteArrayFromShortByteString sbs) start len
 
 -- ========================================================================
 -- Operations on Values

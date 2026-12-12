@@ -941,9 +941,9 @@ instance HasSpec MultiAsset where
       }
 
 instance HasSimpleRep AssetName where
-  type SimpleRep AssetName = ShortByteString
-  toSimpleRep (AssetName sbs) = sbs
-  fromSimpleRep sbs = AssetName sbs
+  type SimpleRep AssetName = ByteArray
+  toSimpleRep (AssetName ba) = ba
+  fromSimpleRep ba = AssetName ba
 
 instance HasSpec AssetName
 

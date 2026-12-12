@@ -22,14 +22,14 @@ module Test.Cardano.Ledger.Plutus.Examples (
   inputSpendingGuard,
 ) where
 
+import Cardano.Base.Bytes (byteArrayFromByteString)
 import Cardano.Ledger.Plutus.Language (Plutus (..), PlutusBinary (..), SLanguage (..))
 import Data.ByteString (ByteString)
 import qualified Data.ByteString.Base16 as Base16 (decode)
-import qualified Data.ByteString.Short as SBS (toShort)
 import GHC.Stack
 
 decodeHexPlutus :: HasCallStack => ByteString -> Plutus l
-decodeHexPlutus = either error (Plutus . PlutusBinary . SBS.toShort) . Base16.decode
+decodeHexPlutus = either error (Plutus . PlutusBinary . byteArrayFromByteString) . Base16.decode
 
 -- | Script that always succeeds, unless arguments are malformed or context contains a datum
 alwaysSucceedsNoDatum :: SLanguage l -> Plutus l

@@ -39,6 +39,11 @@ module Cardano.Ledger.Plutus.Data (
   translateDatum,
 ) where
 
+import Cardano.Base.Bytes (
+  byteArrayFromByteString,
+  byteArrayToByteString,
+  byteArrayToShortByteString,
+ )
 import Cardano.Ledger.BaseTypes (StrictMaybe (..))
 import Cardano.Ledger.Binary (
   Annotator,
@@ -65,7 +70,7 @@ import Cardano.Ledger.MemoBytes (
   getMemoSafeHash,
   mkMemoizedEra,
  )
-import Cardano.Ledger.MemoBytes.Internal (mkMemoBytesShort)
+import Cardano.Ledger.MemoBytes.Internal (mkMemoBytesByteArray)
 import qualified Codec.Serialise as Cborg (Serialise (..))
 import Control.Applicative (asum, (<|>))
 import Control.DeepSeq (NFData)
@@ -73,9 +78,9 @@ import Control.Monad ((<$!>))
 import Data.Aeson (FromJSON (..), ToJSON (..), Value (Null), object, withObject, (.:), (.=))
 import qualified Data.Aeson as Aeson
 import Data.Aeson.Types (Parser)
+import Data.Array.Byte (ByteArray)
 import qualified Data.ByteString.Base16 as BS16
 import qualified Data.ByteString.Lazy as LBS
-import Data.ByteString.Short (ShortByteString, fromShort, toShort)
 import Data.Coerce (coerce)
 import Data.MemPack
 import Data.Text.Encoding (encodeUtf8)
@@ -206,35 +211,43 @@ getPlutusData (getMemoRawType -> PlutusData d) = d
 -- to the memory overhead of the ledger state. Constructor is intentionally not
 -- exported, in order to prevent invalid creation of data from arbitrary binary
 -- data. Use `makeBinaryData` for smart construction.
-newtype BinaryData era = BinaryData ShortByteString
-  deriving newtype (Eq, NoThunks, Ord, Show, SafeToHash, MemPack)
+newtype BinaryData era = BinaryData ByteArray
+  deriving newtype (Eq, NoThunks, SafeToHash, MemPack)
   deriving (Generic)
+
+-- | Lexicographic ordering of the bytes. `Ord` instance for `ByteArray` compares the lengths first.
+instance Ord (BinaryData era) where
+  compare (BinaryData ba1) (BinaryData ba2) =
+    compare (byteArrayToShortByteString ba1) (byteArrayToShortByteString ba2)
+
+instance Show (BinaryData era) where
+  showsPrec n (BinaryData ba) = showsPrec n (byteArrayToShortByteString ba)
 
 instance HashAnnotated (BinaryData era) EraIndependentData
 
 instance EncCBOR (BinaryData era) where
-  encCBOR (BinaryData sbs) = encodeTag 24 <> encCBOR sbs
+  encCBOR (BinaryData ba) = encodeTag 24 <> encCBOR ba
 
 instance Era era => DecCBOR (BinaryData era) where
   decCBOR = do
     bs <- decodeNestedCborBytes
-    either fail pure $! makeBinaryData (toShort bs)
+    either fail pure $! makeBinaryData (byteArrayFromByteString bs)
 
 -- | Construct `BinaryData` from a buffer of bytes, while ensuring that it can be later
 -- safely converted to `Data` with `binaryDataToData`
-makeBinaryData :: Era era => ShortByteString -> Either String (BinaryData era)
-makeBinaryData sbs = do
-  let binaryData = BinaryData sbs
+makeBinaryData :: Era era => ByteArray -> Either String (BinaryData era)
+makeBinaryData ba = do
+  let binaryData = BinaryData ba
   -- We need to verify that binary data is indeed valid Plutus Data.
   case decodeBinaryData binaryData of
     Left e -> Left $ "Invalid CBOR for Data: " <> show e
     Right _d -> Right binaryData
 
 decodeBinaryData :: forall era. Era era => BinaryData era -> Either DecoderError (Data era)
-decodeBinaryData (BinaryData sbs) = do
-  let bs = fromShort sbs
+decodeBinaryData (BinaryData ba) = do
+  let bs = byteArrayToByteString ba
   plutusData <- decodeFullAnnotator (eraProtVerLow @era) "PlutusData" decCBOR $ LBS.fromStrict bs
-  pure (MkData (mkMemoBytesShort plutusData sbs))
+  pure (MkData (mkMemoBytesByteArray plutusData ba))
 
 -- | It is safe to convert `BinaryData` to `Data` because the only way to
 -- construct `BinaryData` is through the smart constructor `makeBinaryData` that
@@ -247,7 +260,7 @@ binaryDataToData binaryData =
     Right d -> d
 
 dataToBinaryData :: Data era -> BinaryData era
-dataToBinaryData (MkData (Memo _ sbs)) = BinaryData sbs
+dataToBinaryData (MkData (Memo _ ba)) = BinaryData ba
 
 hashBinaryData :: BinaryData era -> DataHash
 hashBinaryData = hashAnnotated

@@ -34,7 +34,7 @@ module Cardano.Ledger.MemoBytes.Internal (
   Mem,
   MemoHashIndex,
   mkMemoBytes,
-  mkMemoBytesShort,
+  mkMemoBytesByteArray,
   mkMemoBytesStrict,
   getMemoBytesType,
   getMemoBytesHash,
@@ -66,7 +66,11 @@ module Cardano.Ledger.MemoBytes.Internal (
   EqRaw (..),
 ) where
 
-import Cardano.Base.Bytes (byteArrayFromShortByteString)
+import Cardano.Base.Bytes (
+  byteArrayFromByteString,
+  byteArrayToByteString,
+  byteArrayToShortByteString,
+ )
 import Cardano.Crypto.Hash (HashAlgorithm (hashAlgorithmName))
 import Cardano.Ledger.Binary (
   Annotated (..),
@@ -89,11 +93,12 @@ import Control.DeepSeq (NFData (..))
 import Data.ByteString (ByteString)
 import Data.ByteString.Lazy (fromStrict, toStrict)
 import qualified Data.ByteString.Lazy as BSL
-import Data.ByteString.Short (ShortByteString, fromShort, toShort)
+import Data.ByteString.Short (ShortByteString, fromShort)
 import Data.Coerce
 import Data.MemPack
 import Data.MemPack.Buffer (Buffer)
 import Data.Ord (comparing)
+import Data.Primitive.ByteArray (ByteArray, sizeofByteArray)
 import qualified Data.Text as T
 import Data.Typeable
 import GHC.Base (Type)
@@ -111,7 +116,7 @@ import Prelude hiding (span)
 --   serializations.
 data MemoBytes t = MemoBytes
   { mbRawType :: !t
-  , mbBytes :: ShortByteString
+  , mbBytes :: ByteArray
   , mbHash :: SafeHash (MemoHashIndex t)
   }
   deriving (Generic)
@@ -120,11 +125,11 @@ data MemoBytes t = MemoBytes
 -- | Prevent coercion on MemoBytes because it does not preserve the invariants
 type role MemoBytes nominal
 
-pattern Memo :: t -> ShortByteString -> MemoBytes t
+pattern Memo :: t -> ByteArray -> MemoBytes t
 pattern Memo memoType memoBytes <-
   MemoBytes memoType memoBytes _
   where
-    Memo mt mb = mkMemoBytesShort mt mb
+    Memo mt mb = mkMemoBytesByteArray mt mb
 
 {-# COMPLETE Memo #-}
 
@@ -162,10 +167,10 @@ type family MemoHashIndex (t :: Type) :: Type
 deriving instance NFData t => NFData (MemoBytes t)
 
 instance Typeable t => Plain.ToCBOR (MemoBytes t) where
-  toCBOR (MemoBytes _ bytes _hash) = Plain.encodePreEncoded (fromShort bytes)
+  toCBOR (MemoBytes _ bytes _hash) = Plain.encodePreEncoded (byteArrayToByteString bytes)
 
 instance EncCBOR (MemoBytes t) where
-  encCBOR (MemoBytes _ bytes _hash) = encodePreEncoded (fromShort bytes)
+  encCBOR (MemoBytes _ bytes _hash) = encodePreEncoded (byteArrayToByteString bytes)
 
 instance DecCBOR t => DecCBOR (MemoBytes t) where
   decCBOR = decodeMemoized decCBOR
@@ -183,9 +188,11 @@ instance
 instance Eq t => Eq (MemoBytes t) where
   x == y = mbBytes x == mbBytes y && mbRawType x == mbRawType y
 
--- | Both the binary representation and the wrapped Haskell value are compared.
+-- | Both the binary representation and the wrapped Haskell value are compared. Binary
+-- representations are compared lexicographically, because `Ord` instance for `ByteArray` compares
+-- the lengths first.
 instance Ord t => Ord (MemoBytes t) where
-  compare = comparing mbBytes <> comparing mbRawType
+  compare = comparing (byteArrayToShortByteString . mbBytes) <> comparing mbRawType
 
 instance Show t => Show (MemoBytes t) where
   show (MemoBytes y _ h) =
@@ -197,8 +204,8 @@ instance Show t => Show (MemoBytes t) where
       <> ")"
 
 instance SafeToHash (MemoBytes t) where
-  originalByteArray = byteArrayFromShortByteString . mbBytes
-  originalBytesSize = originalBytesSize . originalByteArray
+  originalByteArray = mbBytes
+  originalBytesSize = sizeofByteArray . mbBytes
 
 -- | Useful when deriving DecCBOR(Annotator T)
 -- deriving via (Mem T) instance DecCBOR (Annotator T)
@@ -215,27 +222,27 @@ mkMemoBytes t = mkMemoBytesStrict t . toStrict
 -- | Same as `mkMemoBytes`, but with strict bytes
 mkMemoBytesStrict :: forall t. t -> ByteString -> MemoBytes t
 mkMemoBytesStrict t bs =
-  MemoBytes t sbs hash
+  MemoBytes t ba hash
   where
-    sbs = toShort bs
+    ba = byteArrayFromByteString bs
     -- Ensure original `ByteString` can be garbage collected as soon as the hash is computed
-    hash = sbs `seq` makeHashWithExplicitProxys (Proxy @(MemoHashIndex t)) bs
+    hash = ba `seq` makeHashWithExplicitProxys (Proxy @(MemoHashIndex t)) bs
 
--- | Same as `mkMemoBytes`, but for `ShortByteString`. This will be more efficient if original bytes are
--- already available in a form of a `ShortByteString` and especially whenever hash is never demanded.
-mkMemoBytesShort :: forall t. t -> ShortByteString -> MemoBytes t
-mkMemoBytesShort t sbs =
-  MemoBytes t sbs hash
+-- | Same as `mkMemoBytes`, but for `ByteArray`. This will be more efficient if original bytes are
+-- already available in a form of a `ByteArray` and especially whenever hash is never demanded.
+mkMemoBytesByteArray :: forall t. t -> ByteArray -> MemoBytes t
+mkMemoBytesByteArray t ba =
+  MemoBytes t ba hash
   where
-    hash = makeHashWithExplicitProxys (Proxy @(MemoHashIndex t)) (fromShort sbs)
+    hash = makeHashWithExplicitProxys (Proxy @(MemoHashIndex t)) ba
 
 -- | Same as `mkMemoBytes`, but immediately makes a copy of the original bytes, in order to ensure
 -- that potentially much larger source `LazyByteString` is not retained in memory.
 mkMemoBytesForce :: t -> BSL.ByteString -> MemoBytes t
 mkMemoBytesForce t bsl =
   -- Note: we cannot simply use `toStrict` here, since it does not guarantee a copy, which is why we
-  -- must convert it to a `ShortByteString` and ensure it is fully evaluated.
-  mkMemoBytesShort t $! toShort $ BSL.toStrict bsl
+  -- must convert it to a `ByteArray` and ensure it is fully evaluated.
+  mkMemoBytesByteArray t $! byteArrayFromByteString $ BSL.toStrict bsl
 
 -- | Create MemoBytes from its CBOR encoding
 --
@@ -313,7 +320,7 @@ getMemoRawType :: Memoized t => t -> RawType t
 getMemoRawType t = mbRawType (getMemoBytes t)
 
 -- | Extract the raw bytes from the memoized version
-getMemoRawBytes :: Memoized t => t -> ShortByteString
+getMemoRawBytes :: Memoized t => t -> ByteArray
 getMemoRawBytes t = mbBytes (getMemoBytes t)
 
 -- | This is a helper function that operates on raw types of two memoized types.

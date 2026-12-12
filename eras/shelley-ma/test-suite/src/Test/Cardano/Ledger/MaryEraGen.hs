@@ -19,6 +19,7 @@ module Test.Cardano.Ledger.MaryEraGen (
   addTokens,
 ) where
 
+import Cardano.Base.Bytes (byteArrayFromShortByteString)
 import Cardano.Ledger.Allegra.Scripts (AllegraEraScript)
 import Cardano.Ledger.BaseTypes (StrictMaybe (..))
 import Cardano.Ledger.Coin (Coin (..))
@@ -58,6 +59,7 @@ import Test.Cardano.Ledger.AllegraEraGen (
   unQuantifyTL,
  )
 import Test.Cardano.Ledger.EraBuffet (MaryEra)
+import Test.Cardano.Ledger.Mary.Era ()
 import Test.Cardano.Ledger.Shelley.Constants (Constants (..))
 import Test.Cardano.Ledger.Shelley.Generator.Core (GenEnv (..), genInteger)
 import Test.Cardano.Ledger.Shelley.Generator.EraGen (EraGen (..), MinGenTxout (..))
@@ -144,7 +146,7 @@ redCoinId :: PolicyID
 redCoinId = PolicyID $ hashScript @MaryEra redCoins
 
 red :: AssetName
-red = AssetName "red"
+red = "red"
 
 genRed :: Gen MultiAsset
 genRed = do
@@ -180,7 +182,7 @@ genBlue = do
     genSingleBlue = do
       n <- genInteger coloredCoinMinMint coloredCoinMaxMint
       a <- arbitrary
-      pure (AssetName a, n)
+      pure (AssetName (byteArrayFromShortByteString a), n)
 
 --------------------------------------------------------
 -- Yellow Coins                                       --
@@ -206,7 +208,7 @@ genYellow = do
   where
     genSingleYellow x = do
       y <- genInteger coloredCoinMinMint coloredCoinMaxMint
-      let an = AssetName . fromString $ "yellow" <> show x
+      let an = fromString $ "yellow" <> show x
       pure (an, y)
 
 -- | Carefully crafted to apply in any Era where Value is MaryValue

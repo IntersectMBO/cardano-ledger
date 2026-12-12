@@ -25,6 +25,7 @@ import Data.Map.Strict (singleton)
 import Data.Maybe
 import qualified Data.Text as T
 import Lens.Micro
+import Test.Cardano.Ledger.Mary.Era ()
 
 benchTxOut :: Benchmark
 benchTxOut =
@@ -164,4 +165,4 @@ policyId28 =
       hashFromTextAsHex "6166636465666768696a6b6c6d6e6f72777475767778797a7b7c7d7e"
 
 assName :: AssetName
-assName = AssetName "Booyah"
+assName = "Booyah"

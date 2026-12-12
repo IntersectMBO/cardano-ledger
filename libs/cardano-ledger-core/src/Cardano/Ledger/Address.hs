@@ -71,6 +71,12 @@ module Cardano.Ledger.Address (
   DirectDeposits (..),
 ) where
 
+import Cardano.Base.Bytes (
+  byteArrayFromByteString,
+  byteArrayFromShortByteString,
+  byteArrayToByteString,
+  byteArrayToShortByteString,
+ )
 import qualified Cardano.Chain.Common as Byron
 import qualified Cardano.Crypto.Hash.Class as Hash
 import qualified Cardano.Crypto.Hashing as Byron
@@ -117,7 +123,7 @@ import Data.ByteString (ByteString)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Base16 as B16
 import qualified Data.ByteString.Lazy as BSL
-import Data.ByteString.Short as SBS (ShortByteString, fromShort, index, length, toShort)
+import Data.ByteString.Short as SBS (ShortByteString, fromShort, length)
 import Data.ByteString.Short.Internal as SBS (unsafeIndex)
 import qualified Data.ByteString.Unsafe as BS (unsafeDrop, unsafeIndex, unsafeTake)
 import Data.Default (Default (..))
@@ -126,6 +132,7 @@ import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
 import Data.MemPack (MemPack, Unpack (..))
+import Data.Primitive.ByteArray (ByteArray, cloneByteArray, indexByteArray, sizeofByteArray)
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import qualified Data.Text.Encoding as Text
@@ -412,25 +419,30 @@ bootstrapKeyHash (BootstrapAddress byronAddress) =
 -- Compact Address -----------------------------------------------------------------------
 ------------------------------------------------------------------------------------------
 
-newtype CompactAddr = UnsafeCompactAddr ShortByteString
-  deriving stock (Eq, Generic, Ord)
+newtype CompactAddr = UnsafeCompactAddr ByteArray
+  deriving stock (Eq, Generic)
   deriving newtype (NoThunks, NFData, MemPack)
+
+-- | Lexicographic ordering of the bytes. `Ord` instance for `ByteArray` compares the lengths first.
+instance Ord CompactAddr where
+  compare (UnsafeCompactAddr ba1) (UnsafeCompactAddr ba2) =
+    compare (byteArrayToShortByteString ba1) (byteArrayToShortByteString ba2)
 
 instance Show CompactAddr where
   show c = show (decompactAddr c)
 
 -- | Unwrap the compact address and get to the address' binary representation.
-unCompactAddr :: CompactAddr -> ShortByteString
-unCompactAddr (UnsafeCompactAddr sbs) = sbs
+unCompactAddr :: CompactAddr -> ByteArray
+unCompactAddr (UnsafeCompactAddr ba) = ba
 {-# INLINE unCompactAddr #-}
 
 compactAddr :: Addr -> CompactAddr
-compactAddr = UnsafeCompactAddr . SBS.toShort . serialiseAddr
+compactAddr = UnsafeCompactAddr . byteArrayFromByteString . serialiseAddr
 {-# INLINE compactAddr #-}
 
 decompactAddr :: HasCallStack => CompactAddr -> Addr
-decompactAddr (UnsafeCompactAddr sbs) =
-  case runFail $ evalStateT (decodeAddrStateLenientT True True sbs) 0 of
+decompactAddr (UnsafeCompactAddr ba) =
+  case runFail $ evalStateT (decodeAddrStateLenientT True True ba) 0 of
     Right addr -> addr
     Left err ->
       error $
@@ -481,10 +493,10 @@ fromCborRigorousBothAddr ::
   Bool ->
   Decoder s (Addr, CompactAddr)
 fromCborRigorousBothAddr isPtrLenient = do
-  sbs <- decCBOR
+  ba <- decCBOR
   flip evalStateT 0 $ do
-    addr <- decodeAddrStateLenientT isPtrLenient False sbs
-    pure (addr, UnsafeCompactAddr sbs)
+    addr <- decodeAddrStateLenientT isPtrLenient False ba
+    pure (addr, UnsafeCompactAddr ba)
 {-# INLINE fromCborRigorousBothAddr #-}
 
 -- | Prior to Babbage era we did not check if a binary blob representing an address was
@@ -494,12 +506,12 @@ fromCborRigorousBothAddr isPtrLenient = do
 -- bogus pointer address to be deserializeable prior to Babbage era.
 fromCborBackwardsBothAddr :: Decoder s (Addr, CompactAddr)
 fromCborBackwardsBothAddr = do
-  sbs <- decCBOR
+  ba <- decCBOR
   flip evalStateT 0 $ do
-    addr <- decodeAddrStateLenientT True True sbs
+    addr <- decodeAddrStateLenientT True True ba
     bytesConsumed <- get
-    let sbsCropped = SBS.toShort $ BS.take bytesConsumed $ SBS.fromShort sbs
-    pure (addr, UnsafeCompactAddr sbsCropped)
+    let baCropped = cloneByteArray ba 0 bytesConsumed
+    pure (addr, UnsafeCompactAddr baCropped)
 {-# INLINE fromCborBackwardsBothAddr #-}
 
 -- | Class specialized for decoding of addresses
@@ -520,6 +532,16 @@ instance AddressBuffer ShortByteString where
   bufToByteString = SBS.fromShort
   {-# INLINE bufToByteString #-}
   bufGetHash = Hash.hashFromOffsetBytesShort
+  {-# INLINE bufGetHash #-}
+
+instance AddressBuffer ByteArray where
+  bufLength = sizeofByteArray
+  {-# INLINE bufLength #-}
+  bufUnsafeIndex = indexByteArray
+  {-# INLINE bufUnsafeIndex #-}
+  bufToByteString = byteArrayToByteString
+  {-# INLINE bufToByteString #-}
+  bufGetHash = Hash.hashFromOffsetBytesShort . byteArrayToShortByteString
   {-# INLINE bufGetHash #-}
 
 instance AddressBuffer BS.ByteString where
@@ -965,16 +987,23 @@ instance DecCBOR CompactAddr where
 -- | Efficiently check whether compacted adddress is an address with a credential
 -- that is a payment script.
 isPayCredScriptCompactAddr :: CompactAddr -> Bool
-isPayCredScriptCompactAddr (UnsafeCompactAddr bytes) =
-  testBit (SBS.index bytes 0) payCredIsScript
+isPayCredScriptCompactAddr cAddr = testBit (compactAddrHeaderByte cAddr) payCredIsScript
 
 -- | Efficiently check whether compated adddress is a Byron address.
 isBootstrapCompactAddr :: CompactAddr -> Bool
-isBootstrapCompactAddr (UnsafeCompactAddr bytes) = testBit (SBS.index bytes 0) byron
+isBootstrapCompactAddr cAddr = testBit (compactAddrHeaderByte cAddr) byron
+
+-- | Header byte of a compacted address. There is no valid address that does not have one.
+compactAddrHeaderByte :: CompactAddr -> Word8
+compactAddrHeaderByte (UnsafeCompactAddr ba)
+  | sizeofByteArray ba > 0 = indexByteArray ba 0
+  | otherwise = error "Impossible: CompactAddr without a header byte"
+{-# INLINE compactAddrHeaderByte #-}
 
 -- | Convert Byron's comapct address into `CompactAddr`. This is just an efficient type cast.
 fromBoostrapCompactAddress :: Byron.CompactAddress -> CompactAddr
-fromBoostrapCompactAddress = UnsafeCompactAddr . Byron.unsafeGetCompactAddress
+fromBoostrapCompactAddress =
+  UnsafeCompactAddr . byteArrayFromShortByteString . Byron.unsafeGetCompactAddress
 
 -- | This is called @wdrl@ in the spec.
 newtype Withdrawals = Withdrawals {unWithdrawals :: Map AccountAddress Coin}

@@ -84,6 +84,7 @@ library
     base >=4.18 && <5,
     base16-bytestring,
     bytestring,
+    cardano-base >=0.1.6,
     cardano-crypto-class >=2.3 && <2.7,
     cardano-data ^>=1.4,
     cardano-ledger-allegra ^>=1.11,
@@ -175,7 +176,7 @@ library testlib
   build-depends:
     base,
     bytestring,
-    cardano-base:testlib >=0.1.4,
+    cardano-base:{cardano-base, testlib} >=0.1.6,
     cardano-crypto-class,
     cardano-data:testlib,
     cardano-ledger-allegra:{cardano-ledger-allegra, testlib},
@@ -212,7 +213,6 @@ test-suite tests
 
   build-depends:
     base,
-    base16-bytestring,
     bytestring,
     cardano-base:testlib >=0.1.5.0,
     cardano-data:{cardano-data, testlib},

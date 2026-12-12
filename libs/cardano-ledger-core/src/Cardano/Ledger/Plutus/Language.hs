@@ -60,6 +60,11 @@ module Cardano.Ledger.Plutus.Language (
   PlutusScriptContext,
 ) where
 
+import Cardano.Base.Bytes (
+  byteArrayFromByteString,
+  byteArrayToByteString,
+  byteArrayToShortByteString,
+ )
 import qualified Cardano.Crypto.Hash.Class as Hash (castHash, hashWith)
 import Cardano.Ledger.Binary (
   Annotator,
@@ -96,9 +101,9 @@ import Data.Aeson (
   withText,
  )
 import Data.Aeson.Types (toJSONKeyText)
+import Data.Array.Byte (ByteArray)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Base64 as BS64
-import Data.ByteString.Short (ShortByteString, fromShort, toShort)
 import Data.Either (isRight)
 import Data.Ix (Ix)
 import Data.Kind (Type)
@@ -195,7 +200,7 @@ instance FromJSON PlutusBinary where
   parseJSON = withText "PlutusBinary" $ \t ->
     case BS64.decode (T.encodeUtf8 t) of
       Left e -> fail $ "PlutusBinary: invalid hex: " <> e
-      Right bs -> pure . PlutusBinary $ toShort bs
+      Right bs -> pure . PlutusBinary $ byteArrayFromByteString bs
 
 plutusSLanguage :: PlutusLanguage l => proxy l -> SLanguage l
 plutusSLanguage _ = isLanguage
@@ -252,15 +257,20 @@ plutusFromRunnable :: PlutusRunnable l -> Plutus l
 plutusFromRunnable = plutusRunnableBinary
 
 -- | Binary representation of a Plutus script.
-newtype PlutusBinary = PlutusBinary {unPlutusBinary :: ShortByteString}
-  deriving stock (Eq, Ord, Generic)
+newtype PlutusBinary = PlutusBinary {unPlutusBinary :: ByteArray}
+  deriving stock (Eq, Generic)
   deriving newtype (ToCBOR, EncCBOR, DecCBOR, NFData, NoThunks, MemPack, SafeToHash)
+
+-- | Lexicographic ordering of the bytes. `Ord` instance for `ByteArray` compares the lengths first.
+instance Ord PlutusBinary where
+  compare (PlutusBinary ba1) (PlutusBinary ba2) =
+    compare (byteArrayToShortByteString ba1) (byteArrayToShortByteString ba2)
 
 instance DecCBOR (Annotator PlutusBinary) where
   decCBOR = pure <$> decCBOR
 
 instance Show PlutusBinary where
-  show = show . BS64.encode . fromShort . unPlutusBinary
+  show = show . BS64.encode . byteArrayToByteString . unPlutusBinary
 
 -- | Non-Native Plutus Script language. This is expected to be an open type. We will add
 -- new Constuctors to this type as additional Plutus language versions as are added.  We
@@ -527,8 +537,9 @@ instance PlutusLanguage 'PlutusV1 where
   isLanguage = SPlutusV1
   plutusLanguageTag _ = 0x01
   plutusLanguageIntroducedIn = eraProtVerLow @AlonzoEra
-  decodePlutusRunnable pv p@(Plutus (PlutusBinary bs)) =
-    PlutusRunnable p (hashPlutusScript p) $ PV1.deserialiseScript (toMajorProtocolVersion pv) bs
+  decodePlutusRunnable pv p@(Plutus (PlutusBinary ba)) =
+    PlutusRunnable p (hashPlutusScript p) $
+      PV1.deserialiseScript (toMajorProtocolVersion pv) (byteArrayToShortByteString ba)
   evaluatePlutusRunnable pv vm ec exBudget rs =
     PV1.evaluateScriptRestricting (toMajorProtocolVersion pv) vm ec exBudget rs
       . legacyPlutusArgsToData
@@ -548,8 +559,9 @@ instance PlutusLanguage 'PlutusV2 where
   isLanguage = SPlutusV2
   plutusLanguageTag _ = 0x02
   plutusLanguageIntroducedIn = eraProtVerLow @BabbageEra
-  decodePlutusRunnable pv p@(Plutus (PlutusBinary bs)) =
-    PlutusRunnable p (hashPlutusScript p) $ PV2.deserialiseScript (toMajorProtocolVersion pv) bs
+  decodePlutusRunnable pv p@(Plutus (PlutusBinary ba)) =
+    PlutusRunnable p (hashPlutusScript p) $
+      PV2.deserialiseScript (toMajorProtocolVersion pv) (byteArrayToShortByteString ba)
   evaluatePlutusRunnable pv vm ec exBudget rs =
     PV2.evaluateScriptRestricting (toMajorProtocolVersion pv) vm ec exBudget rs
       . legacyPlutusArgsToData
@@ -569,8 +581,9 @@ instance PlutusLanguage 'PlutusV3 where
   isLanguage = SPlutusV3
   plutusLanguageTag _ = 0x03
   plutusLanguageIntroducedIn = eraProtVerLow @ConwayEra
-  decodePlutusRunnable pv p@(Plutus (PlutusBinary bs)) =
-    PlutusRunnable p (hashPlutusScript p) $ PV3.deserialiseScript (toMajorProtocolVersion pv) bs
+  decodePlutusRunnable pv p@(Plutus (PlutusBinary ba)) =
+    PlutusRunnable p (hashPlutusScript p) $
+      PV3.deserialiseScript (toMajorProtocolVersion pv) (byteArrayToShortByteString ba)
   evaluatePlutusRunnable pv vm ec exBudget rs =
     PV3.evaluateScriptRestricting (toMajorProtocolVersion pv) vm ec exBudget rs
       . PV3.toData
@@ -591,8 +604,9 @@ instance PlutusLanguage 'PlutusV4 where
   isLanguage = SPlutusV4
   plutusLanguageTag _ = 0x04
   plutusLanguageIntroducedIn = eraProtVerLow @DijkstraEra
-  decodePlutusRunnable pv p@(Plutus (PlutusBinary bs)) =
-    PlutusRunnable p (hashPlutusScript p) $ PV4.deserialiseScript (toMajorProtocolVersion pv) bs
+  decodePlutusRunnable pv p@(Plutus (PlutusBinary ba)) =
+    PlutusRunnable p (hashPlutusScript p) $
+      PV4.deserialiseScript (toMajorProtocolVersion pv) (byteArrayToShortByteString ba)
   evaluatePlutusRunnable pv vm ec exBudget rs =
     PV4.evaluateScriptRestricting (toMajorProtocolVersion pv) vm ec exBudget rs
       . PV4.toData

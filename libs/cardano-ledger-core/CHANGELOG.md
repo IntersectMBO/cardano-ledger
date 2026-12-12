@@ -2,6 +2,10 @@
 
 ## 1.24.0.0
 
+* Switch the representation of `CompactAddr`, `PlutusBinary`, `BinaryData` and `MemoBytes` from `ShortByteString` to `ByteArray`. Their `Ord` instances remain lexicographic and the `Show` instance of `BinaryData` is unchanged:
+  - Change the types of `unCompactAddr`, `unPlutusBinary`, `makeBinaryData`, `getMemoRawBytes` and the `Memo` pattern to use `ByteArray`
+  - Replace `mkMemoBytesShort` with `mkMemoBytesByteArray` in `Cardano.Ledger.MemoBytes.Internal`
+* Add `AddressBuffer` instance for `ByteArray`
 * Remove `EraIndependentTxWits` as no longer needed.
 * Add `SafeToHash` instance for `ByteArray` and lazy `ByteString`
 * Add optional `originalByteArray` to `SafeToHash`

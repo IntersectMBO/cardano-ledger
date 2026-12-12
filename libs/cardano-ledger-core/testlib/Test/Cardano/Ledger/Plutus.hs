@@ -31,6 +31,7 @@ module Test.Cardano.Ledger.Plutus (
   showPlcVersion,
 ) where
 
+import Cardano.Base.Bytes (byteArrayFromShortByteString)
 import Cardano.Ledger.Binary.Plain (decodeFullFromHexText)
 import Cardano.Ledger.Plutus.CostModels (
   CostModel,
@@ -129,10 +130,12 @@ testingEvaluationContext :: Language -> PV1.EvaluationContext
 testingEvaluationContext = getCostModelEvaluationContext . testingCostModel
 
 alwaysSucceedsPlutus :: Natural -> Plutus l
-alwaysSucceedsPlutus n = Plutus (PlutusBinary (P.alwaysSucceedingNAryFunction n))
+alwaysSucceedsPlutus n =
+  Plutus (PlutusBinary (byteArrayFromShortByteString (P.alwaysSucceedingNAryFunction n)))
 
 alwaysFailsPlutus :: Natural -> Plutus l
-alwaysFailsPlutus n = Plutus (PlutusBinary (P.alwaysFailingNAryFunction n))
+alwaysFailsPlutus n =
+  Plutus (PlutusBinary (byteArrayFromShortByteString (P.alwaysFailingNAryFunction n)))
 
 decodeHexPlutus :: HasCallStack => Text.Text -> Plutus l
 decodeHexPlutus =
