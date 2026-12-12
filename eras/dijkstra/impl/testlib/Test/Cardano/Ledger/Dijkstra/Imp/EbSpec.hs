@@ -11,12 +11,10 @@ module Test.Cardano.Ledger.Dijkstra.Imp.EbSpec (spec) where
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Block (
   EbReferencesAnnouncement (..),
-  LeiosEraBlockHeader (..),
   ebReferencesAnnouncementHashL,
   ebReferencesAnnouncementSizeL,
   slotNoBlockHeaderL,
  )
-import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Dijkstra (
   DijkstraApplyBlock (..),
   InvalidEndorserBlockReferences (..),
@@ -50,14 +48,13 @@ import Cardano.Ledger.Shelley.LedgerState (
  )
 import Cardano.Ledger.Shelley.Scripts (pattern RequireSignature)
 import Cardano.Ledger.State (CanGetUTxO (..), EbAnnouncement (..))
-import Cardano.Ledger.Tools (ensureMinCoinTxOut)
 import Control.Exception (evaluate)
 import Control.Monad.IO.Class (liftIO)
-import Control.Monad.State.Strict (MonadState (..), gets)
+import Control.Monad.State.Strict (gets)
 import Control.State.Transition.Extended (SingEP (..), ValidationPolicy (..))
 import Data.Foldable (toList)
 import Data.Word (Word32)
-import Lens.Micro (Lens', (&), (.~), (^.))
+import Lens.Micro (Lens', (%~), (&), (.~), (^.))
 import Test.Cardano.Ledger.BlockHeader (TestBlockHeader)
 import Test.Cardano.Ledger.Dijkstra.ImpTest
 import Test.Cardano.Ledger.Imp.Common
@@ -65,47 +62,25 @@ import Test.Cardano.Ledger.Plutus.Examples (alwaysSucceedsWithDatum)
 
 spec ::
   forall era.
-  ( DijkstraEraImp era
-  , HashAnnotated (Tx TopTx era) EraIndependentTx
-  ) =>
+  DijkstraEraImp era =>
   SpecWith (ImpInit (LedgerSpec era))
 spec = describe "EB" $ do
   describe "Applying EB" $ do
     let
-      genSimpleTx :: ImpTestM era (AnyLevelTx era)
-      genSimpleTx = do
-        pp <- getsPParams id
-        addr <- freshKeyAddr_
-        amnt <- inject . Coin <$> choose (100, 1000000000)
-        pure $
-          AnyLevelTx $
-            mkBasicTx @era mkBasicTxBody
-              & bodyTxL . outputsTxBodyL .~ [ensureMinCoinTxOut pp $ mkBasicTxOut addr amnt]
+      makeSimpleEndorserBlock n =
+        makeEndorserBlockFrom . replicateM_ n . submitTx_ $ mkBasicTx mkBasicTxBody
 
-      submitSimpleTxs :: Int -> ImpTestM era ()
-      submitSimpleTxs n = replicateM_ n $ do
-        AnyLevelTx tx <- genSimpleTx
-        submitAnyTx tx
+      genSimpleEb = choose (1, 100) >>= makeSimpleEndorserBlock
 
-      genRBandEB = simulateThenRestore $ do
-        nBlockTxs <- choose (0, 10)
-        blockTxs <- impRecordSubmittedTxs $ submitSimpleTxs nBlockTxs
-        nEbTxs <- choose (1, 100)
-        ebTxs <- impRecordSubmittedTxs $ submitSimpleTxs nEbTxs
-        eb <- makeEndorserBlock ebTxs
-        pure (blockTxs, eb)
+      -- An RB with a few transactions, announcing an EB built on top of them
+      forgeAndAnnounceSimpleEbWith mkAnnouncement = do
+        nRbTxs <- choose (0, 10)
+        forgeRbAnnouncingEndorserBlockWith
+          mkAnnouncement
+          (replicateM_ nRbTxs $ submitAnyTx_ (mkBasicTx mkBasicTxBody))
+          genSimpleEb
 
-      submitAnnouncingRB blockTxs announcement = do
-        tickToCurSlot
-        st <- get
-        issuer <- freshKeyHash
-        impAnn "Submit RB" $
-          expectRightDeepExpr
-            =<< tryTxsInBlock
-              (ebReferencesAnnouncementBlockHeaderL .~ SJust announcement)
-              blockTxs
-              st
-              issuer
+      forgeAndAnnounceSimpleEb = forgeAndAnnounceSimpleEbWith mkEbReferencesAnnouncement
 
       ebRefsSize eb = originalBytesSize32 $ eb ^. referencesEndorserBlockL
 
@@ -163,12 +138,6 @@ spec = describe "EB" $ do
         injectEbFailure $
           EbTxsSizeTooBig Mismatch {mismatchSupplied = txsSize, mismatchExpected = maxTxsSize}
 
-      makeAnnouncedEbFrom txsAction = do
-        eb <- simulateThenRestore $ impRecordSubmittedTxs txsAction >>= makeEndorserBlock
-        eb <$ announceEndorserBlock eb
-
-      makeAnnouncedSimpleEb = choose (2, 10) >>= makeAnnouncedEbFrom . submitSimpleTxs
-
       expectEbLimit ::
         EndorserBlock era ->
         Lens' (PParams era) a ->
@@ -183,36 +152,32 @@ spec = describe "EB" $ do
         impAnn "Submit EB" $ submitFailingEndorserBlock eb [failure]
 
     it "Succeeds when EB is announced" $ do
-      (blockTxs, eb) <- genRBandEB
-      _ <- submitAnnouncingRB blockTxs $ mkEbReferencesAnnouncement eb
+      (eb, _) <- forgeAndAnnounceSimpleEb
       impAnn "Submit EB" $ submitEndorserBlock eb
       fmap ebIsApplied
         <$> getsNES (nesEsL . esLStateL . lsLastEbAnnouncementL)
           `shouldReturn` SJust True
     it "Produces the same state with and without validation" $ do
-      (blockTxs, eb) <- genRBandEB
-      _ <- submitAnnouncingRB blockTxs $ mkEbReferencesAnnouncement eb
+      (eb, _) <- forgeAndAnnounceSimpleEb
       expectSameStateWithoutValidation eb
     it "Fails when the EB is not announced" $ do
-      (_, eb) <- genRBandEB
+      eb <- genSimpleEb
       impAnn "Submit EB" $
         submitFailingEndorserBlock eb [injectFailure $ EbWasNotAnnounced $ ebRefsHash eb]
     it "Fails when the EB announcement has a different hash" $ do
-      (blockTxs, eb) <- genRBandEB
       wrongHash <- arbitrary
-      _ <-
-        submitAnnouncingRB blockTxs $
-          mkEbReferencesAnnouncement eb & ebReferencesAnnouncementHashL .~ wrongHash
+      (eb, _) <-
+        forgeAndAnnounceSimpleEbWith $
+          (ebReferencesAnnouncementHashL .~ wrongHash) . mkEbReferencesAnnouncement
       impAnn "Submit EB" $ submitFailingEndorserBlock eb [announcementHashMismatch eb wrongHash]
     it "Fails when the EB announcement has a different size" $ do
-      (blockTxs, eb) <- genRBandEB
-      let announcement = mkEbReferencesAnnouncement eb
-          wrongSize = ebReferencesAnnouncementSize announcement + 1
-      _ <- submitAnnouncingRB blockTxs $ announcement & ebReferencesAnnouncementSizeL .~ wrongSize
+      (eb, _) <-
+        forgeAndAnnounceSimpleEbWith $
+          (ebReferencesAnnouncementSizeL %~ (+ 1)) . mkEbReferencesAnnouncement
+      let wrongSize = ebReferencesAnnouncementSize (mkEbReferencesAnnouncement eb) + 1
       impAnn "Submit EB" $ submitFailingEndorserBlock eb [announcementSizeMismatch eb wrongSize]
     it "Fails when the EB is applied at a slot after the announcing block" $ do
-      (blockTxs, eb) <- genRBandEB
-      block <- submitAnnouncingRB blockTxs $ mkEbReferencesAnnouncement eb
+      (eb, rb) <- forgeAndAnnounceSimpleEb
       passTick
       tickToCurSlot
       laterSlot <- getsNES nesLastTickSlotNoL
@@ -223,34 +188,31 @@ spec = describe "EB" $ do
               EbAnnouncementSlotMismatch
                 Mismatch
                   { mismatchSupplied = laterSlot
-                  , mismatchExpected = block ^. slotNoBlockHeaderL
+                  , mismatchExpected = rb ^. slotNoBlockHeaderL
                   }
           ]
     it "Succeeds when the EB references are exactly at the size limit" $ do
-      (blockTxs, eb) <- genRBandEB
+      (eb, _) <- forgeAndAnnounceSimpleEb
       let maxEbRefsSize = ebRefsSize eb
-      _ <- submitAnnouncingRB blockTxs $ mkEbReferencesAnnouncement eb
       modifyPParams $ ppMaxEndorserBlockReferencesSizeL .~ maxEbRefsSize
       expectSameStateWithoutValidation eb
     it "Fails when the EB references exceed the size limit" $ do
-      (blockTxs, eb) <- genRBandEB
+      (eb, _) <- forgeAndAnnounceSimpleEb
       let maxEbRefsSize = ebRefsSize eb - 1
-      _ <- submitAnnouncingRB blockTxs $ mkEbReferencesAnnouncement eb
       modifyPParams $ ppMaxEndorserBlockReferencesSizeL .~ maxEbRefsSize
       impAnn "Submit EB" $ submitFailingEndorserBlock eb [referencesSizeTooBig eb maxEbRefsSize]
     it "Errors without validation when the EB was not announced" $ do
-      (_, eb) <- genRBandEB
+      eb <- genSimpleEb
       expectNoValidationToThrow eb [injectFailure $ EbWasNotAnnounced $ ebRefsHash eb]
     it "Errors without validation with every failure of the EB references, ignoring the slot" $ do
-      (blockTxs, eb) <- genRBandEB
       wrongHash <- arbitrary
+      (eb, _) <-
+        forgeAndAnnounceSimpleEbWith $
+          (ebReferencesAnnouncementHashL .~ wrongHash)
+            . (ebReferencesAnnouncementSizeL %~ (+ 1))
+            . mkEbReferencesAnnouncement
       let maxEbRefsSize = ebRefsSize eb - 1
           announcedSize = ebReferencesAnnouncementSize (mkEbReferencesAnnouncement eb) + 1
-      _ <-
-        submitAnnouncingRB blockTxs $
-          mkEbReferencesAnnouncement eb
-            & ebReferencesAnnouncementHashL .~ wrongHash
-            & ebReferencesAnnouncementSizeL .~ announcedSize
       modifyPParams $ ppMaxEndorserBlockReferencesSizeL .~ maxEbRefsSize
       passTick
       tickToCurSlot
@@ -261,14 +223,13 @@ spec = describe "EB" $ do
         , announcementSizeMismatch eb announcedSize
         ]
     it "Fails when the EB is applied again" $ do
-      (blockTxs, eb) <- genRBandEB
-      _ <- submitAnnouncingRB blockTxs $ mkEbReferencesAnnouncement eb
+      (eb, _) <- forgeAndAnnounceSimpleEb
       impAnn "Submit EB" $ submitEndorserBlock eb
       let alreadyApplied = injectEbFailure $ EbAlreadyApplied $ ebRefsHash eb
       impAnn "Submit EB again" $ submitFailingEndorserBlock eb [alreadyApplied]
       expectNoValidationToThrow eb [alreadyApplied]
     it "Enforces the transactions size limit of an EB" $ do
-      eb <- makeAnnouncedSimpleEb
+      (eb, _) <- forgeRbAnnouncingEndorserBlock (pure ()) $ choose (2, 10) >>= makeSimpleEndorserBlock
       let txsSizes = originalBytesSize32 <$> endorsedTxs eb
           runningTxsSizes = scanl1 (+) txsSizes
           exactLimit = sum txsSizes
@@ -280,7 +241,7 @@ spec = describe "EB" $ do
       let alwaysSucceedsHash = hashPlutusScript $ alwaysSucceedsWithDatum SPlutusV3
       nEbTxs <- choose (2, 5)
       txIns <- replicateM nEbTxs $ produceScript alwaysSucceedsHash
-      eb <- makeAnnouncedEbFrom $ forM_ txIns $ \txIn ->
+      (eb, _) <- forgeRbAnnouncingEndorserBlock (pure ()) . makeEndorserBlockFrom $ forM_ txIns $ \txIn ->
         submitTx_ $ mkBasicTx $ mkBasicTxBody & inputsTxBodyL .~ [txIn]
       let ebExUnits@(ExUnits mem steps) = foldMap getTotalExUnits $ endorsedTxs eb
           exactLimit = OrdExUnits ebExUnits
@@ -294,8 +255,8 @@ spec = describe "EB" $ do
       script <- RequireSignature @era <$> freshKeyHash
       refScriptTxIn <- produceRefScript $ fromNativeScript script
       nEbTxs <- choose (2, 10)
-      eb <-
-        makeAnnouncedEbFrom . replicateM_ nEbTxs . submitTx_ $
+      (eb, _) <-
+        forgeRbAnnouncingEndorserBlock (pure ()) . makeEndorserBlockFrom . replicateM_ nEbTxs . submitTx_ $
           mkBasicTx mkBasicTxBody & bodyTxL . referenceInputsTxBodyL .~ [refScriptTxIn]
       let refScriptsSize = nEbTxs * originalBytesSize script
       exactLimit <- integralToBounded @Int @Word32 refScriptsSize
@@ -304,7 +265,7 @@ spec = describe "EB" $ do
           EbRefScriptsSizeTooBig
             Mismatch {mismatchSupplied = refScriptsSize, mismatchExpected = refScriptsSize - 1}
     it "Stops at the first transaction that exceeds a limit of an EB, only with validation" $ do
-      eb <- makeAnnouncedSimpleEb
+      (eb, _) <- forgeRbAnnouncingEndorserBlock (pure ()) $ choose (2, 10) >>= makeSimpleEndorserBlock
       firstTx : _ <- pure $ endorsedTxs eb
       firstTxSize <- integralToBounded @Int @Word32 $ originalBytesSize firstTx
       allTxsUTxO <- (^. utxoG) <$> applyEbWithoutValidation eb

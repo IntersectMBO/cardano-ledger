@@ -26,9 +26,7 @@ import Test.Cardano.Ledger.Imp.Common
 
 spec ::
   forall era.
-  ( DijkstraEraImp era
-  , HashAnnotated (Tx TopTx era) EraIndependentTx
-  ) =>
+  DijkstraEraImp era =>
   SpecWith (ImpInit (LedgerSpec era))
 spec = describe "LEIOSCERT" $ do
   it "Certifies the EB announced by the preceding block" $ do
@@ -106,15 +104,11 @@ spec = describe "LEIOSCERT" $ do
     certifyInFailingBlock cert [injectFailure $ LeiosCertSignersWithoutKey [0]]
 
 announceEb ::
-  ( DijkstraEraImp era
-  , HashAnnotated (Tx TopTx era) EraIndependentTx
-  ) =>
+  DijkstraEraImp era =>
   ImpTestM era (Block TestBlockHeader era)
 announceEb = do
-  eb <- makeEndorserBlock []
-  block <- announceEndorserBlock eb
-  submitEndorserBlock eb
-  pure block
+  (eb, rb) <- forgeRbAnnouncingEndorserBlock (pure ()) $ makeEndorserBlock []
+  rb <$ submitEndorserBlock eb
 
 certifyInBlock :: DijkstraEraImp era => LeiosCert -> ImpTestM era ()
 certifyInBlock cert = do

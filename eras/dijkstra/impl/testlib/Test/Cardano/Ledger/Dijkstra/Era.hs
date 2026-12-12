@@ -16,10 +16,10 @@ import Cardano.Ledger.BaseTypes (Inject)
 import Cardano.Ledger.Binary (DecCBOR)
 import Cardano.Ledger.Dijkstra (DijkstraEra)
 import Cardano.Ledger.Dijkstra.Block.Endorser (EraEndorserBlock (..))
+import Cardano.Ledger.Dijkstra.Core
 import Cardano.Ledger.Dijkstra.PParams (DijkstraEraPParams)
 import Cardano.Ledger.Dijkstra.Scripts (DijkstraEraScript)
 import Cardano.Ledger.Dijkstra.State
-import Cardano.Ledger.Dijkstra.TxBody (DijkstraEraTxBody)
 import Cardano.Ledger.Dijkstra.TxInfo (DijkstraContextError)
 import Cardano.Ledger.Dijkstra.UTxO (DijkstraEraUTxO)
 import Cardano.Ledger.Plutus (Language (..))
@@ -93,6 +93,7 @@ class
   , Inject (DijkstraContextError era) (ContextError era)
   , Arbitrary (EbReferences era)
   , DecCBOR (EbReferences era)
+  , HashAnnotated (Tx TopTx era) EraIndependentTx
   ) =>
   DijkstraEraTest era
 

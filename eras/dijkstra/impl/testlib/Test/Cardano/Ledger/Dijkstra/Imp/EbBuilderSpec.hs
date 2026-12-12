@@ -30,9 +30,7 @@ import Test.Cardano.Ledger.Plutus.Examples
 
 spec ::
   forall era.
-  ( DijkstraEraImp era
-  , HashAnnotated (Tx TopTx era) EraIndependentTx
-  ) =>
+  DijkstraEraImp era =>
   SpecWith (ImpInit (LedgerSpec era))
 spec = describe "EB builder" $ do
   let

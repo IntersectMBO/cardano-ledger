@@ -28,9 +28,7 @@ import Test.Cardano.Ledger.Imp.Common
 
 spec ::
   forall era.
-  ( DijkstraEraImp era
-  , HashAnnotated (Tx TopTx era) EraIndependentTx
-  ) =>
+  DijkstraEraImp era =>
   SpecWith (ImpInit (LedgerSpec era))
 spec = describe "BBODY" $ do
   it "PerasCertValidationFailed" $ do
@@ -83,20 +81,20 @@ spec = describe "BBODY" $ do
 
     it "Records the announcement made in the block header" $ do
       ebRefsAnn <- arbitrary
-      block <- withTxsInModifiedBlock (announceEb ebRefsAnn) (pure ())
+      block <- announceEndorserBlockWith ebRefsAnn
       expectLastEbAnnouncement block ebRefsAnn
 
     it "Replaces it with a newer announcement" $ do
       ebRefsAnn1 <- arbitrary
-      _ <- withTxsInModifiedBlock (announceEb ebRefsAnn1) (pure ())
+      _ <- announceEndorserBlockWith ebRefsAnn1
       passTick
       ebRefsAnn2 <- arbitrary
-      block2 <- withTxsInModifiedBlock (announceEb ebRefsAnn2) (pure ())
+      block2 <- announceEndorserBlockWith ebRefsAnn2
       expectLastEbAnnouncement block2 ebRefsAnn2
 
     it "Clears it when a later block announces nothing" $ do
       ebRefsAnn <- arbitrary
-      block <- withTxsInModifiedBlock (announceEb ebRefsAnn) (pure ())
+      block <- announceEndorserBlockWith ebRefsAnn
       expectLastEbAnnouncement block ebRefsAnn
       passTick
       withTxsInBlock_ (pure ())
@@ -159,13 +157,10 @@ spec = describe "BBODY" $ do
 -- | Seats a Leios committee, announces an EB and certifies it with enough votes for the quorum.
 -- The certificate can be included 14 slots later.
 announceCertifiableEb ::
-  ( DijkstraEraImp era
-  , HashAnnotated (Tx TopTx era) EraIndependentTx
-  ) =>
+  DijkstraEraImp era =>
   ImpTestM era (EndorserBlock era, LeiosCert)
 announceCertifiableEb = do
   signKeys <- setupLeiosCommittee 4
-  eb <- makeEndorserBlock []
-  block <- announceEndorserBlock eb
-  cert <- mkLeiosCert (take 3 signKeys) $ block ^. blockHeaderHashBlockHeaderG
+  (eb, rb) <- forgeRbAnnouncingEndorserBlock (pure ()) $ makeEndorserBlock []
+  cert <- mkLeiosCert (take 3 signKeys) $ rb ^. blockHeaderHashBlockHeaderG
   pure (eb, cert)

@@ -39,8 +39,12 @@ module Test.Cardano.Ledger.Dijkstra.ImpTest (
   submitEndorserBlock,
   submitFailingEndorserBlock,
   makeEndorserBlock,
+  makeEndorserBlockFrom,
   mkEbReferencesAnnouncement,
   announceEndorserBlock,
+  announceEndorserBlockWith,
+  forgeRbAnnouncingEndorserBlock,
+  forgeRbAnnouncingEndorserBlockWith,
 ) where
 
 import Cardano.Base.Typeable (Typeable)
@@ -93,6 +97,7 @@ import Cardano.Ledger.Dijkstra.Block.Endorser (
   EraEndorserBlock (..),
   pattern EbReferences,
  )
+import Cardano.Ledger.Dijkstra.Block.Endorser.ReBuilder (EraEndorserBlockReBuilder)
 import Cardano.Ledger.Dijkstra.BlockBody (DijkstraEraBlockBody)
 import Cardano.Ledger.Dijkstra.Core
 import Cardano.Ledger.Dijkstra.Rules
@@ -242,6 +247,7 @@ class
   , DijkstraEraBlockBody era
   , EraEndorserBlock era
   , EraEndorserBlockBuilder era
+  , EraEndorserBlockReBuilder era
   , InjectRuleFailure "BBODY" DijkstraBbodyPredFailure era
   , InjectRuleFailure "BBODY" DijkstraLeiosCertPredFailure era
   , InjectRuleFailure "LEDGER" DijkstraLedgerPredFailure era
@@ -271,6 +277,8 @@ class
   , InjectRuleFailure "EB" EbExUnitsTooBig era
   , InjectRuleFailure "EB" EbRefScriptsSizeTooBig era
   , Show (PredicateFailure (EraRule "EBLEDGERS" era))
+  , Show (BlockBodyLimits era)
+  , Show (StAnnTxCache era)
   , Inject (NonEmpty (Conway.PredicateFailure (EraRule "MEMPOOL" era))) (ApplyTxError era)
   , STS (EraRule "EB" era)
   , ToExpr (PredicateFailure (EraRule "EB" era))
@@ -790,9 +798,7 @@ submitFailingEndorserBlock eb expected = do
     e : es -> (e :| es) `shouldBeExpr` expected
 
 makeEndorserBlock ::
-  ( DijkstraEraImp era
-  , HashAnnotated (Tx TopTx era) EraIndependentTx
-  ) =>
+  DijkstraEraImp era =>
   StrictSeq (Tx TopTx era) ->
   ImpTestM era (EndorserBlock era)
 makeEndorserBlock txs = do
@@ -803,6 +809,15 @@ makeEndorserBlock txs = do
       & transactionsEndorserBlockL .~ EbTransactions txs
       & referencesEndorserBlockL .~ EbReferences refs
 
+-- | Makes an endorser block of the transactions the action submits. The state is restored
+-- afterwards, so the transactions are valid on top of the current state, but not yet applied.
+makeEndorserBlockFrom ::
+  DijkstraEraImp era =>
+  ImpTestM era () ->
+  ImpTestM era (EndorserBlock era)
+makeEndorserBlockFrom act =
+  simulateThenRestore $ impRecordSubmittedTxs act >>= makeEndorserBlock
+
 mkEbReferencesAnnouncement :: EraEndorserBlock era => EndorserBlock era -> EbReferencesAnnouncement
 mkEbReferencesAnnouncement eb =
   EbReferencesAnnouncement
@@ -812,14 +827,56 @@ mkEbReferencesAnnouncement eb =
   where
     references = eb ^. referencesEndorserBlockL
 
+-- | Applies an empty ranking block that announces the given endorser block, and returns the RB.
 announceEndorserBlock ::
   ( HasCallStack
   , DijkstraEraImp era
   ) =>
   EndorserBlock era ->
   ImpTestM era (Block TestBlockHeader era)
-announceEndorserBlock eb = do
+announceEndorserBlock = fmap snd . forgeRbAnnouncingEndorserBlock (pure ()) . pure
+
+-- | Applies an empty RB block that carries the given announcement.
+announceEndorserBlockWith ::
+  ( HasCallStack
+  , DijkstraEraImp era
+  ) =>
+  EbReferencesAnnouncement ->
+  ImpTestM era (Block TestBlockHeader era)
+announceEndorserBlockWith announcement = do
   tickToCurSlot
   withTxsInModifiedBlock
-    (ebReferencesAnnouncementBlockHeaderL .~ SJust (mkEbReferencesAnnouncement eb))
+    (ebReferencesAnnouncementBlockHeaderL .~ SJust announcement)
     (pure ())
+
+-- | Applies a ranking block whose header announces an endorser block.
+-- The EB is not applied, so it can be submitted next.
+forgeRbAnnouncingEndorserBlock ::
+  ( HasCallStack
+  , DijkstraEraImp era
+  ) =>
+  -- | Submits the transactions of the announcing ranking block
+  ImpTestM era () ->
+  -- | Makes the endorser block, on top of the state that the announcing block's transactions lead to
+  ImpTestM era (EndorserBlock era) ->
+  ImpTestM era (EndorserBlock era, Block TestBlockHeader era)
+forgeRbAnnouncingEndorserBlock = forgeRbAnnouncingEndorserBlockWith mkEbReferencesAnnouncement
+
+-- | Like `forgeRbAnnouncingEndorserBlock`, but the announcement is made from the endorser block
+-- by the given function, so it can be one that does not match it.
+forgeRbAnnouncingEndorserBlockWith ::
+  ( HasCallStack
+  , DijkstraEraImp era
+  ) =>
+  -- | Makes the announcement that the announcing block's header carries
+  (EndorserBlock era -> EbReferencesAnnouncement) ->
+  -- | Submits the transactions of the announcing ranking block
+  ImpTestM era () ->
+  -- | Makes the endorser block, on the state that the announcing block's transactions lead to
+  ImpTestM era (EndorserBlock era) ->
+  ImpTestM era (EndorserBlock era, Block TestBlockHeader era)
+forgeRbAnnouncingEndorserBlockWith mkAnnouncement rbTxs mkEb = do
+  tickToCurSlot
+  expectRightExpr =<< withTxsInBlockModifiedAfterEither (announce <$> mkEb) Nothing rbTxs
+  where
+    announce eb = (eb, ebReferencesAnnouncementBlockHeaderL .~ SJust (mkAnnouncement eb))

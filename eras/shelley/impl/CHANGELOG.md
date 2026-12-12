@@ -37,6 +37,7 @@
 
 ### `testlib`
 
+* Add `withTxsInBlockModifiedAfterEither`
 * Rename `trySubmitMempoolTx` to `tryApplyMempoolTx`
 * Add `tickToCurSlot`
 * Add `impScriptsProvided` method to `ShelleyEraImp`
