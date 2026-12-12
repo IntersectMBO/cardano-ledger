@@ -41,6 +41,7 @@ module Test.Cardano.Ledger.Dijkstra.ImpTest (
   makeEndorserBlock,
   mkEbReferencesAnnouncement,
   announceEndorserBlock,
+  withForecastHorizon,
 ) where
 
 import Cardano.Base.Typeable (Typeable)
@@ -115,6 +116,7 @@ import Cardano.Ledger.Shelley.Scripts (
 import Cardano.Ledger.State
 import Cardano.Ledger.Tools (ensureMinCoinTxOut)
 import Cardano.Ledger.Val
+import Cardano.Slotting.EpochInfo (EpochInfo (..))
 import Control.Monad (foldM, forM)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.State (gets)
@@ -127,9 +129,11 @@ import qualified Data.OMap.Strict as OMap
 import Data.Sequence.Strict (StrictSeq)
 import qualified Data.Set as Set
 import qualified Data.SimpleOMap.Strict as SimpleOMap
+import Data.String (fromString)
 import Data.Traversable (mapAccumM)
 import Lens.Micro
 import Lens.Micro.Extras (view)
+import Lens.Micro.Mtl (use, (.=))
 import Test.Cardano.Ledger.BlockHeader (TestBlockHeader)
 import Test.Cardano.Ledger.Conway.ImpTest
 import Test.Cardano.Ledger.Core.Binary.RoundTrip (roundTripEraExpectation)
@@ -823,3 +827,27 @@ announceEndorserBlock eb = do
   withTxsInModifiedBlock
     (ebReferencesAnnouncementBlockHeaderL .~ SJust (mkEbReferencesAnnouncement eb))
     (pure ())
+
+-- | Runs an action with an `EpochInfo` that does not translate slots after a
+-- given forecast horizon
+withForecastHorizon :: SlotNo -> ImpTestM era a -> ImpTestM era a
+withForecastHorizon horizon action = do
+  originalGlobals <- use impGlobalsL
+  let ei = epochInfo originalGlobals
+      checkSlot slot
+        | slot >= horizon =
+            Left . fromString $
+              "Slot " <> show slot <> " is at or past the forecast horizon " <> show horizon
+        | otherwise = Right ()
+  impGlobalsL
+    .= originalGlobals
+      { epochInfo =
+          ei
+            { epochInfoEpoch_ = \slot -> checkSlot slot *> epochInfoEpoch_ ei slot
+            , epochInfoSlotToRelativeTime_ = \slot -> checkSlot slot *> epochInfoSlotToRelativeTime_ ei slot
+            , epochInfoSlotLength_ = \slot -> checkSlot slot *> epochInfoSlotLength_ ei slot
+            }
+      }
+  result <- action
+  impGlobalsL .= originalGlobals
+  pure result

@@ -43,6 +43,7 @@ import Cardano.Ledger.Dijkstra.Era (
 import Cardano.Ledger.Dijkstra.Rules.Utxo (
   DijkstraUtxoPredFailure (..),
   conwayToDijkstraUtxoPredFailure,
+  validateOutsideForecast,
  )
 import Cardano.Ledger.Dijkstra.TxBody (DijkstraEraTxBody)
 import Cardano.Ledger.Rules.ValidationMode
@@ -196,6 +197,7 @@ instance
   , InjectRuleFailure "SUBUTXO" Allegra.AllegraUtxoPredFailure era
   , InjectRuleFailure "SUBUTXO" Alonzo.AlonzoUtxoPredFailure era
   , InjectRuleFailure "SUBUTXO" Babbage.BabbageUtxoPredFailure era
+  , InjectRuleFailure "SUBUTXO" DijkstraUtxoPredFailure era
   ) =>
   STS (SUBUTXO era)
   where
@@ -220,6 +222,7 @@ dijkstraSubUtxoTransition ::
   , InjectRuleFailure "SUBUTXO" Allegra.AllegraUtxoPredFailure era
   , InjectRuleFailure "SUBUTXO" Alonzo.AlonzoUtxoPredFailure era
   , InjectRuleFailure "SUBUTXO" Babbage.BabbageUtxoPredFailure era
+  , InjectRuleFailure "SUBUTXO" DijkstraUtxoPredFailure era
   ) =>
   TransitionRule (EraRule "SUBUTXO" era)
 dijkstraSubUtxoTransition = do
@@ -233,7 +236,7 @@ dijkstraSubUtxoTransition = do
 
   sysSt <- liftSTS $ asks systemStart
   ei <- liftSTS $ asks epochInfo
-  runTest $ Alonzo.validateOutsideForecast ei slot sysSt tx
+  runTest $ validateOutsideForecast ei sysSt tx
 
   let allSizedOutputs = txBody ^. allSizedOutputsTxBodyF
   let allOutputs = fmap sizedValue allSizedOutputs

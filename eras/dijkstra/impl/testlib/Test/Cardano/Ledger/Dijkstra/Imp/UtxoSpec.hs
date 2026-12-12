@@ -10,10 +10,13 @@
 
 module Test.Cardano.Ledger.Dijkstra.Imp.UtxoSpec (spec) where
 
+import Cardano.Ledger.Alonzo.Plutus.Context (CollectError (..))
+import Cardano.Ledger.Alonzo.Plutus.TxInfo (AlonzoContextError (..))
 import Cardano.Ledger.Alonzo.TxWits (unRedeemersL)
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway.PParams
+import qualified Cardano.Ledger.Conway.Rules as Conway
 import Cardano.Ledger.Core
 import Cardano.Ledger.Credential (Credential (..), StakeReference (..))
 import Cardano.Ledger.Dijkstra.Core
@@ -34,6 +37,8 @@ import Cardano.Ledger.Shelley.UTxO (getShelleyMinFeeTxUtxo, produced)
 import Cardano.Ledger.Tools (ensureMinCoinTxOut)
 import Cardano.Ledger.TxIn
 import Cardano.Ledger.Val
+import Cardano.Slotting.EpochInfo (epochInfoSlotToUTCTime)
+import Control.Monad.State (gets)
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as Map
@@ -778,6 +783,36 @@ spec = describe "UTXO" $ do
       diff `shouldNotBe` mempty
       prices <- getsPParams ppPricesL
       diff `shouldBe` txscriptfee prices exUnits
+
+  describe "OutsideForecast" $ do
+    let mkPlutusTx :: SlotNo -> ImpTestM era (Tx TopTx era)
+        mkPlutusTx upperBound = do
+          txIn <- produceScript . hashPlutusScript $ alwaysSucceedsWithDatum SPlutusV4
+          fixupTx $
+            mkBasicTx mkBasicTxBody
+              & bodyTxL . inputsTxBodyL .~ [txIn]
+              & bodyTxL . vldtTxBodyL .~ ValidityInterval SNothing (SJust upperBound)
+
+    it "accepts a Plutus tx whose upper bound is the last slot before the forecast horizon" $ do
+      currentSlot <- gets (^. impCurSlotNoG)
+      let horizon = currentSlot + 10
+      tx <- mkPlutusTx (horizon - 1)
+      withForecastHorizon horizon . withNoFixup $ submitTx_ tx
+
+    disableInConformanceIt "rejects a Plutus tx whose upper bound is at the forecast horizon" $ do
+      currentSlot <- gets (^. impCurSlotNoG)
+      let horizon = currentSlot + 10
+      tx <- mkPlutusTx horizon
+      withForecastHorizon horizon $ do
+        globals <- gets (^. impGlobalsL)
+        err <- expectLeft $ epochInfoSlotToUTCTime (epochInfo globals) (systemStart globals) horizon
+        withNoFixup $
+          submitFailingTx
+            tx
+            [ injectFailure $ OutsideForecast @era horizon
+            , injectFailure $
+                Conway.CollectErrors [BadTranslation . inject $ TimeTranslationPastHorizon @era err]
+            ]
   where
     submitInAllModes :: HasCallStack => ImpTestM era (Tx TopTx era) -> ImpTestM era ()
     submitInAllModes genTx = do
