@@ -50,6 +50,7 @@ import Cardano.Ledger.Shelley.LedgerState (
   nesEsL,
  )
 import Cardano.Ledger.Shelley.Transition hiding (injectStakeCredentials)
+import Control.DeepSeq (NFData)
 import Control.Monad (when)
 import Control.Monad.Class.MonadST (MonadST)
 import Control.Monad.Class.MonadThrow (MonadThrow (throwIO))
@@ -133,6 +134,8 @@ instance EraTransition ConwayEra where
 
   tcTranslationContextL =
     lens ctcConwayGenesis (\ctc ag -> ctc {ctcConwayGenesis = ag})
+
+instance NFData (TransitionConfig ConwayEra)
 
 instance AlonzoEraTransition ConwayEra
 

@@ -2,12 +2,14 @@
 
 ## 1.11.0.0
 
+* Add `NFData` for `TransitionConfig AllegraEra`
 * Replace `TranslateEra AllegraEra (Tx TopTx)` with `TranslateEra AllegraEra MempoolTx`
 * Move `EncCBOR`, `ToCBOR` and annotator `DecCBOR` instances from `Tx l AllegraEra` to `MempoolTx AllegraEra`
 * Generalize the `wireSizeTxF` re-export and remove the `binaryUpgradeTx` re-export from `Cardano.Ledger.Allegra.Core`
 
 ### `testlib`
 
+* Add `EraSpec` instance for `AllegraEra` into new `Test.Cardano.Ledger.Allegra.Spec` module
 * Add `Arbitrary` instance for `MempoolTx AllegraEra`
 * Replace the `DecCBOR` instance for `Tx TopTx AllegraEra` with one for `MempoolTx AllegraEra`
 

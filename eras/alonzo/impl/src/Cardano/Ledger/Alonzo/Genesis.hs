@@ -93,7 +93,7 @@ instance NFData AlonzoGenesis
 newtype AlonzoExtraConfig = AlonzoExtraConfig
   { aecCostModels :: Maybe CostModels
   }
-  deriving (Eq)
+  deriving (Eq, Generic)
   deriving newtype (NFData, NoThunks, Show)
 
 instance DecCBOR AlonzoExtraConfig where
