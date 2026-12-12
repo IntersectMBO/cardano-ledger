@@ -230,6 +230,7 @@ library testlib
     Test.Cardano.Ledger.Core.Rational
     Test.Cardano.Ledger.Core.Utils
     Test.Cardano.Ledger.Era
+    Test.Cardano.Ledger.Hashes
     Test.Cardano.Ledger.Imp.Common
     Test.Cardano.Ledger.Plutus
     Test.Cardano.Ledger.Plutus.Examples
@@ -255,7 +256,7 @@ library testlib
     base16-bytestring,
     binary,
     bytestring,
-    cardano-base:testlib,
+    cardano-base:{cardano-base, testlib},
     cardano-crypto-class:{cardano-crypto-class, testlib},
     cardano-crypto-praos:testlib,
     cardano-crypto-wrapper:{cardano-crypto-wrapper, testlib},

@@ -2,6 +2,9 @@
 
 ## 1.24.0.0
 
+* Remove `EraIndependentTxWits` as no longer needed.
+* Add `SafeToHash` instance for `ByteArray` and lazy `ByteString`
+* Add optional `originalByteArray` to `SafeToHash`
 * Make `neededTxInsForBlock` ignore `TxIn`s produced by sub-transactions
 * Add `neededTxIns` and `allTxIdsTx`
 * Add `Storable` instance for `SafeHash`
@@ -50,6 +53,7 @@
 
 ### `testlib`
 
+* Add `Test.Cardano.Ledger.Hashes` module with new helpers: `safeToHashSpec` and `hashAnnotatedSpec`
 * Replace the `Arbitrary (Tx TopTx era)` and `DecCBOR (Tx TopTx era)` constraints on `roundTripCoreEraTypesSpec` with `Arbitrary (MempoolTx era)`, `EncCBOR (MempoolTx era)`, `DecCBOR (MempoolTx era)` and `DecCBOR (Annotator (MempoolTx era))`
 * Replace the `Arbitrary (Tx TopTx era)` constraint on `decoderEquivalenceCoreEraTypesSpec` with `Arbitrary (MempoolTx era)`, `EncCBOR (MempoolTx era)` and `DecCBOR (Annotator (MempoolTx era))`
 * Replace the `DecCBOR (Tx TopTx era)` superclass of `EraTest` with `EncCBOR (MempoolTx era)`, `DecCBOR (MempoolTx era)` and `DecCBOR (Annotator (MempoolTx era))`, and add an `Arbitrary (MempoolTx era)` superclass

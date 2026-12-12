@@ -232,6 +232,7 @@ instance EraTx era => EncCBOR (DijkstraTx l era) where
 
 instance SafeToHash (DijkstraTx TopTx era) where
   originalBytes (DijkstraTopTx t) = originalBytes t
+  originalByteArray (DijkstraTopTx t) = originalByteArray t
   originalBytesSize (DijkstraTopTx t) = originalBytesSize t
 
 instance HashAnnotated (DijkstraTx TopTx era) EraIndependentTx where
@@ -553,6 +554,7 @@ exUnitsDijkstraStAnnTx DijkstraStAnnTopTx {dsattExUnits} = dsattExUnits
 
 instance SafeToHash (Tx TopTx DijkstraEra) where
   originalBytes = originalBytes . unDijkstraTx
+  originalByteArray = originalByteArray . unDijkstraTx
   originalBytesSize = originalBytesSize . unDijkstraTx
 
 instance HashAnnotated (Tx TopTx DijkstraEra) EraIndependentTx where

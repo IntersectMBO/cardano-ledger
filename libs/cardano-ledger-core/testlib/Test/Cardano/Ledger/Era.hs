@@ -33,6 +33,7 @@ import Test.Cardano.Ledger.Common
 import Test.Cardano.Ledger.Core.Arbitrary ()
 import Test.Cardano.Ledger.Core.Binary.RoundTrip (roundTripEraSpec)
 import Test.Cardano.Ledger.Era.Rules
+import Test.Cardano.Ledger.Hashes
 import Test.Cardano.Ledger.TreeDiff ()
 
 class
@@ -187,6 +188,9 @@ ledgerEraTestMain extraEraSpec =
           roundTripAesonProperty @(TxBody TopTx era)
         prop (show $ typeRep $ Proxy @(Tx TopTx era)) $
           roundTripAesonProperty @(Tx TopTx era)
+      describe "HashAnnotated" $ do
+        hashAnnotatedSpec @(TxBody TopTx era) @EraIndependentTxBody
+        hashAnnotatedSpec @(TxAuxData era) @EraIndependentTxAuxData
       describe "Era-specific spec" extraEraSpec
 
 -- | This is a helper function that uses `mkTestAccountState` to register an account.
