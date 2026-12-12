@@ -22,7 +22,6 @@ module Cardano.Ledger.Dijkstra.Rules.Pool (
 ) where
 
 import Cardano.Crypto.DSIGN (verifyPossessionProofDSIGN)
-import Cardano.Crypto.DSIGN.BLS12381.Internal (minSigPoPDST)
 import Cardano.Crypto.Hash.Class (hashSize)
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Binary (
@@ -33,7 +32,7 @@ import Cardano.Ledger.Binary (
  )
 import Cardano.Ledger.Dijkstra.Core
 import Cardano.Ledger.Dijkstra.Era (DijkstraEra, POOL)
-import Cardano.Ledger.Rules.ValidationMode (checkFailOnJust, checkFailOnJustStatic)
+import Cardano.Ledger.Rules.ValidationMode (checkFailOnJust, checkFailOnLeftStatic)
 import qualified Cardano.Ledger.Shelley.Rules as Shelley
 import Cardano.Ledger.State
 import Control.DeepSeq (NFData)
@@ -239,17 +238,9 @@ poolTransition = do
               <= fromIntegral (hashSize ([] @HASH))
                 ?! injectFailure (PoolMedataHashTooBig sppId s)
 
-      -- Returns the BlsKey wrapped in 'SJust' if it is invalid. A valid 'BlsKey' returns 'SNothing'.
-      let invalidBlsKey = do
-            SJust blsKey@BlsKey {blsPubKey, blsPossessionProof} <- pure newBlsKey
-            Left _ <-
-              pure $
-                verifyPossessionProofDSIGN
-                  minSigPoPDST
-                  blsPubKey
-                  blsPossessionProof
-            pure (sppId, blsKey)
-      checkFailOnJustStatic invalidBlsKey $ uncurry BlsKeyInvalidProofOfPossession
+      forM_ newBlsKey $ \blsKey@BlsKey {blsPubKey, blsPossessionProof} ->
+        checkFailOnLeftStatic (verifyPossessionProofDSIGN blsPubKey blsPossessionProof) $
+          const (BlsKeyInvalidProofOfPossession sppId blsKey)
 
       let newBlsKeyHash = hashBlsKey <$> newBlsKey
           -- Returns the BLS key if another pool uses its public key, which is the case when
@@ -283,6 +274,8 @@ poolTransition = do
           let activeVrf = stakePoolState ^. spsVrfL
               mbFutureParams = Map.lookup sppId psFutureStakePoolParams
               mbFutureVrf = (^. sppVrfL) <$> mbFutureParams
+              activeBlsKey = bksKey <$> stakePoolState ^. spsBlsKeyL
+              futureBlsKey = sppBlsKey =<< maybeToStrictMaybe mbFutureParams
               -- The only reference to this VRF key hash, if any, must be the
               -- pool's own, held through its active or its future parameters.
               expectedOccurrences
@@ -306,9 +299,8 @@ poolTransition = do
                           | otherwise = id
                      in addNewOccurrence . removeOldOccurrence
                 | otherwise = id
-              activeBlsKeyHash = hashBlsKey . bksKey <$> stakePoolState ^. spsBlsKeyL
-              newFutureBlsKeyHash =
-                hashBlsKey <$> (sppBlsKey =<< maybeToStrictMaybe mbFutureParams)
+              activeBlsKeyHash = hashBlsKey <$> activeBlsKey
+              newFutureBlsKeyHash = hashBlsKey <$> futureBlsKey
               -- The re-registration replaces the future parameters, which releases their BLS key,
               -- unless the active parameters use it as well. If the re-registration uses that
               -- same key, `trackNewBlsKeyHash` records it again.
