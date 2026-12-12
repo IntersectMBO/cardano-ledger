@@ -2,6 +2,8 @@
 
 ## 1.16.0.0
 
+* Change the type of `qripsBls` in `QueryResultIndividualPoolStake`
+  from `StrictMaybe BlsKey` to `StrictMaybe (LeiosVerificationKey ProvenPossession)`
 * Include sub-transaction outputs in `producedTxOuts` for successful Dijkstra batches.
 * Re-export `getTxOutsReferenceScripts` from `Cardano.Ledger.Api.Tx.Out`
 * Re-export protocol parameters introduced in Conway and Dijkstra eras from `Cardano.Ledger.Api.PParams`:

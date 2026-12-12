@@ -610,7 +610,7 @@ queryStakePoolStateSpec =
   describe "GetStakePoolState" $
     prop "reports each requested pool state when it is registered" $
       \arbitraryPState network includeDelegators -> do
-        pState <- (psStakePoolsL . traverse . spsBlsKeyL) (const arbitrary) arbitraryPState
+        pState <- (psStakePoolsL . traverse . spsBlsKeyStateL) (const arbitrary) arbitraryPState
         let stakePools = psStakePools pState
         mPoolKeys <-
           oneof

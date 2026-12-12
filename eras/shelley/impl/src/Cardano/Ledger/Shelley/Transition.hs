@@ -534,17 +534,17 @@ injectStakePools ::
   m (NewEpochState era)
 injectStakePools network fs source nes = do
   when (network == Mainnet) $ throwIO InjectionNotAllowedOnMainnet
-  let deposit = nes ^. nesEsL . curPParamsEpochStateL . ppPoolDepositCompactL
+  let
+    deposit = nes ^. nesEsL . curPParamsEpochStateL . ppPoolDepositCompactL
+    mkInitialPoolState pp =
+      case traverse verifyBlsKey $ pp ^. sppBlsKeyL of
+        Right mbBls -> mkStakePoolState (nes ^. nesELL) SNothing deposit mempty mbBls pp
+        Left err -> error err
   poolsMap <-
     foldInjectionData
       fs
       source
-      ( \ !acc (poolId, poolParams) ->
-          Map.insert
-            poolId
-            (mkStakePoolState (nes ^. nesELL) SNothing deposit mempty poolParams)
-            acc
-      )
+      (\ !acc (poolId, params) -> Map.insert poolId (mkInitialPoolState params) acc)
       -- Note: we start from empty map so this drops any pre-existing pools in the state
       Map.empty
   pure $ nes & nesEsL . esLStateL . lsCertStateL . certPStateL . psStakePoolsL .~ poolsMap
@@ -559,10 +559,13 @@ registerInitialStakePools ::
 registerInitialStakePools ShelleyGenesisStaking {sgsPools} nes =
   nes
     & nesEsL . esLStateL . lsCertStateL . certPStateL . psStakePoolsL
-      .~ ListMap.toMap
-        (mkStakePoolState (nes ^. nesELL) SNothing deposit mempty <$> sgsPools)
+      .~ fmap mkInitialPoolState (ListMap.toMap sgsPools)
   where
     deposit = nes ^. nesEsL . curPParamsEpochStateL . ppPoolDepositCompactL
+    mkInitialPoolState pp =
+      case traverse verifyBlsKey $ pp ^. sppBlsKeyL of
+        Right mbBls -> mkStakePoolState (nes ^. nesELL) SNothing deposit mempty mbBls pp
+        Left err -> error err
 {-# DEPRECATED registerInitialStakePools "Use `injectStakePools` instead" #-}
 
 -- | Register all staking credentials and apply delegations. Make sure StakePools that are being

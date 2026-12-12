@@ -147,6 +147,7 @@ poolReapTransition = do
                     SNothing
                     (currentState ^. spsDepositL)
                     (currentState ^. spsDelegatorsL)
+                    SNothing
                     futureParams
               )
               (ps0 ^. psFutureStakePoolParamsL)
