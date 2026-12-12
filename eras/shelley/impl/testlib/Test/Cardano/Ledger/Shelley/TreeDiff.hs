@@ -1,8 +1,11 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE GeneralizedNewtypeDeriving #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE MonoLocalBinds #-}
 {-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE UndecidableInstances #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
@@ -16,6 +19,7 @@ import Cardano.Ledger.Rewards
 import Cardano.Ledger.Shelley (ShelleyEra)
 import Cardano.Ledger.Shelley.AdaPots (AdaPots)
 import Cardano.Ledger.Shelley.BlockBody
+import Cardano.Ledger.Shelley.Genesis
 import Cardano.Ledger.Shelley.Governance
 import Cardano.Ledger.Shelley.LedgerState
 import Cardano.Ledger.Shelley.PParams
@@ -23,6 +27,8 @@ import Cardano.Ledger.Shelley.PoolRank
 import Cardano.Ledger.Shelley.Rules
 import Cardano.Ledger.Shelley.Scripts
 import Cardano.Ledger.Shelley.State
+import Cardano.Ledger.Shelley.Transition
+import Cardano.Ledger.Shelley.Translation (FromByronTranslationContext)
 import Cardano.Ledger.Shelley.Tx
 import Cardano.Ledger.Shelley.TxAuxData
 import Cardano.Ledger.Shelley.TxBody
@@ -342,3 +348,21 @@ instance
   ToExpr (ShelleyBbodyState era)
 
 instance ToExpr (Tx TopTx ShelleyEra)
+
+instance ToExpr FromByronTranslationContext
+
+instance (ToExpr k, ToExpr v) => ToExpr (InjectionData k v) where
+  toExpr = \case
+    NoInjection -> App "NoInjection" []
+    InjectionFromFile fsPath hash -> App "InjectionFromFile" [defaultExprViaShow fsPath, toExpr hash]
+    EmbeddedInjection listMap -> App "EmbeddedInjection" [toExpr listMap]
+
+instance ToExpr ShelleyGenesis
+
+instance ToExpr ShelleyGenesisStaking
+
+instance ToExpr ShelleyExtraConfig
+
+deriving instance ToExpr (TransitionConfig ShelleyEra)
+
+instance ToExpr NominalDiffTimeMicro

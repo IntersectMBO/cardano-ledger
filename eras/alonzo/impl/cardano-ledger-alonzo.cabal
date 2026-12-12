@@ -183,6 +183,7 @@ library testlib
     Test.Cardano.Ledger.Alonzo.Imp.UtxowSpec.Invalid
     Test.Cardano.Ledger.Alonzo.Imp.UtxowSpec.Valid
     Test.Cardano.Ledger.Alonzo.ImpTest
+    Test.Cardano.Ledger.Alonzo.Spec
     Test.Cardano.Ledger.Alonzo.Translation.Golden
     Test.Cardano.Ledger.Alonzo.Translation.TranslatableGen
     Test.Cardano.Ledger.Alonzo.Translation.TranslationInstance
@@ -294,7 +295,6 @@ test-suite tests
     cardano-ledger-alonzo:{cardano-ledger-alonzo, cddl, testlib},
     cardano-ledger-binary:{cardano-ledger-binary, testlib},
     cardano-ledger-core:{cardano-ledger-core, testlib},
-    cardano-ledger-shelley:testlib,
     containers,
     testlib,
     text,

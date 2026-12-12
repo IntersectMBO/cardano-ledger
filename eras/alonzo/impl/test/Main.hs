@@ -11,20 +11,10 @@ import qualified Test.Cardano.Ledger.Alonzo.Binary.TxWitsSpec as TxWitsSpec
 import qualified Test.Cardano.Ledger.Alonzo.BinarySpec as BinarySpec
 import qualified Test.Cardano.Ledger.Alonzo.GoldenSpec as GoldenSpec
 import qualified Test.Cardano.Ledger.Alonzo.GoldenTranslation as GoldenTranslation
-import qualified Test.Cardano.Ledger.Alonzo.Imp as Imp
-import Test.Cardano.Ledger.Alonzo.ImpTest ()
+import Test.Cardano.Ledger.Alonzo.Spec ()
 import qualified Test.Cardano.Ledger.Alonzo.TxInfoSpec as TxInfo
 import Test.Cardano.Ledger.Common
-import Test.Cardano.Ledger.Core.JSON (roundTripJsonEraSpec)
 import Test.Cardano.Ledger.Era
-import Test.Cardano.Ledger.Shelley.JSON (roundTripJsonShelleyEraSpec)
-
-instance EraSpec AlonzoEra where
-  eraImpSpec era = do
-    Imp.shelleyToBabbageSpec era
-    Imp.alonzoToConwaySpec era
-    Imp.spec era
-    Imp.alonzoOnlySpec
 
 main :: IO ()
 main =
@@ -32,8 +22,6 @@ main =
     BinarySpec.spec
     Canonical.spec
     CddlSpec.spec
-    roundTripJsonEraSpec @AlonzoEra
-    roundTripJsonShelleyEraSpec @AlonzoEra
     GoldenTranslation.tests
     GoldenSpec.spec
     describe "CostModels" $ do

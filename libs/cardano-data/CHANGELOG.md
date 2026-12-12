@@ -7,6 +7,7 @@
 
 ### `testlib`
 
+* Add `ToExpr` instance for `ListMap`
 * Add `Arbitrary` instance for `Data.SimpleOMap.Strict.OMap`
 
 ## 1.4.0.0

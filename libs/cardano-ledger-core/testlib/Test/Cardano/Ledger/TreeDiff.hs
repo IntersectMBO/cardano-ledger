@@ -30,6 +30,7 @@ import Cardano.Ledger.Coin
 import Cardano.Ledger.Compactible (fromCompact)
 import Cardano.Ledger.Core
 import Cardano.Ledger.Credential
+import Cardano.Ledger.Genesis (NoGenesis)
 import Cardano.Ledger.HKD
 import Cardano.Ledger.Keys
 import Cardano.Ledger.MemoBytes
@@ -182,6 +183,12 @@ instance ToExpr UnitInterval where
   toExpr = toExpr . unboundRational
 
 instance ToExpr NonNegativeInterval where
+  toExpr = toExpr . unboundRational
+
+instance ToExpr PositiveInterval where
+  toExpr = toExpr . unboundRational
+
+instance ToExpr PositiveUnitInterval where
   toExpr = toExpr . unboundRational
 
 instance ToExpr Network
@@ -351,9 +358,6 @@ instance ToExpr TxOutSource
 instance ToExpr a => ToExpr (NonZero a) where
   toExpr x = App "NonZero" [toExpr $ unNonZero x]
 
-instance ToExpr PositiveInterval where
-  toExpr = toExpr . unboundRational
-
 instance (ToExpr h, ToExpr (BlockBody era)) => ToExpr (Block h era)
 
 instance ToExpr TestBlockHeader
@@ -364,3 +368,5 @@ instance ToExpr EbAnnouncement
 
 instance ToExpr (Tx TopTx era) => ToExpr (MempoolTx era) where
   toExpr (UnsafeMkMempoolTx tx) = App "UnsafeMkMempoolTx" [toExpr tx]
+
+instance ToExpr (NoGenesis era)

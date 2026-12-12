@@ -27,8 +27,7 @@ spec = do
           pp' = applyPPUpdates pp ppu
       pp' ^. ppPerasBootstrapRoundL `shouldBe` SNothing
 
-propDijkstraPParamsUpgrade ::
-  UpgradeDijkstraPParams Identity DijkstraEra -> PParams ConwayEra -> Property
+propDijkstraPParamsUpgrade :: UpgradeDijkstraPParams Identity -> PParams ConwayEra -> Property
 propDijkstraPParamsUpgrade ppu pp = property $ do
   let pp' = upgradePParams ppu pp :: PParams DijkstraEra
       oldCostModels = costModelsValid (pp ^. ppCostModelsL)

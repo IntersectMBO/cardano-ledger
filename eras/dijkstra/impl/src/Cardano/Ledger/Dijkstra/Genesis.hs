@@ -30,7 +30,7 @@ import GHC.Generics
 import NoThunks.Class (NoThunks)
 
 newtype DijkstraGenesis = DijkstraGenesis
-  { dgUpgradePParams :: UpgradeDijkstraPParams Identity DijkstraEra
+  { dgUpgradePParams :: UpgradeDijkstraPParams Identity
   }
   deriving (Eq, Show, Generic, NoThunks, ToJSON, FromJSON, ToKeyValuePairs, NFData)
 

@@ -5,6 +5,7 @@ module Test.Cardano.Data.TreeDiff where
 
 import Data.Foldable (Foldable (..))
 import Data.Foldable qualified as F
+import Data.ListMap qualified as LM
 import Data.Map.NonEmpty (NonEmptyMap)
 import Data.Map.NonEmpty qualified as NEM
 import Data.OMap.Strict
@@ -26,3 +27,5 @@ instance ToExpr a => ToExpr (NonEmptySet a) where
 instance (Ord k, ToExpr k, ToExpr v) => ToExpr (NonEmptyMap k v) where
   listToExpr = listToExpr . F.toList
   toExpr = toExpr . NEM.toList
+
+instance (ToExpr k, ToExpr v) => ToExpr (LM.ListMap k v)

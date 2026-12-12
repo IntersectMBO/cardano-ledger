@@ -70,6 +70,7 @@ import Cardano.Ledger.Shelley.Translation (
   toFromByronTranslationContext,
  )
 import Cardano.Ledger.Val
+import Control.DeepSeq (NFData)
 import Control.Monad (unless, when)
 import Control.Monad.Class.MonadST (MonadST)
 import Control.Monad.Class.MonadThrow (MonadThrow (throwIO))
@@ -109,6 +110,7 @@ class
   , EraCertState era
   , Eq (TransitionConfig era)
   , Show (TransitionConfig era)
+  , NFData (TransitionConfig era)
   , FromJSON (TransitionConfig era)
   , Default (StashedAVVMAddresses era)
   ) =>
@@ -318,7 +320,7 @@ instance EraTransition ShelleyEra where
   newtype TransitionConfig ShelleyEra = ShelleyTransitionConfig
     { stcShelleyGenesis :: ShelleyGenesis
     }
-    deriving (Eq, Show, Generic)
+    deriving (Eq, Show, Generic, NFData)
 
   mkTransitionConfig =
     error "Impossible: There is no EraTransition instance for ByronEra"

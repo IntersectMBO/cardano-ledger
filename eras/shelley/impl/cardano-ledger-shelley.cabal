@@ -218,7 +218,7 @@ library testlib
     Test.Cardano.Ledger.Shelley.Imp.UtxoSpec
     Test.Cardano.Ledger.Shelley.Imp.UtxowSpec
     Test.Cardano.Ledger.Shelley.ImpTest
-    Test.Cardano.Ledger.Shelley.JSON
+    Test.Cardano.Ledger.Shelley.Spec
     Test.Cardano.Ledger.Shelley.TreeDiff
     Test.Cardano.Ledger.Shelley.UnitTests.InstantStakeTest
 
@@ -254,7 +254,7 @@ library testlib
     cardano-crypto,
     cardano-crypto-class,
     cardano-crypto-wrapper,
-    cardano-data:{cardano-data, testlib},
+    cardano-data:{cardano-data, testlib} ^>=1.4.1,
     cardano-ledger-binary:{cardano-ledger-binary, testlib},
     cardano-ledger-byron:{cardano-ledger-byron, testlib},
     cardano-ledger-core:{cardano-ledger-core, testlib},

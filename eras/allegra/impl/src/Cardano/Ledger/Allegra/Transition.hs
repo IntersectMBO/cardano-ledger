@@ -11,6 +11,7 @@ import Cardano.Ledger.Allegra.Translation ()
 import Cardano.Ledger.Genesis (NoGenesis (..))
 import Cardano.Ledger.Shelley
 import Cardano.Ledger.Shelley.Transition
+import Control.DeepSeq (NFData)
 import Lens.Micro
 import NoThunks.Class (NoThunks (..))
 
@@ -18,7 +19,7 @@ instance EraTransition AllegraEra where
   newtype TransitionConfig AllegraEra = AllegraTransitionConfig
     { atcShelleyTransitionConfig :: TransitionConfig ShelleyEra
     }
-    deriving (Show, Eq, NoThunks)
+    deriving (Show, Eq, NoThunks, NFData)
 
   mkTransitionConfig NoGenesis = AllegraTransitionConfig
 

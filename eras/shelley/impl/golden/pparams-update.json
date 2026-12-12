@@ -1,18 +1,22 @@
 {
-    "decentralization": 0.68265,
-    "extraPraosEntropy": "0eecc0f627fcac2a4b9bb53d3661496f9f0ab83d860653945f64708094344d57",
-    "maxBlockBodySize": 938825652,
-    "maxBlockHeaderSize": 7400,
-    "maxTxSize": 1863034707,
-    "minUTxOValue": 851497,
-    "monetaryExpansion": 0.78,
-    "poolRetireMaxEpoch": 3903347188,
+    "decentralization": 0.5,
+    "extraPraosEntropy": null,
+    "maxBlockBodySize": 90112,
+    "maxBlockHeaderSize": 1100,
+    "maxTxSize": 16384,
+    "minPoolCost": 340000000,
+    "minUTxOValue": 1000000,
+    "monetaryExpansion": 3.0e-3,
+    "poolPledgeInfluence": 0.3,
+    "poolRetireMaxEpoch": 18,
     "protocolVersion": {
         "major": 2,
-        "minor": 561278773
+        "minor": 0
     },
-    "stakePoolDeposit": 751882,
-    "stakePoolTargetNum": 31910,
-    "treasuryCut": 2.3e-3,
-    "txFeePerByte": 4197483115719285921
+    "stakeAddressDeposit": 2000000,
+    "stakePoolDeposit": 500000000,
+    "stakePoolTargetNum": 500,
+    "treasuryCut": 0.2,
+    "txFeeFixed": 155381,
+    "txFeePerByte": 44
 }

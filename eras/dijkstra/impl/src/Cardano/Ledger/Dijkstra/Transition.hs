@@ -42,6 +42,7 @@ import Cardano.Ledger.State (
   ssStakeMarkL,
   ssStakeSetL,
  )
+import Control.DeepSeq (NFData)
 import GHC.Generics
 import Lens.Micro
 import NoThunks.Class (NoThunks (..))
@@ -67,6 +68,8 @@ instance EraTransition DijkstraEra where
 
   tcTranslationContextL =
     lens dtcDijkstraGenesis (\dtc ag -> dtc {dtcDijkstraGenesis = ag})
+
+instance NFData (TransitionConfig DijkstraEra)
 
 instance AlonzoEraTransition DijkstraEra
 

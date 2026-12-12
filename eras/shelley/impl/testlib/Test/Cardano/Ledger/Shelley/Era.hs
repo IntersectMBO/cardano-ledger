@@ -48,6 +48,7 @@ class
   , ApplyTx era
   , ShelleyEraScript era
   , EraTransition era
+  , ToExpr (TransitionConfig era)
   , Arbitrary (TransitionConfig era)
   , Eq (StashedAVVMAddresses era)
   , Show (StashedAVVMAddresses era)

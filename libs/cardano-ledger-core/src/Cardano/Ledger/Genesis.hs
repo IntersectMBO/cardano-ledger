@@ -1,4 +1,5 @@
 {-# LANGUAGE AllowAmbiguousTypes #-}
+{-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE DerivingVia #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE ScopedTypeVariables #-}
@@ -22,6 +23,7 @@ import Cardano.Ledger.Binary (
   ToCBOR (..),
  )
 import Cardano.Ledger.Core.Era (Era)
+import Control.DeepSeq (NFData (rnf))
 import Control.Monad (unless)
 import Data.Aeson (
   FromJSON (..),
@@ -31,14 +33,18 @@ import Data.Aeson (
 import qualified Data.Aeson.KeyMap as KV
 import Data.Kind (Type)
 import Data.Typeable
+import GHC.Generics
 
 class Era era => EraGenesis era where
   type Genesis era :: Type
   type Genesis era = NoGenesis era
 
 data NoGenesis era = NoGenesis
-  deriving (Eq, Show)
+  deriving (Eq, Show, Generic)
   deriving (ToJSON) via KeyValuePairs (NoGenesis era)
+
+instance NFData (NoGenesis era) where
+  rnf NoGenesis = ()
 
 instance Era era => ToCBOR (NoGenesis era) where
   toCBOR _ = toCBOR ()

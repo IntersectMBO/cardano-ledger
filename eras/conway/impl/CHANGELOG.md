@@ -2,6 +2,7 @@
 
 ## 1.25.0.0
 
+* Add `NFData` for `TransitionConfig ConwayEra`
 * Add `InjectRuleFailure "LEDGERS" ConwayLedgersPredFailure era` constraint to `alonzoToConwayBbodyPredFailure`
 * Move the block-level `ExUnits` and reference script size checks from `BBODY` to `LEDGERS`
 * Remove `TooManyExUnits` and `BodyRefScriptsSizeTooBig` from `ConwayBbodyPredFailure`, and add them to `ConwayLedgersPredFailure`
@@ -30,6 +31,8 @@
 
 ### `testlib`
 
+* Add `ToExpr` instance for `TransitionConfig ConwayEra`, `UpgradeConwayPParams`, `ConwayExtraConfig` and `ConwayGenesis`
+* Add `EraSpec` instance for `ConwayEra`
 * Make `conwayModifyPParams` also modify the future `PParams`
 * Add `Arbitrary` instance for `MempoolTx ConwayEra`
 * Replace the `DecCBOR` instance for `Tx TopTx ConwayEra` with one for `MempoolTx ConwayEra`

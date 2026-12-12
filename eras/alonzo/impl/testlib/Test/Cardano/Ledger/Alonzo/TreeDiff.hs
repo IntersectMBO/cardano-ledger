@@ -16,12 +16,14 @@ module Test.Cardano.Ledger.Alonzo.TreeDiff (
 import Cardano.Ledger.Alonzo (AlonzoEra)
 import Cardano.Ledger.Alonzo.BlockBody
 import Cardano.Ledger.Alonzo.Core
+import Cardano.Ledger.Alonzo.Genesis
 import Cardano.Ledger.Alonzo.PParams
 import Cardano.Ledger.Alonzo.Plutus.Context
 import Cardano.Ledger.Alonzo.Plutus.Evaluate
 import Cardano.Ledger.Alonzo.Plutus.TxInfo
 import Cardano.Ledger.Alonzo.Rules
 import Cardano.Ledger.Alonzo.Scripts
+import Cardano.Ledger.Alonzo.Transition
 import Cardano.Ledger.Alonzo.Tx
 import Cardano.Ledger.Alonzo.TxAuxData
 import Cardano.Ledger.Alonzo.TxBody
@@ -252,3 +254,11 @@ instance
 deriving newtype instance ToExpr (Tx TopTx AlonzoEra)
 
 instance ToExpr (AlonzoBlockBodyLimits era)
+
+instance ToExpr (UpgradeAlonzoPParams Identity)
+
+instance ToExpr AlonzoExtraConfig
+
+instance ToExpr AlonzoGenesis
+
+instance ToExpr (TransitionConfig AlonzoEra)
