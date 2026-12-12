@@ -37,6 +37,8 @@
 
 ### `testlib`
 
+* Add `impEpochFirstSlot`
+* Add `impPlutusScriptsL`
 * Rename `trySubmitMempoolTx` to `tryApplyMempoolTx`
 * Add `tickToCurSlot`
 * Add `impScriptsProvided` method to `ShelleyEraImp`
