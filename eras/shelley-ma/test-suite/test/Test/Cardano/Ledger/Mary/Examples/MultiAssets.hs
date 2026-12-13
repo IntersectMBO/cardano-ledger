@@ -25,7 +25,7 @@ import Cardano.Ledger.Mary (MaryEra)
 import Cardano.Ledger.Mary.Core
 import Cardano.Ledger.Mary.State
 import Cardano.Ledger.Mary.Value (
-  AssetName (..),
+  AssetName,
   MaryValue (..),
   MultiAsset (..),
   PolicyID (..),

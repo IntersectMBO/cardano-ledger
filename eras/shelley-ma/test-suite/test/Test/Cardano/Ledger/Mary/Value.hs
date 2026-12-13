@@ -15,7 +15,7 @@ import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Compactible (fromCompact, toCompact)
 import Cardano.Ledger.Hashes (ScriptHash (..))
 import Cardano.Ledger.Mary.Value (
-  AssetName (..),
+  AssetName,
   MaryValue (..),
   MultiAsset (..),
   PolicyID (..),
@@ -36,7 +36,7 @@ import Data.Map.Strict (empty, singleton)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
 import qualified Test.Cardano.Base.QuickCheck as BaseQC
-import Test.Cardano.Ledger.Mary.Arbitrary ()
+import Test.Cardano.Ledger.Mary.Arbitrary (mkAssetNamePartial)
 import Test.Cardano.Ledger.Mary.Era ()
 import Test.Cardano.Ledger.Shelley.Serialisation.EraIndepGenerators ()
 import Test.Cardano.Ledger.Shelley.Serialisation.Generators ()
@@ -155,7 +155,7 @@ genB :: Gen ShortByteString
 genB = resize 4 arbitrary
 
 genAssetName :: Gen AssetName
-genAssetName = AssetName . byteArrayFromShortByteString <$> genB
+genAssetName = mkAssetNamePartial . byteArrayFromShortByteString <$> genB
 
 genPolicyID :: Gen PolicyID
 genPolicyID = PolicyID <$> arbitrary

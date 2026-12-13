@@ -2,6 +2,8 @@
 
 ## 1.12.0.0
 
+* Hide `AssetName` constructor in favor of new smart constructor `mkAssetName`
+* Hide `assetNameBytes` field setter/accessor in favor of new `assetNameToByteArray`
 * Add `assetNameToByteString`
 * Switch the representation of `AssetName` and of `CompactValueMultiAsset` from `ShortByteString` to `ByteArray`.
 * Add `NFData` for `TransitionConfig MaryEra`

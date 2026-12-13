@@ -100,7 +100,13 @@ import Cardano.Ledger.Credential
 import Cardano.Ledger.HKD
 import Cardano.Ledger.Hashes (GenDelegPair (..), GenDelegs (..))
 import Cardano.Ledger.Keys (BootstrapWitness, WitVKey, coerceKeyRole)
-import Cardano.Ledger.Mary.Value (AssetName (..), MaryValue (..), MultiAsset (..), PolicyID (..))
+import Cardano.Ledger.Mary.Value (
+  AssetName,
+  MaryValue (..),
+  MultiAsset (..),
+  PolicyID (..),
+  assetNameToByteArray,
+ )
 import Cardano.Ledger.MemoBytes
 import Cardano.Ledger.Plutus.Data
 import Cardano.Ledger.Plutus.Language
@@ -162,6 +168,7 @@ import Test.Cardano.Ledger.Constrained.Conway.Instances.Basic
 import Test.Cardano.Ledger.Constrained.Conway.Instances.PParams ()
 import Test.Cardano.Ledger.Conway.Arbitrary ()
 import Test.Cardano.Ledger.Core.Utils
+import Test.Cardano.Ledger.Mary.Arbitrary (mkAssetNamePartial)
 import Test.Cardano.Ledger.Shelley.Utils
 import Test.Cardano.Ledger.TreeDiff (ToExpr)
 import Test.Cardano.Slotting.Numeric ()
@@ -953,8 +960,8 @@ instance HasSpec MultiAsset where
 
 instance HasSimpleRep AssetName where
   type SimpleRep AssetName = ByteArray
-  toSimpleRep (AssetName ba) = ba
-  fromSimpleRep ba = AssetName ba
+  toSimpleRep = assetNameToByteArray
+  fromSimpleRep = mkAssetNamePartial
 
 instance HasSpec AssetName
 

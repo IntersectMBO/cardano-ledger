@@ -15,7 +15,9 @@
 
 module Cardano.Ledger.Mary.Value (
   PolicyID (..),
-  AssetName (..),
+  AssetName,
+  mkAssetName,
+  assetNameToByteArray,
   assetNameToByteString,
   MaryValue (..),
   MultiAsset (..),
@@ -46,10 +48,8 @@ import Cardano.Ledger.BaseTypes (Inject (..), KeyValuePairs (..), ToKeyValuePair
 import Cardano.Ledger.Binary (
   DecCBOR (..),
   Decoder,
-  DecoderError (..),
   EncCBOR (..),
   TokenType (..),
-  cborError,
   decodeInteger,
   decodeMap,
   decodeRecordNamed,
@@ -127,6 +127,16 @@ instance Ord AssetName where
 instance Show AssetName where
   show = show . assetNameToBytesAsHex
 
+-- | Construct `AssetName`. Fails for input larger than 32 bytes
+mkAssetName :: MonadFail m => BA.ByteArray -> m AssetName
+mkAssetName ba = do
+  when (BA.sizeofByteArray ba > 32) $ do
+    fail $ "AssetName exceeds 32 bytes: " <> show (BS16.encode $ byteArrayToByteString ba)
+  pure $ AssetName ba
+
+assetNameToByteArray :: AssetName -> BA.ByteArray
+assetNameToByteArray = assetNameBytes
+
 assetNameToByteString :: AssetName -> BS.ByteString
 assetNameToByteString = byteArrayToByteString . assetNameBytes
 
@@ -136,20 +146,12 @@ assetNameToBytesAsHex = BS16.encode . assetNameToByteString
 assetNameToTextAsHex :: AssetName -> Text
 assetNameToTextAsHex = decodeLatin1 . assetNameToBytesAsHex
 
-assetNameFromText :: Text -> Either String AssetName
+assetNameFromText :: MonadFail m => Text -> m AssetName
 assetNameFromText t =
-  AssetName . byteArrayFromByteString <$> BS16.decode (encodeUtf8 t)
+  either fail (mkAssetName . byteArrayFromByteString) $ BS16.decode (encodeUtf8 t)
 
 instance DecCBOR AssetName where
-  decCBOR = do
-    an <- decCBOR
-    if BA.sizeofByteArray an > 32
-      then
-        cborError $
-          DecoderErrorCustom "asset name exceeds 32 bytes:" $
-            assetNameToTextAsHex $
-              AssetName an
-      else pure $ AssetName an
+  decCBOR = decCBOR >>= mkAssetName
 
 -- | Policy ID
 newtype PolicyID = PolicyID {policyID :: ScriptHash}
@@ -427,16 +429,10 @@ instance ToJSONKey AssetName where
   toJSONKey = toJSONKeyText assetNameToTextAsHex
 
 instance FromJSON AssetName where
-  parseJSON = Aeson.withText "AssetName" $ \t ->
-    case assetNameFromText t of
-      Left e -> fail $ "AssetName: invalid hex: " <> e
-      Right bs -> pure bs
+  parseJSON = Aeson.withText "AssetName" assetNameFromText
 
 instance FromJSONKey AssetName where
-  fromJSONKey = Aeson.FromJSONKeyTextParser $ \t ->
-    case assetNameFromText t of
-      Left e -> fail $ "AssetName: invalid hex: " <> e
-      Right bs -> pure bs
+  fromJSONKey = Aeson.FromJSONKeyTextParser assetNameFromText
 
 -- ========================================================================
 -- Compactible

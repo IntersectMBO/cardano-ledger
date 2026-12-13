@@ -24,7 +24,7 @@ import Cardano.Ledger.Credential (Credential (..), StakeReference (..))
 import Cardano.Ledger.Mary (MaryEra)
 import Cardano.Ledger.Mary.Core
 import Cardano.Ledger.Mary.Value (
-  AssetName (..),
+  AssetName,
   MaryValue (..),
   MultiAsset (..),
   PolicyID (..),
@@ -47,11 +47,12 @@ import Cardano.Ledger.Slot (EpochNo (..), SlotNo (..))
 import Cardano.Ledger.TxIn (mkTxInPartial)
 import qualified Cardano.Ledger.Val as Val
 import Codec.CBOR.Encoding (Tokens (..))
+import Data.ByteString.Short (ShortByteString)
 import qualified Data.Map.Strict as Map
 import qualified Data.Sequence.Strict as StrictSeq
 import qualified Data.Set as Set
 import Lens.Micro
-import Test.Cardano.Ledger.Binary.RoundTrip (roundTripCborRangeFailureExpectation)
+import Test.Cardano.Ledger.Binary.RoundTrip (Trip, cborTrip, embedTripRangeFailureExpectation)
 import Test.Cardano.Ledger.Mary.Binary.Annotator ()
 import Test.Cardano.Ledger.Mary.Era ()
 import Test.Cardano.Ledger.Shelley.Generator.EraGen (genesisId)
@@ -446,8 +447,11 @@ goldenEncodingTestsMary =
 
 assetName32Bytes :: Assertion
 assetName32Bytes =
-  roundTripCborRangeFailureExpectation (eraProtVerHigh @MaryEra) maxBound $
-    ("123456789-123456789-123456789-123" :: AssetName)
+  embedTripRangeFailureExpectation
+    (cborTrip :: Trip ShortByteString AssetName)
+    (eraProtVerHigh @MaryEra)
+    maxBound
+    $ ("123456789-123456789-123456789-123" :: ShortByteString)
 
 -- | Golden Tests for Allegra and Mary
 goldenEncodingTests :: TestTree

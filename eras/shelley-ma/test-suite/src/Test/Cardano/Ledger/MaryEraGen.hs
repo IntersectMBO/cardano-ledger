@@ -19,14 +19,13 @@ module Test.Cardano.Ledger.MaryEraGen (
   addTokens,
 ) where
 
-import Cardano.Base.Bytes (byteArrayFromShortByteString)
 import Cardano.Ledger.Allegra.Scripts (AllegraEraScript)
 import Cardano.Ledger.BaseTypes (StrictMaybe (..))
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Core
 import Cardano.Ledger.Mary.Core
 import Cardano.Ledger.Mary.Value (
-  AssetName (..),
+  AssetName,
   MaryValue (..),
   MultiAsset,
   PolicyID (..),
@@ -178,10 +177,7 @@ genBlue = do
   -- the transaction size gets too big if we mint too many assets
   pure $ multiAssetFromList (map (\(asset, count) -> (blueCoinId, asset, count)) as)
   where
-    genSingleBlue = do
-      n <- genInteger coloredCoinMinMint coloredCoinMaxMint
-      a <- arbitrary
-      pure (AssetName (byteArrayFromShortByteString a), n)
+    genSingleBlue = (,) <$> arbitrary <*> genInteger coloredCoinMinMint coloredCoinMaxMint
 
 --------------------------------------------------------
 -- Yellow Coins                                       --
