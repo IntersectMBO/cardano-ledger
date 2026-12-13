@@ -394,7 +394,7 @@ spec = describe "POOL" $ do
   describe "BLS PoolReg" $ do
     let
       getPools = getsNES $ nesEsL . epochStateStakePoolsL
-      freshKeys = do
+      freshBlsVerificationKeys = do
         signing <- arbitrary
         let verificationKey = deriveLeiosVerificationKey signing
             proof = createPossessionProofDSIGN signing
@@ -402,7 +402,7 @@ spec = describe "POOL" $ do
         pure (verificationKey, blsKey)
 
     it "registers a pool with a valid BLS key and proof of possession" $ do
-      (ownerVerification, ownerBls) <- freshKeys
+      (ownerVerification, ownerBls) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust ownerBls)
       epochNo <- getsNES nesELL
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState ownerVerification epochNo))
@@ -437,14 +437,14 @@ spec = describe "POOL" $ do
         [injectFailure $ BlsKeyInvalidProofOfPossession (sppId pps) bogusKey]
 
     disableInConformanceIt "re-registering with the same and different BLS key" $ do
-      (verKey, blsKey) <- freshKeys
+      (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
       registeredIn <- getsNES nesELL
       passEpoch
       submitAnyTx_ $ registerPoolTx pps
       passEpoch
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState verKey registeredIn))
-      (newVerKey, newBlsKey) <- freshKeys
+      (newVerKey, newBlsKey) <- freshBlsVerificationKeys
       renewalSubmittedIn <- getsNES nesELL
       submitAnyTx_ $ registerPoolTx pps {sppBlsKey = SJust newBlsKey}
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState verKey registeredIn))
@@ -454,7 +454,7 @@ spec = describe "POOL" $ do
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState newVerKey (succ (succ renewalSubmittedIn))))
 
     it "re-registering with the same BLS key within the same epoch" $ do
-      (verKey, blsKey) <- freshKeys
+      (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
       submitAnyTx_ $ registerPoolTx pps
       registeredIn <- getsNES nesELL
@@ -463,9 +463,9 @@ spec = describe "POOL" $ do
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState verKey registeredIn))
 
     disableInConformanceIt "re-registering with a new BLS key within the same epoch" $ do
-      (verKey, blsKey) <- freshKeys
+      (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
-      (newVerKey, newBlsKey) <- freshKeys
+      (newVerKey, newBlsKey) <- freshBlsVerificationKeys
       submitAnyTx_ $ registerPoolTx pps {sppBlsKey = SJust newBlsKey}
       registeredIn <- getsNES nesELL
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState verKey registeredIn))
@@ -473,7 +473,7 @@ spec = describe "POOL" $ do
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState newVerKey (succ (succ registeredIn))))
 
     disableInConformanceIt "changing other pool parameters does not renew the BLS key" $ do
-      (verKey, blsKey) <- freshKeys
+      (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
       registeredIn <- getsNES nesELL
       passEpoch
@@ -490,7 +490,7 @@ spec = describe "POOL" $ do
       expectBlsKeyState (sppId pps) SNothing
 
     it "dropping and re-registering the BLS key within one epoch does not renew it" $ do
-      (verKey, blsKey) <- freshKeys
+      (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
       registeredIn <- getsNES nesELL
       passEpoch
@@ -500,7 +500,7 @@ spec = describe "POOL" $ do
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState verKey registeredIn))
 
     disableInConformanceIt "re-registering a dropped BLS key starts a fresh lifetime" $ do
-      (verKey, blsKey) <- freshKeys
+      (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
       passEpoch
       submitAnyTx_ $ registerPoolTx pps {sppBlsKey = SNothing}
@@ -513,7 +513,7 @@ spec = describe "POOL" $ do
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState verKey (succ (succ reRegisteredIn))))
 
     it "un-retiring a pool by re-registration does not renew its BLS key" $ do
-      (verKey, blsKey) <- freshKeys
+      (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
       registeredIn <- getsNES nesELL
       AnyLevelTx tx <- retirePoolTx (sppId pps) (EpochInterval 2)
@@ -523,7 +523,7 @@ spec = describe "POOL" $ do
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState verKey registeredIn))
 
     it "a reaped pool that registers again starts a fresh lifetime" $ do
-      (verKey, blsKey) <- freshKeys
+      (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
       AnyLevelTx tx <- retirePoolTx (sppId pps) (EpochInterval 1)
       submitAnyTx_ tx

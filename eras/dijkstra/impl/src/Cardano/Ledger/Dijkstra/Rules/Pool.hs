@@ -22,6 +22,7 @@ module Cardano.Ledger.Dijkstra.Rules.Pool (
 ) where
 
 import Cardano.Crypto.Hash.Class (hashSize)
+import Cardano.Crypto.Leios (unsafeProveLeiosVerificationKey)
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Binary (
   DecCBOR (..),
@@ -31,11 +32,11 @@ import Cardano.Ledger.Binary (
  )
 import Cardano.Ledger.Dijkstra.Core
 import Cardano.Ledger.Dijkstra.Era (DijkstraEra, POOL)
-import Cardano.Ledger.Rules.ValidationMode (checkFailOnJust, (?!#))
+import Cardano.Ledger.Rules.ValidationMode (checkFailOnJust, checkFailOnLeftStatic)
 import qualified Cardano.Ledger.Shelley.Rules as Shelley
 import Cardano.Ledger.State
 import Control.DeepSeq (NFData)
-import Control.Monad (forM_, guard)
+import Control.Monad (forM, forM_, guard, void)
 import Control.Monad.Trans.Reader (asks)
 import Control.State.Transition (
   STS (..),
@@ -237,10 +238,13 @@ poolTransition = do
               <= fromIntegral (hashSize ([] @HASH))
                 ?! injectFailure (PoolMedataHashTooBig sppId s)
 
-      let newProvenKey = either (const SNothing) SJust . verifyBlsKey =<< newBlsKey
-
-      forM_ newBlsKey $ \blsKey -> do
-        isSJust newProvenKey ?!# injectFailure (BlsKeyInvalidProofOfPossession sppId blsKey)
+      newProvenKey <- forM newBlsKey $ \blsKey -> do
+        checkFailOnLeftStatic (void $ verifyBlsKey blsKey) $
+          const (BlsKeyInvalidProofOfPossession sppId blsKey)
+        -- We must do this unsafe cast in order not to run actual PoP
+        -- verification when running the rules without static validation
+        -- or with no validation at all
+        pure $ unsafeProveLeiosVerificationKey $ blsPubKey blsKey
 
       let newBlsKeyHash = hashBlsKey <$> newBlsKey
           -- Returns the BLS key if another pool uses its public key, which is the case when
