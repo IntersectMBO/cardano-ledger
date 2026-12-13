@@ -39,6 +39,8 @@
 
 ### `testlib`
 
+* Add `impEpochFirstSlot`
+* Add `impPlutusScriptsL`
 * Remove `Test.Cardano.Ledger.Shelley.JSON` module
 * Add `ToExpr (TransitionConfig era)` constraint to `ShelleyEraTest` type class
 * Add `ToExpr` instance for `FromByronTranslationContext`, `InjectionData`, `ShelleyGenesis`, `ShelleyGenesisStaking`, `ShelleyExtraConfig` `NominalDiffTimeMicro` and `TransitionConfig ShelleyEra`.
