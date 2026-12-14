@@ -24,7 +24,6 @@ import qualified Data.VMap as VMap
 import qualified Data.Vector.Strict as V
 import Lens.Micro
 import qualified MAlonzo.Code.Ledger.Dijkstra.Foreign.API as Agda
-import Test.Cardano.Ledger.Conformance.Core.SpecTranslate (verkeyToInteger)
 import Test.Cardano.Ledger.Conformance.Dijkstra.SpecTranslate.Deleg ()
 import Test.Cardano.Ledger.Conformance.Dijkstra.SpecTranslate.GovCert ()
 import Test.Cardano.Ledger.Conformance.Dijkstra.SpecTranslate.Ledger ()
@@ -125,11 +124,6 @@ instance SpecTranslate DijkstraEra Weight where
   type SpecRep DijkstraEra Weight = Agda.Rational
 
   toSpecRep = pure
-
-instance SpecTranslate DijkstraEra LeiosVerificationKey where
-  type SpecRep DijkstraEra LeiosVerificationKey = Integer
-
-  toSpecRep = pure . verkeyToInteger
 
 instance SpecTranslate DijkstraEra LeiosSeat where
   type SpecRep DijkstraEra LeiosSeat = Agda.LeiosSeat

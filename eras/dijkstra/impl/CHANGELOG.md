@@ -116,6 +116,7 @@
 
 ### `testlib`
 
+* Add `exampleLeiosVerificationKey`, `exampleLeiosSigningKey`
 * Add `ToExpr` instance for `TransitionConfig DijkstraEra`, `UpgradeDijkstraPParams` and `DijkstraGenesis`
 * Add `InjectRuleFailure "EB"` superclasses for `EbTxsSizeTooBig`, `EbExUnitsTooBig` and `EbRefScriptsSizeTooBig` to `DijkstraEraImp`, and `Arbitrary` and `ToExpr` instances for them
 * Add `EraSpec` instance for `DijkstraEra` into new `Test.Cardano.Ledger.Dijkstra.Spec` module

@@ -263,7 +263,7 @@ poolTransition = do
               & psStakePoolsL
                 %~ Map.insert
                   sppId
-                  (mkStakePoolState cEpoch SNothing (pp ^. ppPoolDepositCompactL) mempty stakePoolParams)
+                  (mkStakePoolState cEpoch SNothing (pp ^. ppPoolDepositCompactL) mempty SNothing stakePoolParams)
               & psVRFKeyHashesL %~ updateVRFKeyHash
         -- re-register Pool
         Just stakePoolState -> do

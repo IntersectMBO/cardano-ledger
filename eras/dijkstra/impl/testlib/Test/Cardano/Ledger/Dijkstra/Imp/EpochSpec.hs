@@ -6,6 +6,7 @@
 
 module Test.Cardano.Ledger.Dijkstra.Imp.EpochSpec (spec) where
 
+import Cardano.Crypto.Leios (unproveLeiosVerificationKey)
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Compactible (Compactible (..))
@@ -205,18 +206,22 @@ poolDeposit poolId =
   fromCompact . spsDeposit <$> (expectJust . Map.lookup poolId . psStakePools =<< getPState)
 
 expectActiveParams :: DijkstraEraImp era => StakePoolParams era -> ImpTestM era ()
-expectActiveParams pps = do
-  sps <- expectJust . Map.lookup (sppId pps) . psStakePools =<< getPState
-  stakePoolStateToStakePoolParams (aaNetworkId (sppAccountAddress pps)) (sppId pps) sps
-    `shouldBe` pps
+expectActiveParams spp = do
+  sps <- expectJust . Map.lookup (sppId spp) . psStakePools =<< getPState
+  let activeParams =
+        stakePoolStateToStakePoolParams (aaNetworkId (sppAccountAddress spp)) (sppId spp) sps
+      originalParams =
+        spp & sppBlsKeyL .~ SNothing -- stakePoolStateToStakePoolParams doesn't return the BLS key
+  activeParams `shouldBe` originalParams
 
 -- | The mark snapshot has the given parameters for the stake pool, both in its stake pool
 -- snapshot and in its stake distribution.
 expectMarkParams :: StakePoolParams era -> ImpTestM era ()
 expectMarkParams pps = do
+  let bksKey' = unproveLeiosVerificationKey . bksKey
   spss <- expectJust =<< lookupMarkStakePoolSnapShot (sppId pps)
   spssVrf spss `shouldBe` sppVrf pps
-  bksKey <$> spssBlsKey spss `shouldBe` sppBlsKey pps
+  bksKey' <$> spssBlsKey spss `shouldBe` blsPubKey <$> sppBlsKey pps
   spssPledge spss `shouldBe` sppPledge pps
   spssCost spss `shouldBe` sppCost pps
   spssMargin spss `shouldBe` sppMargin pps
@@ -269,4 +274,6 @@ isSeatedInMark blsKey =
   isSeated blsKey <$> getsNES (nesEsL . esSnapshotsL . ssStakeMarkL . to msLeiosCommittee)
 
 isSeated :: BlsKey -> LeiosCommittee -> Bool
-isSeated blsKey = any ((== SJust (blsPubKey blsKey)) . seatVKey) . leiosCommitteeSeats
+isSeated blsKey =
+  any ((== SJust (blsPubKey blsKey)) . fmap unproveLeiosVerificationKey . seatVKey)
+    . leiosCommitteeSeats
