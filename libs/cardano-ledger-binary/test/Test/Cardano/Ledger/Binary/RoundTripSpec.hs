@@ -145,7 +145,8 @@ spec = do
     roundTripSpec @(VMap.VMap VMap.VB VMap.VS Integer Int) cborTrip
     roundTripSpec @Prim.ByteArray cborTrip
     roundTripSpec @ByteArray cborTrip
-    roundTripSpec @SlicedByteArray cborTrip
+    -- See: https://github.com/well-typed/cborg/issues/394
+    xdescribe "Disabled" $ roundTripSpec @SlicedByteArray cborTrip
     roundTripSpec @SubBytes cborTrip
     roundTripSpec @LeiosCert cborTrip
     roundTripSpec @LeiosSeat cborTrip
