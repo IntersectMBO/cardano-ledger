@@ -354,9 +354,14 @@ enforceDecoderVersion version d = Decoder $ \bsl _ -> runDecoder d bsl version
 decodeBytesDefinite :: Decoder s ByteString
 decodeBytesDefinite = fromPlainDecoder Plain.decodeBytes
 
--- | Decode a bytestring, accepting definite length encodings only.
+-- | Decode a bytestring, accepting both definite and indefinite length encodings. Chunks
+-- of an indefinite length bytestring are concatenated together.
 decodeBytes :: Decoder s ByteString
-decodeBytes = decodeBytesDefinite
+decodeBytes =
+  ifDecoderVersionAtLeast
+    (natVersion @12)
+    decodeBytesDefOrIndef
+    decodeBytesDefinite
 
 decodeFixedSized :: FSC.FixedSizeCodec a => Decoder s a
 decodeFixedSized = FSC.rawDecodeFixedSized =<< decodeBytes
@@ -1381,7 +1386,11 @@ decodeByteArrayDefinite :: Decoder s ByteArray
 decodeByteArrayDefinite = fromPlainDecoder C.decodeByteArray
 
 decodeByteArray :: Decoder s ByteArray
-decodeByteArray = decodeByteArrayDefinite
+decodeByteArray =
+  ifDecoderVersionAtLeast
+    (natVersion @12)
+    decodeByteArrayDefOrIndef
+    decodeByteArrayDefinite
 {-# INLINE decodeByteArray #-}
 
 decodeByteArrayCanonical :: Decoder s ByteArray
@@ -1553,7 +1562,11 @@ decodeStringDefinite = fromPlainDecoder C.decodeString
 {-# INLINE decodeStringDefinite #-}
 
 decodeString :: Decoder s Text.Text
-decodeString = decodeStringDefinite
+decodeString =
+  ifDecoderVersionAtLeast
+    (natVersion @12)
+    decodeStringDefOrIndef
+    decodeStringDefinite
 {-# INLINE decodeString #-}
 
 decodeStringCanonical :: Decoder s Text.Text
