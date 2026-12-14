@@ -89,7 +89,7 @@ import Test.QuickCheck hiding (label)
 -- starting with `shelleyProtVer`.
 roundTripSpec ::
   forall t.
-  (Show t, Eq t, Typeable t, Arbitrary t) =>
+  (Show t, Eq t, Typeable t, Arbitrary t, HasCallStack) =>
   Trip t t ->
   Spec
 roundTripSpec trip =
@@ -99,14 +99,14 @@ roundTripSpec trip =
 -- starting with `shelleyProtVer`.
 roundTripCborSpec ::
   forall t.
-  (Show t, Eq t, Arbitrary t, EncCBOR t, DecCBOR t) =>
+  (Show t, Eq t, Arbitrary t, EncCBOR t, DecCBOR t, HasCallStack) =>
   Spec
 roundTripCborSpec = roundTripSpec (cborTrip @t)
 
 -- | Tests the roundtrip property using QuickCheck generators for specific range of versions
 roundTripRangeSpec ::
   forall t.
-  (Show t, Eq t, Typeable t, Arbitrary t) =>
+  (Show t, Eq t, Typeable t, Arbitrary t, HasCallStack) =>
   Trip t t ->
   Version ->
   Version ->
