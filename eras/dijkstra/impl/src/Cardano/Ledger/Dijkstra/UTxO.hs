@@ -23,7 +23,7 @@ module Cardano.Ledger.Dijkstra.UTxO (
   poolOwnersWitnessRequired,
 ) where
 
-import Cardano.Ledger.Alonzo.Plutus.Context (CollectError)
+import Cardano.Ledger.Alonzo.Plutus.Context (CollectError, LedgerTxInfo)
 import Cardano.Ledger.Alonzo.UTxO (
   AlonzoEraUTxO (..),
   AlonzoScriptsNeeded (..),
@@ -260,6 +260,8 @@ instance AlonzoEraUTxO DijkstraEra where
   refScriptsSizeStAnnTx = refScriptsSizeDijkstraStAnnTx
   exUnitsStAnnTx = exUnitsDijkstraStAnnTx
 
+  ledgerTxInfoStAnnTx = ledgerTxInfoDijkstraStAnnTx
+
 getDijkstraSupplementalDataHashes ::
   ( EraTx era
   , DijkstraEraTxBody era
@@ -337,6 +339,10 @@ plutusLanguagesUsedDijkstraStAnnTx stAnnTx =
     stAnnTx
     (\DijkstraStAnnTopTx {dsattPlutusLanguagesUsed} -> dsattPlutusLanguagesUsed)
     (\DijkstraStAnnSubTx {dsastPlutusLanguagesUsed} -> dsastPlutusLanguagesUsed)
+
+ledgerTxInfoDijkstraStAnnTx :: DijkstraStAnnTx l era -> LedgerTxInfo l era
+ledgerTxInfoDijkstraStAnnTx DijkstraStAnnTopTx {dsattLedgerTxInfo} = dsattLedgerTxInfo
+ledgerTxInfoDijkstraStAnnTx DijkstraStAnnSubTx {dsastLedgerTxInfo} = dsastLedgerTxInfo
 
 instance DijkstraEraUTxO DijkstraEra where
   subTransactionsStAnnTx = subTransactionsDijkstraStAnnTx

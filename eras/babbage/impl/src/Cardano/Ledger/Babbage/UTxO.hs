@@ -25,6 +25,7 @@ import Cardano.Ledger.Alonzo.UTxO (
   getAlonzoScriptsHashesNeeded,
   getAlonzoScriptsNeeded,
   getAlonzoWitsVKeyNeeded,
+  ledgerTxInfoAlonzoStAnnTx,
   plutusLanguagesUsedAlonzoStAnnTx,
   plutusScriptsWithContextAlonzoStAnnTx,
   scriptsNeededAlonzoStAnnTx,
@@ -88,6 +89,8 @@ instance AlonzoEraUTxO BabbageEra where
   refScriptsSizeStAnnTx = refScriptsSizeAlonzoStAnnTx
 
   exUnitsStAnnTx = exUnitsAlonzoStAnnTx
+
+  ledgerTxInfoStAnnTx = ledgerTxInfoAlonzoStAnnTx
 
 getBabbageSupplementalDataHashes ::
   BabbageEraTxBody era =>

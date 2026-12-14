@@ -234,6 +234,7 @@ instance EraPlutusContext BabbageEra where
     = BabbageTxInfoResult -- Fields must be kept lazy
         (PlutusTxInfoResult 'PlutusV1 BabbageEra)
         (PlutusTxInfoResult 'PlutusV2 BabbageEra)
+    deriving (Eq, Show)
 
   mkSupportedLanguage = \case
     PlutusV1 -> Just $ SupportedLanguage SPlutusV1

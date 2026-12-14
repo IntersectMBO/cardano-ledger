@@ -216,6 +216,7 @@ mkDijkstraStAnnTopTx ei sysStart pp utxo stAnnTxCache tx =
           scriptsWithContextFromLedgerTxInfo ledgerTxInfo (pp ^. ppCostModelsL)
       , dsattSubTransactions = stAnnSubTxs
       , dsattUTxO = utxo
+      , dsattLedgerTxInfo = ledgerTxInfo
       }
 
 mkDijkstraStAnnSubTx ::
@@ -266,4 +267,5 @@ mkDijkstraStAnnSubTx ei sysStart pp utxo scriptsProvided plutusScriptsCache txIx
             ledgerTxInfo
             txInfoResult
             (pp ^. ppCostModelsL)
+      , dsastLedgerTxInfo = ledgerTxInfo
       }

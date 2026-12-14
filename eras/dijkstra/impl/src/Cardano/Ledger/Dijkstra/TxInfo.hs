@@ -298,6 +298,7 @@ instance EraPlutusContext DijkstraEra where
         (PlutusTxInfoResult 'PlutusV2 DijkstraEra)
         (PlutusTxInfoResult 'PlutusV3 DijkstraEra)
         (PlutusTxInfoResult 'PlutusV4 DijkstraEra)
+    deriving (Eq, Show)
 
   mkSupportedLanguage = \case
     PlutusV1 -> Just $ SupportedLanguage SPlutusV1

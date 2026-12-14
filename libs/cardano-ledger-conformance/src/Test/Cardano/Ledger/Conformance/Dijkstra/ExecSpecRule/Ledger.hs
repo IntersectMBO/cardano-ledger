@@ -110,7 +110,7 @@ instance
   ) =>
   NFData (DijkstraStAnnTx TopTx era)
   where
-  rnf stAnnTx@(DijkstraStAnnTopTx _ _ _ _ _ _ _ _ _ _ _) =
+  rnf stAnnTx@(DijkstraStAnnTopTx _ _ _ _ _ _ _ _ _ _ _ _) =
     let DijkstraStAnnTopTx {..} = stAnnTx
      in dsattTx `deepseq`
           dsattRefScriptsSize `deepseq`
@@ -122,7 +122,8 @@ instance
                       dsattPlutusRunnableCache `deepseq`
                         dsattPlutusScriptsWithContext `deepseq`
                           dsattUTxO `seq`
-                            rnf dsattSubTransactions
+                            dsattLedgerTxInfo `seq`
+                              rnf dsattSubTransactions
 
 instance
   ( AlonzoEraTx era
@@ -133,7 +134,7 @@ instance
   ) =>
   NFData (DijkstraStAnnTx SubTx era)
   where
-  rnf stAnnTx@(DijkstraStAnnSubTx _ _ _ _ _ _ _ _) =
+  rnf stAnnTx@(DijkstraStAnnSubTx _ _ _ _ _ _ _ _ _) =
     let DijkstraStAnnSubTx {..} = stAnnTx
      in dsastTx `deepseq`
           dsastScriptsNeeded `deepseq`
@@ -142,7 +143,8 @@ instance
                 dsastTxInfoResult `seq`
                   dsastPlutusLanguagesUsed `deepseq`
                     dsastPlutusRunnableCache `deepseq`
-                      rnf dsastPlutusScriptsWithContext
+                      dsastLedgerTxInfo `seq`
+                        rnf dsastPlutusScriptsWithContext
 
 instance
   ( ToExpr (Tx TopTx era)
@@ -156,7 +158,7 @@ instance
   ) =>
   ToExpr (DijkstraStAnnTx TopTx era)
   where
-  toExpr stAnnTx@(DijkstraStAnnTopTx _ _ _ _ _ _ _ _ _ _ _) =
+  toExpr stAnnTx@(DijkstraStAnnTopTx _ _ _ _ _ _ _ _ _ _ _ _) =
     let DijkstraStAnnTopTx {..} = stAnnTx
      in TD.Rec "DijkstraStAnnTopTx" $
           OMap.fromList
@@ -171,6 +173,7 @@ instance
             , ("dsattPlutusScriptsWithContext", toExpr dsattPlutusScriptsWithContext)
             , ("dsattSubTransactions", toExpr dsattSubTransactions)
             , ("dsattUTxO", toExpr dsattUTxO)
+            , ("dsattLedgerTxInfo", TD.App "<LedgerTxInfo>" [])
             ]
 
 -- | Note: 'dsastTxInfoResult' renders as a placeholder since 'TxInfoResult'
@@ -185,7 +188,7 @@ instance
   ) =>
   ToExpr (DijkstraStAnnTx SubTx era)
   where
-  toExpr stAnnTx@(DijkstraStAnnSubTx _ _ _ _ _ _ _ _) =
+  toExpr stAnnTx@(DijkstraStAnnSubTx _ _ _ _ _ _ _ _ _) =
     let DijkstraStAnnSubTx {..} = stAnnTx
      in TD.Rec "DijkstraStAnnSubTx" $
           OMap.fromList
@@ -197,6 +200,7 @@ instance
             , ("dsastPlutusRunnableCache", toExpr dsastPlutusRunnableCache)
             , ("dsastPlutusLanguagesUsed", toExpr dsastPlutusLanguagesUsed)
             , ("dsastPlutusScriptsWithContext", toExpr dsastPlutusScriptsWithContext)
+            , ("dsastLedgerTxInfo", TD.App "<LedgerTxInfo>" [])
             ]
 
 instance ExecSpecRule "LEDGER" DijkstraEra where
