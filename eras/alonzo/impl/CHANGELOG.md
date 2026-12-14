@@ -2,6 +2,12 @@
 
 ## 1.19.0.0
 
+* Require `ApplyTx` constraint on `evalTxExUnits` and `evalTxExUnitsWithLogs`
+* Add `ledgerTxInfoStAnnTx` method to `AlonzoEraUTxO`
+* Add `ledgerTxInfoAlonzoStAnnTx`
+* Add `asatLedgerTxInfo` field to `AlonzoStAnnTx`
+* Add `Eq (TxInfoResult era)` and `Show (TxInfoResult era)` constraints to the `Eq` and `Show` instances of `AlonzoStAnnTx`
+* Add `Eq` and `Show` instances for `LedgerTxInfo`, `LedgerLevelTxInfo`, `PlutusTxInfoResult` and `TxInfoResult AlonzoEra`
 * Add `NFData` for `TransitionConfig AlonzoEra`
 * Add `Generic` instance for `AlonzoExtraConfig`
 * Remove `HashAnnotated (AlonzoTxWits era) EraIndependentTxWits` type class instance
