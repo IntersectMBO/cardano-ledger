@@ -31,6 +31,7 @@ import Test.Cardano.Ledger.Allegra.Examples (
   exampleAllegraBasedTx,
  )
 import Test.Cardano.Ledger.Core.KeyPair (mkAddr)
+import Test.Cardano.Ledger.Mary.Arbitrary ()
 import Test.Cardano.Ledger.Shelley.Examples (
   LedgerExamples,
   addShelleyBasedTopTxExampleFee,
@@ -92,4 +93,4 @@ exampleMultiAsset x =
   where
     policyId = PolicyID $ mkScriptHash x
     couttsCoin :: AssetName
-    couttsCoin = AssetName "couttsCoin"
+    couttsCoin = "couttsCoin"

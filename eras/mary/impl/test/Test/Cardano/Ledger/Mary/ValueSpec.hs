@@ -3,7 +3,6 @@
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
-{-# OPTIONS_GHC -Wno-orphans #-}
 
 module Test.Cardano.Ledger.Mary.ValueSpec (spec) where
 
@@ -15,14 +14,10 @@ import Cardano.Ledger.Core (eraProtVerLow)
 import Cardano.Ledger.Mary (MaryEra)
 import Cardano.Ledger.Mary.Value
 import Control.Exception (AssertionFailed (AssertionFailed), evaluate)
-import qualified Data.ByteString.Base16 as BS16
-import qualified Data.ByteString.Char8 as BS8
 import qualified Data.ByteString.Lazy as BSL
-import qualified Data.ByteString.Short as SBS
 import Data.CanonicalMaps (canonicalInsert)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromJust)
-import GHC.Exts
 import qualified Test.Cardano.Base.QuickCheck as BaseQC
 import Test.Cardano.Data
 import Test.Cardano.Ledger.Binary.RoundTrip (
@@ -131,9 +126,6 @@ spec = do
         \ma ->
           evaluate (fromCompact (fromJust (toCompact ma)))
             `shouldThrow` (\(AssertionFailed errorMsg) -> take 16 errorMsg == "Assertion failed")
-
-instance IsString AssetName where
-  fromString = AssetName . either error SBS.toShort . BS16.decode . BS8.pack
 
 propCanonicalConstructionAgrees ::
   [(PolicyID, AssetName, Integer)] ->

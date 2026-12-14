@@ -33,6 +33,7 @@ module Test.Cardano.Ledger.Plutus (
   applyPlutusParams,
 ) where
 
+import Cardano.Base.Bytes (byteArrayFromShortByteString, byteArrayToShortByteString)
 import Cardano.Ledger.Binary.Plain (decodeFullFromHexText)
 import Cardano.Ledger.Plutus.CostModels (
   CostModel,
@@ -134,10 +135,12 @@ testingEvaluationContext :: Language -> PV1.EvaluationContext
 testingEvaluationContext = getCostModelEvaluationContext . testingCostModel
 
 alwaysSucceedsPlutus :: Natural -> Plutus l
-alwaysSucceedsPlutus n = Plutus (PlutusBinary (P.alwaysSucceedingNAryFunction n))
+alwaysSucceedsPlutus n =
+  Plutus (PlutusBinary (byteArrayFromShortByteString (P.alwaysSucceedingNAryFunction n)))
 
 alwaysFailsPlutus :: Natural -> Plutus l
-alwaysFailsPlutus n = Plutus (PlutusBinary (P.alwaysFailingNAryFunction n))
+alwaysFailsPlutus n =
+  Plutus (PlutusBinary (byteArrayFromShortByteString (P.alwaysFailingNAryFunction n)))
 
 decodeHexPlutus :: HasCallStack => Text.Text -> Plutus l
 decodeHexPlutus =
@@ -161,11 +164,12 @@ applyPlutusParams ::
   Plutus l ->
   [a] ->
   Plutus l
-applyPlutusParams (Plutus (PlutusBinary sbs)) params =
+applyPlutusParams (Plutus (PlutusBinary ba)) params =
   Plutus $
     PlutusBinary $
-      P.serialiseUPLC $
-        P.uncheckedDeserialiseUPLC sbs `applyPlcProgramArguments` params
+      byteArrayFromShortByteString $
+        P.serialiseUPLC $
+          P.uncheckedDeserialiseUPLC (byteArrayToShortByteString ba) `applyPlcProgramArguments` params
 
 applyPlcProgramArguments ::
   PLC.HasTermLevel uni a =>

@@ -9,6 +9,7 @@
 
 module Test.Cardano.Ledger.Mary.Value (valTests) where
 
+import Cardano.Base.Bytes (byteArrayFromShortByteString)
 import Cardano.Crypto.Hash.Class (castHash, hashFromStringAsHex)
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Compactible (fromCompact, toCompact)
@@ -36,6 +37,7 @@ import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
 import qualified Test.Cardano.Base.QuickCheck as BaseQC
 import Test.Cardano.Ledger.Mary.Arbitrary ()
+import Test.Cardano.Ledger.Mary.Era ()
 import Test.Cardano.Ledger.Shelley.Serialisation.EraIndepGenerators ()
 import Test.Cardano.Ledger.Shelley.Serialisation.Generators ()
 import Test.QuickCheck ((===))
@@ -153,7 +155,7 @@ genB :: Gen ShortByteString
 genB = resize 4 arbitrary
 
 genAssetName :: Gen AssetName
-genAssetName = AssetName <$> genB
+genAssetName = AssetName . byteArrayFromShortByteString <$> genB
 
 genPolicyID :: Gen PolicyID
 genPolicyID = PolicyID <$> arbitrary
@@ -363,7 +365,7 @@ makeScriptHash str =
     pad = replicate 54 '0'
 
 oneNonameAsset :: Map.Map AssetName Integer
-oneNonameAsset = Map.fromList [(AssetName "", 1)]
+oneNonameAsset = Map.fromList [("", 1)]
 
 makeMultiAsset :: ScriptHash -> MultiAsset
 makeMultiAsset sh = MultiAsset (Map.singleton (PolicyID sh) oneNonameAsset)

@@ -20,7 +20,7 @@ import Cardano.Ledger.Alonzo.TxWits (unTxDatsL)
 import Cardano.Ledger.BaseTypes (Globals (networkId), StrictMaybe (..), inject, natVersion)
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Credential (Credential (..), StakeReference (..), credToText)
-import Cardano.Ledger.Mary.Value (AssetName (..), MaryValue (..), MultiAsset (..), PolicyID (..))
+import Cardano.Ledger.Mary.Value (MaryValue (..), MultiAsset (..), PolicyID (..))
 import Cardano.Ledger.Plutus (
   Data (..),
   hashData,
@@ -171,7 +171,7 @@ alonzoToConwaySpec = do
                 RequireAllOf [RequireSignature addr, RequireTimeExpire (slotNo + 100 + i)]
             scriptAsset scriptHash = do
               Positive amount <- arbitrary
-              pure (PolicyID scriptHash, fromList [(AssetName "Test Asset", amount)])
+              pure (PolicyID scriptHash, fromList [("Test Asset", amount)])
           timelockScriptHash0 <- timelockScriptHash 0
           timelockScriptHash1 <- timelockScriptHash 1
           timelockScriptHash2 <- timelockScriptHash 2

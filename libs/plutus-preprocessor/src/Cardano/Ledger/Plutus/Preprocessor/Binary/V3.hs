@@ -9,10 +9,10 @@
 
 module Cardano.Ledger.Plutus.Preprocessor.Binary.V3 where
 
-import Cardano.Ledger.Plutus.Language (PlutusBinary (..))
+import Cardano.Ledger.Plutus.Language (PlutusBinary)
+import Cardano.Ledger.Plutus.Preprocessor.Binary.Common (compiledCodeToPlutusBinary)
 import Cardano.Ledger.Plutus.Preprocessor.Source.V3
 import Language.Haskell.TH
-import qualified PlutusLedgerApi.V3 as PV3
 import qualified PlutusTx as P (compile)
 
 -- ==========================================================================
@@ -41,89 +41,89 @@ $ensureTreasuryReserveQ
 alwaysSucceedsNoDatumBytes :: (Q [Dec], PlutusBinary)
 alwaysSucceedsNoDatumBytes =
   ( alwaysSucceedsNoDatumQ
-  , PlutusBinary $ PV3.serialiseCompiledCode $$(P.compile [||alwaysSucceedsNoDatum||])
+  , compiledCodeToPlutusBinary $$(P.compile [||alwaysSucceedsNoDatum||])
   )
 
 alwaysSucceedsWithDatumBytes :: (Q [Dec], PlutusBinary)
 alwaysSucceedsWithDatumBytes =
   ( alwaysSucceedsWithDatumQ
-  , PlutusBinary $ PV3.serialiseCompiledCode $$(P.compile [||alwaysSucceedsWithDatum||])
+  , compiledCodeToPlutusBinary $$(P.compile [||alwaysSucceedsWithDatum||])
   )
 
 alwaysFailsNoDatumBytes :: (Q [Dec], PlutusBinary)
 alwaysFailsNoDatumBytes =
   ( alwaysFailsNoDatumQ
-  , PlutusBinary $ PV3.serialiseCompiledCode $$(P.compile [||alwaysFailsNoDatum||])
+  , compiledCodeToPlutusBinary $$(P.compile [||alwaysFailsNoDatum||])
   )
 
 alwaysFailsWithDatumBytes :: (Q [Dec], PlutusBinary)
 alwaysFailsWithDatumBytes =
   ( alwaysFailsWithDatumQ
-  , PlutusBinary $ PV3.serialiseCompiledCode $$(P.compile [||alwaysFailsWithDatum||])
+  , compiledCodeToPlutusBinary $$(P.compile [||alwaysFailsWithDatum||])
   )
 
 redeemerSameAsDatumBytes :: (Q [Dec], PlutusBinary)
 redeemerSameAsDatumBytes =
   ( redeemerSameAsDatumQ
-  , PlutusBinary $ PV3.serialiseCompiledCode $$(P.compile [||redeemerSameAsDatum||])
+  , compiledCodeToPlutusBinary $$(P.compile [||redeemerSameAsDatum||])
   )
 
 evenDatumBytes :: (Q [Dec], PlutusBinary)
 evenDatumBytes =
   ( evenDatumQ
-  , PlutusBinary $ PV3.serialiseCompiledCode $$(P.compile [||evenDatum||])
+  , compiledCodeToPlutusBinary $$(P.compile [||evenDatum||])
   )
 
 evenRedeemerNoDatumBytes :: (Q [Dec], PlutusBinary)
 evenRedeemerNoDatumBytes =
   ( evenRedeemerNoDatumQ
-  , PlutusBinary $ PV3.serialiseCompiledCode $$(P.compile [||evenRedeemerNoDatum||])
+  , compiledCodeToPlutusBinary $$(P.compile [||evenRedeemerNoDatum||])
   )
 
 evenRedeemerWithDatumBytes :: (Q [Dec], PlutusBinary)
 evenRedeemerWithDatumBytes =
   ( evenRedeemerWithDatumQ
-  , PlutusBinary $ PV3.serialiseCompiledCode $$(P.compile [||evenRedeemerWithDatum||])
+  , compiledCodeToPlutusBinary $$(P.compile [||evenRedeemerWithDatum||])
   )
 
 purposeIsWellformedNoDatumBytes :: (Q [Dec], PlutusBinary)
 purposeIsWellformedNoDatumBytes =
   ( purposeIsWellformedNoDatumQ
-  , PlutusBinary $ PV3.serialiseCompiledCode $$(P.compile [||purposeIsWellformedNoDatum||])
+  , compiledCodeToPlutusBinary $$(P.compile [||purposeIsWellformedNoDatum||])
   )
 
 purposeIsWellformedWithDatumBytes :: (Q [Dec], PlutusBinary)
 purposeIsWellformedWithDatumBytes =
   ( purposeIsWellformedWithDatumQ
-  , PlutusBinary $ PV3.serialiseCompiledCode $$(P.compile [||purposeIsWellformedWithDatum||])
+  , compiledCodeToPlutusBinary $$(P.compile [||purposeIsWellformedWithDatum||])
   )
 
 datumIsWellformedBytes :: (Q [Dec], PlutusBinary)
 datumIsWellformedBytes =
   ( datumIsWellformedQ
-  , PlutusBinary $ PV3.serialiseCompiledCode $$(P.compile [||datumIsWellformed||])
+  , compiledCodeToPlutusBinary $$(P.compile [||datumIsWellformed||])
   )
 
 inputsOutputsAreNotEmptyNoDatumBytes :: (Q [Dec], PlutusBinary)
 inputsOutputsAreNotEmptyNoDatumBytes =
   ( inputsOutputsAreNotEmptyNoDatumQ
-  , PlutusBinary $ PV3.serialiseCompiledCode $$(P.compile [||inputsOutputsAreNotEmptyNoDatum||])
+  , compiledCodeToPlutusBinary $$(P.compile [||inputsOutputsAreNotEmptyNoDatum||])
   )
 
 inputsOutputsAreNotEmptyWithDatumBytes :: (Q [Dec], PlutusBinary)
 inputsOutputsAreNotEmptyWithDatumBytes =
   ( inputsOutputsAreNotEmptyWithDatumQ
-  , PlutusBinary $ PV3.serialiseCompiledCode $$(P.compile [||inputsOutputsAreNotEmptyWithDatum||])
+  , compiledCodeToPlutusBinary $$(P.compile [||inputsOutputsAreNotEmptyWithDatum||])
   )
 
 inputsOverlapsWithRefInputsBytes :: (Q [Dec], PlutusBinary)
 inputsOverlapsWithRefInputsBytes =
   ( inputsOverlapsWithRefInputsQ
-  , PlutusBinary $ PV3.serialiseCompiledCode $$(P.compile [||inputsOverlapsWithRefInputs||])
+  , compiledCodeToPlutusBinary $$(P.compile [||inputsOverlapsWithRefInputs||])
   )
 
 ensureTreasuryReserveBytes :: (Q [Dec], PlutusBinary)
 ensureTreasuryReserveBytes =
   ( ensureTreasuryReserveQ
-  , PlutusBinary $ PV3.serialiseCompiledCode $$(P.compile [||ensureTreasuryReserve||])
+  , compiledCodeToPlutusBinary $$(P.compile [||ensureTreasuryReserve||])
   )

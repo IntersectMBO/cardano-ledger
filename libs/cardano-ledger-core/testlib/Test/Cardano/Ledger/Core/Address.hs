@@ -15,6 +15,7 @@ module Test.Cardano.Ledger.Core.Address (
   decompactAddrOldLazy,
 ) where
 
+import Cardano.Base.Bytes (byteArrayToShortByteString)
 import qualified Cardano.Crypto.Hash.Class as Hash
 import Cardano.Ledger.Address (
   BootstrapAddress (BootstrapAddress),
@@ -306,7 +307,8 @@ getShortShortAddr = do
 -- | This is an old decompacter that didn't guard against random junk at the end.
 decompactAddrOld :: CompactAddr -> Addr
 decompactAddrOld cAddr =
-  snd . unwrap "CompactAddr" $ runGetShort getShortShortAddr 0 (unCompactAddr cAddr)
+  snd . unwrap "CompactAddr" $
+    runGetShort getShortShortAddr 0 (byteArrayToShortByteString (unCompactAddr cAddr))
   where
     -- The reason failure is impossible here is that the only way to call this code
     -- is using a CompactAddr, which can only be constructed using compactAddr.
@@ -322,7 +324,7 @@ decompactAddrOldLazy cAddr =
     then AddrBootstrap $ run "byron address" 0 bytes getShortBootstrapAddress
     else Addr addrNetId paycred stakecred
   where
-    bytes = unCompactAddr cAddr
+    bytes = byteArrayToShortByteString (unCompactAddr cAddr)
     run :: forall a. Text -> Int -> ShortByteString -> GetShort a -> a
     run name i sbs g = snd . unwrap name $ runGetShort g i sbs
     -- The reason failure is impossible here is that the only way to call this code

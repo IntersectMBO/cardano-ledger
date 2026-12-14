@@ -34,6 +34,7 @@ module Cardano.Ledger.Plutus.Evaluate (
   explainPlutusEvaluationError,
 ) where
 
+import Cardano.Base.Bytes (byteArrayFromByteString)
 import Cardano.Ledger.Binary (
   DecCBOR (..),
   EncCBOR (..),
@@ -72,7 +73,6 @@ import Data.ByteString (ByteString)
 import qualified Data.ByteString.Base16 as B16
 import qualified Data.ByteString.Base64 as B64
 import qualified Data.ByteString.Char8 as BSC
-import qualified Data.ByteString.Short as SBS
 import qualified Data.ByteString.UTF8 as BSU
 import Data.Either (fromRight)
 import Data.Functor ((<&>))
@@ -323,7 +323,8 @@ overrideContext PlutusWithContext {..} PlutusDebugOverrides {..} =
       case pdoScript of
         Nothing -> pwcScript
         Just hexScript ->
-          case Plutus . PlutusBinary . SBS.toShort <$> B16.decode (BSC.filter (/= '\n') hexScript) of
+          case Plutus . PlutusBinary . byteArrayFromByteString
+            <$> B16.decode (BSC.filter (/= '\n') hexScript) of
             Left err -> error $ "Failed hex decoding of the custom script: " <> err
             Right script -> decodePlutusRunnable overrideProtocolVersion script
 

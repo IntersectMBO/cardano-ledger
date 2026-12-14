@@ -12,6 +12,7 @@
 
 module Test.Cardano.Ledger.Dijkstra.TxInfoSpec (spec) where
 
+import Cardano.Base.Bytes (byteArrayToByteString)
 import Cardano.Ledger.Allegra.Scripts (invalidBeforeL, invalidHereAfterL)
 import Cardano.Ledger.Alonzo.Plutus.Context (
   ContextError,
@@ -114,7 +115,6 @@ import qualified Cardano.Ledger.Val as Val
 import Control.Exception (evaluate)
 import Control.Monad (forM, zipWithM)
 import Control.Monad.Trans.Fail.String (errorFail)
-import qualified Data.ByteString.Short as SBS
 import Data.Either (isRight)
 import Data.Foldable (toList)
 import qualified Data.List as List
@@ -310,7 +310,7 @@ spec = describe "TxInfo" $ do
                     PV4.unsafeFromList
                       [
                         ( PV4.CurrencySymbol $ PV4.getScriptHash $ transScriptHash policyHash
-                        , PV4.unsafeFromList [(PV4.TokenName $ PV4.toBuiltin $ SBS.fromShort assetNameBs, 1)]
+                        , PV4.unsafeFromList [(PV4.TokenName $ PV4.toBuiltin $ byteArrayToByteString assetNameBs, 1)]
                         )
                       ]
               , PV4.txInfoTxCerts =

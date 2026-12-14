@@ -48,6 +48,7 @@ module Cardano.Ledger.Alonzo.Plutus.TxInfo (
   toLegacyPlutusArgs,
 ) where
 
+import Cardano.Base.Bytes (byteArrayToByteString)
 import Cardano.Crypto.Hash.Class (hashToBytes)
 import Cardano.Ledger.Alonzo.Core
 import Cardano.Ledger.Alonzo.Era (AlonzoEra)
@@ -88,7 +89,6 @@ import Control.Arrow (left)
 import Control.DeepSeq (NFData)
 import Control.Monad (forM, guard)
 import Data.Aeson (ToJSON (..), (.=), pattern String)
-import Data.ByteString.Short as SBS (fromShort)
 import Data.Foldable as F (Foldable (..))
 import qualified Data.Map.Strict as Map
 import Data.Maybe (catMaybes, isNothing, mapMaybe)
@@ -394,7 +394,7 @@ transPolicyID :: PolicyID -> PV1.CurrencySymbol
 transPolicyID (PolicyID (ScriptHash x)) = PV1.CurrencySymbol (PV1.toBuiltin (hashToBytes x))
 
 transAssetName :: AssetName -> PV1.TokenName
-transAssetName (AssetName bs) = PV1.TokenName (PV1.toBuiltin (SBS.fromShort bs))
+transAssetName (AssetName ba) = PV1.TokenName (PV1.toBuiltin (byteArrayToByteString ba))
 
 transMultiAsset :: MultiAsset -> PV1.Value
 transMultiAsset (MultiAsset m) = PV1.Value (toAssocMap transPolicyID (toAssocMap transAssetName id) m)

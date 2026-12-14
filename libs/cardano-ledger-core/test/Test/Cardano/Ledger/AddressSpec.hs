@@ -10,7 +10,7 @@
 
 module Test.Cardano.Ledger.AddressSpec (spec) where
 
-import Cardano.Base.Bytes (byteArrayFromByteString)
+import Cardano.Base.Bytes (byteArrayFromByteString, byteArrayToByteString)
 import qualified Cardano.Chain.Common as Byron
 import qualified Cardano.Crypto.Hash.Class as Hash
 import Cardano.Ledger.Address
@@ -29,7 +29,6 @@ import Data.Bits
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Base16 as B16
 import qualified Data.ByteString.Lazy as BSL
-import qualified Data.ByteString.Short as SBS
 import Data.Either
 import Data.Maybe (isNothing)
 import Data.Proxy
@@ -183,14 +182,13 @@ propCompactAddrRoundTrip addr =
 
 propCompactSerializationAgree :: Addr -> Property
 propCompactSerializationAgree addr =
-  let sbs = unCompactAddr $ compactAddr addr
-   in sbs === SBS.toShort (serialiseAddr addr)
+  let ba = unCompactAddr $ compactAddr addr
+   in ba === byteArrayFromByteString (serialiseAddr addr)
 
 propDecompactErrors :: Addr -> Gen Property
 propDecompactErrors addr = do
-  let sbs = unCompactAddr $ compactAddr addr
-      hashLen = fromIntegral $ Hash.hashSize (Proxy :: Proxy ADDRHASH)
-      bs = SBS.fromShort sbs
+  let hashLen = fromIntegral $ Hash.hashSize (Proxy :: Proxy ADDRHASH)
+      bs = byteArrayToByteString $ unCompactAddr $ compactAddr addr
       flipHeaderBit b =
         case BS.uncons bs of
           Just (h, bsTail) -> BS.cons (complementBit h b) bsTail
