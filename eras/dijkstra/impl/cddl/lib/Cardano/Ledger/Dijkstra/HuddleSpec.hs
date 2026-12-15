@@ -31,13 +31,14 @@ module Cardano.Ledger.Dijkstra.HuddleSpec (
   dijkstraRedeemerTagRule,
   auxiliaryDataMapRule,
   ebReferencesRule,
-  nonemptyOMap,
+  nonemptySizedOMap,
 ) where
 
 import Cardano.Crypto.Leios (leiosSignatureSize, leiosSignatureToBytes)
 import Cardano.Ledger.Binary (maxLeiosCertSignersBytes, rawEncodeFixedSized)
 import Cardano.Ledger.Conway.HuddleSpec hiding (poolParamsGroup)
 import Cardano.Ledger.Dijkstra (DijkstraEra)
+import Cardano.Ledger.Dijkstra.BlockBody (maxTxsPerBlock)
 import Cardano.Ledger.Huddle.Gen (
   CBORGen,
   MonadGen (choose, liftGen),
@@ -100,7 +101,7 @@ dijkstraCDDL =
 ebReferencesRule ::
   forall era.
   ( HuddleRule "hash32" era
-  , HuddleRule2 "nonempty_omap" era
+  , HuddleRule2 "nonempty_omap_sized16" era
   ) =>
   Proxy "eb_references" ->
   Proxy era ->
@@ -110,22 +111,26 @@ ebReferencesRule pname p =
     [str| Transaction hash to transaction size in bytes, where the size is that of
         | the transaction as encoded in a block body, including the is_valid flag.
         | This is one byte more than the size the transaction fee is based on.
+        | The order of entries is significant and must be preserved.
+        | Duplicate transaction hashes are not allowed.
         |]
     $ pname
-      =.= huddleRule2 @"nonempty_omap" p (huddleRule @"hash32" p) (VUInt `sized` (4 :: Word64))
+      =.= huddleRule2 @"nonempty_omap_sized16" p (huddleRule @"hash32" p) (VUInt `sized` (4 :: Word64))
 
-nonemptyOMap :: (IsType0 k, IsType0 v) => Proxy "nonempty_omap" -> k -> v -> GRuleCall
-nonemptyOMap pname = binding2 $ \k v ->
+nonemptySizedOMap ::
+  (KnownSymbol name, IsType0 k, IsType0 v) => Word64 -> Proxy name -> k -> v -> GRuleCall
+nonemptySizedOMap maxEntries pname = binding2 $ \k v ->
   comment
     [str| A non-empty map in which the order of entries is significant
         | and must be preserved. Duplicate keys are not allowed.
+        | It also bounds the number of entries.
         |]
     . withCBORGen (generator k v)
     . withValidator (validator k v)
-    $ pname =.= mp [1 <+ asKey k ==> v]
+    $ pname =.= mp [1 <+ asKey k ==> v +> maxEntries]
   where
     generator kRef vRef = do
-      n <- liftAntiGen . Gen.sized $ \sz -> antiChoose (1, max 1 sz) (0, 0)
+      n <- liftAntiGen . Gen.sized $ \sz -> antiChoose (1, max 1 $ min (fromIntegral maxEntries) sz) (0, 0)
       let genTerm ref = scale (`div` (n + 1)) $ unwrapSingleOrError <$> generateFromGRef ref
       uniqueKeys <- nubOrd <$> replicateM n (genTerm kRef)
       -- random keys rarely collide, so when zapping we repeat the first key to
@@ -137,6 +142,9 @@ nonemptyOMap pname = binding2 $ \k v ->
     validator kRef vRef term = do
       entries <- unwrapSingle term >>= validateMapTerm
       when (null entries) $ fail "empty map"
+      when (length entries > fromIntegral maxEntries) $
+        fail $
+          "more than " <> show maxEntries <> " entries"
       unless (length entries == length (nubOrd (map fst entries))) $
         fail "duplicate keys"
       traverse_ (validateFromGRef kRef . fst) entries
@@ -1183,7 +1191,7 @@ instance HuddleRule "block_body" DijkstraEra where
     withCBORGen blockBodyGen $
       pname
         =.= arr
-          [ "transactions" ==> arr [0 <+ a (huddleRule @"block_transaction" era)]
+          [ "transactions" ==> arr [0 <+ a (huddleRule @"block_transaction" era) +> fromIntegral maxTxsPerBlock]
           , "leios_certificate" ==> huddleRule @"leios_certificate" era / VNil
           , "peras_certificate" ==> huddleRule @"peras_certificate" era / VNil
           ]
@@ -1347,8 +1355,8 @@ instance HuddleRule1 "nonempty_set" DijkstraEra where
 instance HuddleRule1 "nonempty_oset" DijkstraEra where
   huddleRule1Named pname _ = maybeTaggedNonemptyOset pname
 
-instance HuddleRule2 "nonempty_omap" DijkstraEra where
-  huddleRule2Named pname _ = nonemptyOMap pname
+instance HuddleRule2 "nonempty_omap_sized16" DijkstraEra where
+  huddleRule2Named pname _ = nonemptySizedOMap (fromIntegral maxTxsPerBlock) pname
 
 instance HuddleRule1 "multiasset" DijkstraEra where
   huddleRule1Named = dijkstraMultiasset

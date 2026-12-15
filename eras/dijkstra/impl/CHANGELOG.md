@@ -124,9 +124,9 @@
 
 ### `cddl`
 
+* Limit the number of transactions in the `block_body` rule to `maxTxsPerBlock`
 * Change the `bls_key` rule to uncompressed points: `bls_pubkey` is now 192 bytes and `bls_possession_proof` 96 bytes
-* Add the `nonempty_omap` generic rule, with `nonemptyOMap` and a `HuddleRule2 "nonempty_omap"` instance
-* Add the `eb_references` rule, a `nonempty_omap` from transaction hash to transaction size
+* Add the `eb_references` rule, a `nonempty_omap_sized16` from transaction hash to transaction size
 
 ### `testlib`
 
