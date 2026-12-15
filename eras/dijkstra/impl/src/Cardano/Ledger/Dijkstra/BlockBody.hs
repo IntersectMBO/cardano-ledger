@@ -5,6 +5,8 @@ module Cardano.Ledger.Dijkstra.BlockBody (
   PerasCert (..),
   PerasKey (..),
   validatePerasCert,
+  maxTxsPerBlock,
+  guardMaxTxsPerBlock,
 ) where
 
 import Cardano.Ledger.Dijkstra.BlockBody.Internal

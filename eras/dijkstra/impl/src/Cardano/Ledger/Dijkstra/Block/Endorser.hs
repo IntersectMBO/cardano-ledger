@@ -25,9 +25,15 @@ module Cardano.Ledger.Dijkstra.Block.Endorser (
   pattern EbReferences,
 ) where
 
-import Cardano.Ledger.Binary (Annotator, DecCBOR (..), EncCBOR, ToCBOR)
+import Cardano.Ledger.Binary (
+  Annotator,
+  DecCBOR (..),
+  EncCBOR,
+  ToCBOR,
+ )
 import Cardano.Ledger.Block (neededTxIns)
 import Cardano.Ledger.Core (EraTx, TopTx, Tx)
+import Cardano.Ledger.Dijkstra.BlockBody (guardMaxTxsPerBlock)
 import Cardano.Ledger.Dijkstra.Era (DijkstraEra)
 import Cardano.Ledger.Dijkstra.Tx ()
 import Cardano.Ledger.Hashes (
@@ -69,6 +75,7 @@ newtype DijkstraEbReferencesRaw era = DijkstraEbReferencesRaw
 instance Typeable era => DecCBOR (DijkstraEbReferencesRaw era) where
   decCBOR = do
     refs <- decCBOR
+    guardMaxTxsPerBlock refs
     DijkstraEbReferencesRaw refs <$ when (null refs) (fail "Empty EbReferences are not allowed")
 
 instance Typeable era => DecCBOR (Annotator (DijkstraEbReferencesRaw era)) where
