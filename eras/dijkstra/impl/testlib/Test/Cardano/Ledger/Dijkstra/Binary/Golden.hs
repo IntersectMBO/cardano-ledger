@@ -28,6 +28,8 @@ import qualified Cardano.Ledger.Binary as Binary
 import qualified Cardano.Ledger.Binary.Plain as Plain
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Credential (Credential (..))
+import Cardano.Ledger.Dijkstra.Block.Endorser (EraEndorserBlock (..))
+import Cardano.Ledger.Dijkstra.BlockBody (maxTxsPerBlock)
 import Cardano.Ledger.Dijkstra.Core
 import Cardano.Ledger.Dijkstra.Tx (DijkstraTopTx)
 import Cardano.Ledger.Keys (WitVKey (..))
@@ -43,6 +45,7 @@ import qualified Data.OSet.Strict as OSet
 import qualified Data.Sequence.Strict as SSeq
 import qualified Data.Set as Set
 import Data.Typeable (Typeable)
+import Data.Word (Word32)
 import Lens.Micro
 import Test.Cardano.Ledger.Alonzo.Arbitrary (alwaysSucceedsLang)
 import Test.Cardano.Ledger.Binary.Plain.Golden (Enc (..))
@@ -81,6 +84,8 @@ spec = describe "Golden" . forEachEraVersion @era $ \version -> do
     goldenIsPhase2ValidFlag @era
   describe "Block transactions" $ do
     goldenBlockTransaction @era
+  describe "Transaction count limit" $ do
+    goldenTxCountLimit @era
 
 goldenGuards :: forall era. DijkstraEraTest era => Version -> Spec
 goldenGuards version = describe "Guards" $ do
@@ -106,10 +111,6 @@ goldenGuards version = describe "Guards" $ do
         tagForms =
           [ ("Untagged", id)
           , ("Tagged", \value -> Em [E $ TkTag 258, value])
-          ]
-        listForms =
-          [ ("Definite", \values -> Em [E $ TkListLen $ fromIntegral $ length values, Em values])
-          , ("Indefinite", \values -> Em [E TkListBegin, Em values, E TkBreak])
           ]
         elementForms =
           [ ("Legacy key hashes", Ev version keyHash)
@@ -140,10 +141,23 @@ goldenGuards version = describe "Guards" $ do
                     decodeEnc @(TxBody l era) version (txBodyEnc $ Just $ tag $ list [element, element])
                       `shouldSatisfy` isFailureWith
                         "Final number of elements: 1 does not match the total count that was decoded: 2"
-    isFailureWith :: String -> Either DecoderError a -> Bool
-    isFailureWith expected (Left (DecoderErrorDeserialiseFailure _ (DeserialiseFailure _ message))) =
-      expected `isSuffixOf` message
-    isFailureWith _ _ = False
+
+listForms :: [(String, [Enc] -> Enc)]
+listForms =
+  [ ("Definite", \values -> Em [E $ TkListLen $ fromIntegral $ length values, Em values])
+  , ("Indefinite", \values -> Em [E TkListBegin, Em values, E TkBreak])
+  ]
+
+mapForms :: [(String, [Enc] -> Enc)]
+mapForms =
+  [ ("Definite", \entries -> Em [E $ TkMapLen $ fromIntegral $ length entries, Em entries])
+  , ("Indefinite", \entries -> Em [E TkMapBegin, Em entries, E TkBreak])
+  ]
+
+isFailureWith :: String -> Either DecoderError a -> Bool
+isFailureWith expected (Left (DecoderErrorDeserialiseFailure _ (DeserialiseFailure _ message))) =
+  expected `isSuffixOf` message
+isFailureWith _ _ = False
 
 goldenEmptyFields :: forall era. DijkstraEraTest era => Version -> Spec
 goldenEmptyFields version =
@@ -591,3 +605,58 @@ goldenBlockTransaction = do
         , Em [E @Int 1, Ev version $ [] @(TxOut era)]
         , Em [E @Int 2, E $ Coin 0]
         ]
+
+goldenTxCountLimit :: forall era. DijkstraEraTest era => Spec
+goldenTxCountLimit = do
+  describe "BlockBody" $ do
+    forM_ listForms $ \(listName, list) ->
+      describe listName $ do
+        it "A block body with the maximum number of transactions decodes as expected" $ do
+          blockBody <- expectRight $ decodeEnc @(BlockBody era) version $ blockBodyEnc list maxTxsPerBlock
+          length (blockBody ^. txSeqBlockBodyL) `shouldBe` maxTxsPerBlock
+        it "A block body with more than the maximum number of transactions is rejected" $
+          decodeEnc @(BlockBody era) version (blockBodyEnc list $ maxTxsPerBlock + 1)
+            `shouldSatisfy` isFailureWith tooManyTxsMessage
+  describe "EbReferences" $ do
+    forM_ mapForms $ \(mapName, omap) ->
+      describe mapName $ do
+        it "References with the maximum number of transactions decode as expected" $ do
+          ebReferences <-
+            expectRight $ decodeEnc @(EbReferences era) version $ omap $ ebReferenceEntries maxTxsPerBlock
+          length (ebReferences ^. txRefsEbReferencesG) `shouldBe` maxTxsPerBlock
+        it "References with more than the maximum number of transactions are rejected" $
+          decodeEnc @(EbReferences era) version (omap $ ebReferenceEntries $ maxTxsPerBlock + 1)
+            `shouldSatisfy` isFailureWith tooManyTxsMessage
+        it "Empty references are rejected" $
+          decodeEnc @(EbReferences era) version (omap [])
+            `shouldSatisfy` isFailureWith "Empty EbReferences are not allowed"
+        it "References with a duplicate transaction are rejected" $
+          decodeEnc @(EbReferences era) version (omap $ ebReferenceEntries 1 <> ebReferenceEntries 1)
+            `shouldSatisfy` isFailureWith duplicateTxMessage
+  where
+    version = eraProtVerLow @era
+    tooManyTxsMessage =
+      "Number of transactions " <> show (maxTxsPerBlock + 1) <> " exceeded " <> show maxTxsPerBlock
+    duplicateTxMessage = "Final number of elements: 1 does not match the total count that was decoded: 2"
+    blockBodyEnc list numTxs =
+      mconcat
+        [ E $ TkListLen 3
+        , list $ replicate numTxs txInBlockEnc
+        , E TkNull
+        , E TkNull
+        ]
+    txInBlockEnc =
+      mconcat
+        [ E $ TkListLen 4
+        , E $ TkMapLen 3
+        , Em [E @Int 0, Ev version $ Set.empty @TxIn]
+        , Em [E @Int 1, Ev version $ [] @(TxOut era)]
+        , Em [E @Int 2, E $ Coin 0]
+        , E $ TkMapLen 0
+        , E TkNull
+        , E $ TkBool True
+        ]
+    ebReferenceEntries numTxs =
+      [ Em [Ev version $ mkDummySafeHash @EraIndependentTx txIndex, E @Word32 1]
+      | txIndex <- [1 .. numTxs]
+      ]

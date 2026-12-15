@@ -27,6 +27,7 @@ import Cardano.Ledger.Dijkstra.Block.Endorser (DijkstraEbReferences (MkDijkstraE
 import Cardano.Ledger.Dijkstra.BlockBody.Internal (
   DijkstraBlockBody (..),
   DijkstraBlockBodyRaw (..),
+  guardMaxTxsPerBlock,
  )
 import Cardano.Ledger.Dijkstra.Core
 import Cardano.Ledger.Dijkstra.Scripts
@@ -40,7 +41,7 @@ import Cardano.Ledger.Dijkstra.TxBody
 import Cardano.Ledger.MemoBytes (decodeMemoized, mkMemoizedEra)
 import Cardano.Ledger.MempoolTx.Internal (MempoolTx (..))
 import Control.Monad (when)
-import Data.Coerce (coerce)
+import Data.Coerce (Coercible, coerce)
 import qualified Data.Map.Strict as Map
 import qualified Data.OMap.Strict as OMap
 import qualified Data.OSet.Strict as OSet
@@ -240,7 +241,10 @@ decodeDijkstraTopTxInMempool =
         , isPhase2ValidFlagSupplied
         )
 
-decodeDijkstraTopTxInBlock :: Decoder s (DijkstraTx TopTx DijkstraEra)
+decodeDijkstraTopTxInBlock ::
+  forall era s.
+  (DecCBOR (TxBody TopTx era), DecCBOR (TxWits era), DecCBOR (TxAuxData era)) =>
+  Decoder s (DijkstraTx TopTx era)
 decodeDijkstraTopTxInBlock =
   fmap (DijkstraTopTx . MkDijkstraTopTx) . decodeMemoized $
     decodeRecordNamed "DijkstraTx" (const 4) $ do
@@ -250,9 +254,18 @@ decodeDijkstraTopTxInBlock =
       isPhase2Valid <- decCBOR
       pure $ DijkstraTopTxRaw body wits isPhase2Valid aux
 
-instance DecCBOR (DijkstraBlockBodyRaw DijkstraEra) where
+instance
+  ( Era era
+  , DecCBOR (TxBody TopTx era)
+  , DecCBOR (TxWits era)
+  , DecCBOR (TxAuxData era)
+  , Coercible (DijkstraTx TopTx era) (Tx TopTx era)
+  ) =>
+  DecCBOR (DijkstraBlockBodyRaw era)
+  where
   decCBOR = decodeRecordNamed "DijkstraBlockBodyRaw" (const 3) $ do
-    txs <- decodeSeq decodeDijkstraTopTxInBlock
+    txs <- decodeSeq $ decodeDijkstraTopTxInBlock @era
+    guardMaxTxsPerBlock txs
     mbLeiosCert <- decodeNullStrictMaybe decCBOR
     mbPerasCert <- decodeNullStrictMaybe decCBOR
     pure $ DijkstraBlockBodyRaw (StrictSeq.forceToStrict (coerce <$> txs)) mbLeiosCert mbPerasCert
