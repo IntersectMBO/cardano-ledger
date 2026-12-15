@@ -2,6 +2,7 @@
 
 ## 1.16.0.0
 
+* Add `QueryResultBlsKeyState` and change the type of `qrspsBlsKeyState` to use it
 * Change the type of `qripsBls` in `QueryResultIndividualPoolStake`
   from `StrictMaybe BlsKey` to `StrictMaybe (LeiosVerificationKey ProvenPossession)`
 * Include sub-transaction outputs in `producedTxOuts` for successful Dijkstra batches.

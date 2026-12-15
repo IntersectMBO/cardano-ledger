@@ -20,6 +20,7 @@ import Cardano.Ledger.Api.State.Query (
   HotCredAuthStatus (..),
   MemberStatus (..),
   NextEpochChange (..),
+  QueryResultBlsKeyState (..),
   QueryResultStakePoolState (..),
   queryCommitteeMembersState,
   queryDRepDelegations,
@@ -39,7 +40,7 @@ import Cardano.Ledger.Core
 import Cardano.Ledger.Credential (Credential (KeyHashObj))
 import Cardano.Ledger.DRep
 import Cardano.Ledger.Shelley.LedgerState
-import Cardano.Ledger.State (BlsKey (..), BlsKeyState (..), StakePoolParams (..))
+import Cardano.Ledger.State (BlsKey (..), StakePoolParams (..))
 import qualified Data.Map.Strict as Map
 import Data.Proxy
 import qualified Data.Set as Set
@@ -505,7 +506,7 @@ stakePoolStateSpec = withImpInitEachEraVersion (Proxy @era) $
       let registeredStakePoolState =
             QueryResultStakePoolState
               { qrspsVrf = sppVrf stakePoolParams
-              , qrspsBlsKey = SJust $ BlsKeyState verificationKey currentEpochNo
+              , qrspsBlsKeyState = SJust $ QueryResultBlsKeyState verificationKey currentEpochNo
               , qrspsPledge = sppPledge stakePoolParams
               , qrspsCost = sppCost stakePoolParams
               , qrspsMargin = sppMargin stakePoolParams

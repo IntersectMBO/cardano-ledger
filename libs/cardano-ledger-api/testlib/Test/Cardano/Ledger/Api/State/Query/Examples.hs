@@ -62,6 +62,7 @@ import Cardano.Ledger.Api.State.Query (
   MemberStatus (..),
   NextEpochChange (..),
   QueryPoolStateResult (..),
+  QueryResultBlsKeyState (..),
   QueryResultLeiosCommittee (..),
   QueryResultPoolDistr,
   QueryResultStakePoolState (..),
@@ -87,7 +88,6 @@ import Cardano.Ledger.Hashes (SafeHash)
 import Cardano.Ledger.Keys (KeyHash, KeyRole (..), VRFVerKeyHash (..))
 import Cardano.Ledger.State (
   BlsKey (..),
-  BlsKeyState (..),
   ChainAccountState (..),
   FuturePParams (..),
   IndividualPoolStake (..),
@@ -98,6 +98,7 @@ import Cardano.Ledger.State (
  )
 import Cardano.Ledger.TxIn (TxId (..))
 import Data.Default (def)
+import Data.Functor ((<&>))
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromJust)
@@ -554,13 +555,19 @@ queryStakePoolStateExamples =
         , sppPledge = Coin 100_000_000_000
         , sppCost = Coin 170_000_000
         }
+    blsKeyResult =
+      verificationKey <&> \vk ->
+        QueryResultBlsKeyState
+          { qrbksKey = vk
+          , qrbksRegisteredIn = EpochNo 200
+          }
     stakePoolStates =
       Map.fromList
         [
           ( sppId stakePoolParams
           , QueryResultStakePoolState
               { qrspsVrf = sppVrf stakePoolParams
-              , qrspsBlsKey = (`BlsKeyState` EpochNo 200) <$> verificationKey
+              , qrspsBlsKeyState = blsKeyResult
               , qrspsPledge = sppPledge stakePoolParams
               , qrspsCost = sppCost stakePoolParams
               , qrspsMargin = sppMargin stakePoolParams
@@ -581,7 +588,7 @@ queryStakePoolStateExamples =
           ( mkKeyHash 99
           , QueryResultStakePoolState
               { qrspsVrf = VRFVerKeyHash $ mkDummyHash (99 :: Int)
-              , qrspsBlsKey = SNothing
+              , qrspsBlsKeyState = SNothing
               , qrspsPledge = Coin 50_000_000_000
               , qrspsCost = Coin 170_000_000
               , qrspsMargin = unsafeBoundRational (1 % 100)

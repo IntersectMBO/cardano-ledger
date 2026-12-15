@@ -78,6 +78,7 @@ module Cardano.Ledger.Api.State.Query (
   -- * @GetStakePoolState@
   queryStakePoolState,
   QueryResultStakePoolState (..),
+  QueryResultBlsKeyState (..),
 
   -- * @GetPoolDistr2@
   querySetSnapshotStakePoolDistr,
@@ -545,12 +546,9 @@ queryPoolParameters network nes poolKeys =
    in Map.mapWithKey (stakePoolStateToStakePoolParams network) $ Map.restrictKeys pools poolKeys
 
 -- | State of a registered stake pool, as reported by `queryStakePoolState`.
---
--- NOTE: `BlsKeyState` is assumed to be a stable type here, because its CBOR
--- and JSON encodings are part of the encodings of this stable type.
 data QueryResultStakePoolState era = QueryResultStakePoolState
   { qrspsVrf :: !(VRFVerKeyHash StakePoolVRF)
-  , qrspsBlsKey :: !(StrictMaybe BlsKeyState)
+  , qrspsBlsKeyState :: !(StrictMaybe QueryResultBlsKeyState)
   , qrspsPledge :: !Coin
   , qrspsCost :: !Coin
   , qrspsMargin :: !UnitInterval
@@ -572,7 +570,7 @@ instance EncCBOR (QueryResultStakePoolState era) where
     let QueryResultStakePoolState {..} = x
      in encodeListLen 14
           <> encCBOR qrspsVrf
-          <> encodeNullStrictMaybe encCBOR qrspsBlsKey
+          <> encodeNullStrictMaybe encCBOR qrspsBlsKeyState
           <> encCBOR qrspsPledge
           <> encCBOR qrspsCost
           <> encCBOR qrspsMargin
@@ -609,7 +607,7 @@ instance ToKeyValuePairs (QueryResultStakePoolState era) where
   toKeyValuePairs x@(QueryResultStakePoolState _ _ _ _ _ _ _ _ _ _ _ _ _ _) =
     let QueryResultStakePoolState {..} = x
      in [ "vrf" .= qrspsVrf
-        , "blsKey" .= qrspsBlsKey
+        , "blsKey" .= qrspsBlsKeyState
         , "pledge" .= qrspsPledge
         , "cost" .= qrspsCost
         , "margin" .= qrspsMargin
@@ -622,6 +620,34 @@ instance ToKeyValuePairs (QueryResultStakePoolState era) where
         , "delegators" .= qrspsDelegators
         , "retiring" .= qrspsRetiring
         , "futureStakePoolParams" .= qrspsFutureStakePoolParams
+        ]
+
+data QueryResultBlsKeyState = QueryResultBlsKeyState
+  { qrbksKey :: !(LeiosVerificationKey ProvenPossession)
+  , qrbksRegisteredIn :: !EpochNo
+  }
+  deriving (Eq, Show, Generic)
+  deriving (ToJSON) via KeyValuePairs QueryResultBlsKeyState
+
+instance EncCBOR QueryResultBlsKeyState where
+  encCBOR x@(QueryResultBlsKeyState _ _) =
+    let QueryResultBlsKeyState {..} = x
+     in encodeListLen 2
+          <> encCBOR qrbksKey
+          <> encCBOR qrbksRegisteredIn
+
+instance DecCBOR QueryResultBlsKeyState where
+  decCBOR =
+    decodeRecordNamed "QueryResultBlsKeyState" (const 2) $
+      QueryResultBlsKeyState
+        <$> decCBOR
+        <*> decCBOR
+
+instance ToKeyValuePairs QueryResultBlsKeyState where
+  toKeyValuePairs x@(QueryResultBlsKeyState _ _) =
+    let QueryResultBlsKeyState {..} = x
+     in [ "key" .= qrbksKey
+        , "registeredIn" .= qrbksRegisteredIn
         ]
 
 -- | Query the state of all registered stake pools, or only of the requested ones when
@@ -639,10 +665,15 @@ queryStakePoolState nes mPoolKeys includeDelegators =
   where
     pState = nes ^. nesEsL . esLStateL . lsCertStateL . certPStateL
     stakePools = psStakePools pState
+    mkQueryResultBlsKeyState BlsKeyState {..} =
+      QueryResultBlsKeyState
+        { qrbksKey = bksKey
+        , qrbksRegisteredIn = bksRegisteredIn
+        }
     toQueryResultStakePoolState poolId stakePoolState =
       QueryResultStakePoolState
         { qrspsVrf = spsVrf stakePoolState
-        , qrspsBlsKey = spsBlsKey stakePoolState
+        , qrspsBlsKeyState = spsBlsKey stakePoolState <&> mkQueryResultBlsKeyState
         , qrspsPledge = spsPledge stakePoolState
         , qrspsCost = spsCost stakePoolState
         , qrspsMargin = spsMargin stakePoolState
