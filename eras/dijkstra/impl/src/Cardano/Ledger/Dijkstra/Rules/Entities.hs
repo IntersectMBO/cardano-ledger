@@ -387,7 +387,7 @@ validateWithdrawalsAgainstOriginalAccounts stAnnTx network originalAccounts = do
 
 -- | Checks that withdrawals satisfy these conditions against the current Accounts:
 -- 1) top-tx withdrawal account addresses must be registered
--- 2) legacy mode: for each account, the top-tx withdrawal must exactly drain the current balance
+-- 2) legacy mode: for each account, the top-tx withdrawal must be zero or exactly drain the current balance
 validateWithdrawalsAgainstCurrentAccounts ::
   ( EraAccounts era
   , DijkstraEraUTxO era
@@ -402,13 +402,16 @@ validateWithdrawalsAgainstCurrentAccounts stAnnTx network accounts = do
     legacyMode = stAnnTx ^. plutusLegacyModeStAnnTxG
     topTxWithdrawals = tx ^. bodyTxL . withdrawalsTxBodyL
   -- Top-tx withdrawals must exist in current Accounts.
-  -- In legacy mode, they must drain the account.
+  -- In legacy mode, they must be zero or drain the account.
   for_ (withdrawalsThatDoNotDrainAccounts topTxWithdrawals network accounts) $
-    \(Withdrawals missingAccounts, inexact) ->
+    \(Withdrawals missingAccounts, nonDraining) ->
       failWithdrawalsMap missingAccounts WithdrawalAccountsMissing
-        *> when legacyMode (failureOnNonEmptyMap inexact WithdrawalAmountsInexactInLegacyMode)
+        *> when legacyMode (failNonZero nonDraining WithdrawalAmountsInexactInLegacyMode)
   where
     failWithdrawalsMap m mkFailure = failureOnNonEmptyMap m (mkFailure . Withdrawals . NEM.toMap)
+
+    failNonZero m =
+      failureOnNonEmptyMap (Map.filter ((/= mempty) . mismatchSupplied) m)
 
 conwayToDijkstraEntitiesPredFailure ::
   forall era. Conway.ConwayLedgerPredFailure era -> EntitiesPredFailure era

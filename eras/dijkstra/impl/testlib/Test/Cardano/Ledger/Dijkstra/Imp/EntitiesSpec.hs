@@ -163,6 +163,19 @@ spec = describe "ENTITIES" $ do
       doesNotDrainAfterSubTx False
       doesNotDrainAfterSubTx True
 
+    it "Top withdraws zero, leaving the balance left by the sub-transaction" $ do
+      let withdrawsZeroAfterSubTx legacyMode = do
+            (acct, balance, kh) <- setupAccountAddressWith =<< genAccountBalance
+            subAmount <- Coin <$> choose (0, unCoin balance `div` 2)
+            tx <-
+              mkTxWithBatchWithdrawals
+                (Withdrawals [(acct, zero)])
+                [Withdrawals [(acct, subAmount)]]
+            submitTx_ =<< if legacyMode then switchTxToLegacyMode tx else pure tx
+            getBalance (KeyHashObj kh) `shouldReturn` (balance <-> subAmount)
+      withdrawsZeroAfterSubTx False
+      withdrawsZeroAfterSubTx True
+
     it "Only the sub-transaction withdraws, taking the whole balance, in legacy mode" $ do
       (acct, balance, kh) <- setupAccountAddressWith =<< genAccountBalance
       submitTx_
@@ -601,6 +614,15 @@ spec = describe "ENTITIES" $ do
       -- withdrawing exactly what the same sub-transaction direct-deposited
       depositAmount <- succ <$> arbitrary
       drainsInLegacyMode depositAmount
+
+  it "A direct deposit does not invalidate a pending zero withdrawal, in legacy mode" $ do
+    account <- registerStakeCredential . KeyHashObj =<< freshKeyHash
+    legacyTx <-
+      switchTxToLegacyMode =<< mkTxWithBatchWithdrawals (Withdrawals [(account, zero)]) []
+    depositAmount <- genDeposit
+    submitAnyTx_ $ mkBasicTx $ mkBasicTxBody & depositsTo account depositAmount
+    submitTx_ legacyTx
+    getBalance (account ^. accountAddressCredentialL) `shouldReturn` depositAmount
 
   describe "Account balance intervals" $ do
     it "Account balance intervals for the top-level transaction" $
