@@ -678,10 +678,11 @@ initialLedgerState gstate = LedgerState utxostate dpstate SNothing
       PState
         Map.empty
         ( Map.mapWithKey
-            ( \poolId sps ->
+            ( \poolId spp ->
                 let mbDelegs = Map.lookup poolId delegatorsPerStakePool
                     delegs = fromMaybe mempty mbDelegs
-                 in mkStakePoolState (EpochNo 0) SNothing poolDeposit delegs sps
+                    !provenBlsKey = either error SJust . verifyBlsKey =<< sppBlsKey spp
+                 in mkStakePoolState (EpochNo 0) SNothing poolDeposit delegs provenBlsKey spp
             )
             pools
         )
@@ -1099,10 +1100,10 @@ genRetirementHash = do
       modifyGenStateInitialPoolDistr (Map.insert poolid stake)
 
       -- add the Pool to the Model
-      modifyModelStakePools
-        ( Map.insert poolid $
-            mkStakePoolState (EpochNo 0) SNothing (pp ^. ppPoolDepositCompactL) mempty poolparams
-        )
+      let !provenBlsKey = either error SJust . verifyBlsKey =<< sppBlsKey poolparams
+      modifyModelStakePools $
+        Map.insert poolid $
+          mkStakePoolState (EpochNo 0) SNothing (pp ^. ppPoolDepositCompactL) mempty provenBlsKey poolparams
       modifyModelPoolDistr (Map.insert poolid stake)
       pure poolid
 
@@ -1120,8 +1121,10 @@ genPool = frequencyT [(10, genNew), (90, pickExisting)]
       modifyGenStateInitialStakePoolParams (Map.insert kh spp)
       modifyGenStateInitialPoolDistr (Map.insert kh ips)
       -- update the model
-      modifyModelStakePools
-        (Map.insert kh $ mkStakePoolState (EpochNo 0) SNothing (pparams ^. ppPoolDepositCompactL) mempty spp)
+      let !provenBlsKey = either error SJust . verifyBlsKey =<< sppBlsKey spp
+      modifyModelStakePools $
+        Map.insert kh $
+          mkStakePoolState (EpochNo 0) SNothing (pparams ^. ppPoolDepositCompactL) mempty provenBlsKey spp
       return (kh, spp)
     pickExisting = do
       psStakePools <- gets (mStakePools . gsModel)

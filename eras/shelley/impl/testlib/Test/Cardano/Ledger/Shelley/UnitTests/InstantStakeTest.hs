@@ -1,4 +1,5 @@
 {-# LANGUAGE AllowAmbiguousTypes #-}
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE RankNTypes #-}
@@ -40,8 +41,10 @@ instantStakeIncludesRewards = do
     poolId1 = pool1 ^. sppIdL
     poolId2 = pool2 ^. sppIdL
     poolParamsMap = Map.fromList [(poolId1, pool1), (poolId2, pool2)]
-  pState <-
-    arbitraryLens psStakePoolsL $ mkStakePoolState (EpochNo 0) SNothing mempty mempty <$> poolParamsMap
+    mkState spp =
+      let !provenBlsKey = either error SJust . verifyBlsKey =<< sppBlsKey spp
+       in mkStakePoolState (EpochNo 0) SNothing mempty mempty provenBlsKey spp
+  pState <- arbitraryLens psStakePoolsL $ mkState <$> poolParamsMap
   let
     initCertState :: CertState era
     initCertState = def & certPStateL .~ pState

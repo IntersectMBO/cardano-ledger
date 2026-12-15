@@ -5,6 +5,7 @@
 [fsck]
     skipList = .git-fsck-skiplist
 [diff "cbor"]
+    binary = true
     maxBytes = 128k
     # This is controlled using `scripts/with-cbor-diff` but can be overridden permanently
     # as described above
