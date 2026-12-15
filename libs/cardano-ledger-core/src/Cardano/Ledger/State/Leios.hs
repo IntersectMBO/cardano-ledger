@@ -21,6 +21,7 @@ module Cardano.Ledger.State.Leios (
   LeiosCandidate (..),
   selectLeiosCommittee,
   leiosCommitteeToJSON,
+  leiosSeatToJSON,
   EbAnnouncement (..),
   ebAnnouncementL,
   ebAnnouncementSlotNoL,
@@ -123,13 +124,14 @@ selectLeiosCommittee epochNo maxKeyAge committeeSize candidates =
 leiosCommitteeToJSON :: LeiosCommittee -> Value
 leiosCommitteeToJSON =
   toJSON . map leiosSeatToJSON . VS.toList . leiosCommitteeSeats
-  where
-    leiosSeatToJSON (LeiosSeat weight vkey) =
-      object
-        [ "seatVKey" .= fmap vkeyToHex (strictMaybeToMaybe vkey)
-        , "seatWeight" .= weight
-        ]
 
+leiosSeatToJSON :: LeiosSeat -> Value
+leiosSeatToJSON (LeiosSeat weight vkey) =
+  object
+    [ "seatVKey" .= fmap vkeyToHex (strictMaybeToMaybe vkey)
+    , "seatWeight" .= weight
+    ]
+  where
     vkeyToHex = Text.decodeLatin1 . B16.encode . rawEncodeFixedSized
 
 -- | Endorser Block (EB) references announcement together with the block header that made it.

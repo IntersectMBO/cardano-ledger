@@ -2,6 +2,7 @@
 
 ## 1.24.0.0
 
+* Add `leiosSeatToJSON`
 * Rename `spsBlsKeyL` to `spsBlsKeyStateL`
 * Change the type of `bksKey` and `bksKeyL` in `BlsKeyState`
   from `BlsKey` to `LeiosVerificationKey ProvenPossession`

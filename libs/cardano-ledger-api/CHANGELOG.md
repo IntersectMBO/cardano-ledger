@@ -2,6 +2,7 @@
 
 ## 1.16.0.0
 
+* Add `QueryResultLeiosSeat` and change the type of `qrlcFutureLeiosCommittee` to use it
 * Add `QueryResultBlsKeyState` and change the type of `qrspsBlsKeyState` to use it
 * Change the type of `qripsBls` in `QueryResultIndividualPoolStake`
   from `StrictMaybe BlsKey` to `StrictMaybe (LeiosVerificationKey ProvenPossession)`
@@ -111,6 +112,7 @@
 
 ### `testlib`
 
+* Add `instance Arbitrary QueryResultLeiosSeat`
 * Add `queryStakePoolStateExamples`
 * Add `Arbitrary` instance for `QueryResultLeiosCommittee`
 

@@ -102,6 +102,7 @@ module Cardano.Ledger.Api.State.Query (
   -- * @GetLeiosCommittee@
   queryLeiosCommittee,
   QueryResultLeiosCommittee (..),
+  QueryResultLeiosSeat (..),
 
   -- * For testing
   getNextEpochCommitteeMembers,
@@ -157,6 +158,7 @@ import Control.DeepSeq
 import Control.Monad (guard)
 import Data.Aeson (ToJSON (..), object, pairs, (.=))
 import qualified Data.Aeson as Aeson
+import qualified Data.ByteString.Base16 as B16
 import Data.Foldable (fold, foldMap')
 import Data.Map (Map)
 import qualified Data.Map.Strict as Map
@@ -166,8 +168,9 @@ import qualified Data.Sequence as Seq
 import Data.Sequence.Strict (StrictSeq (..))
 import Data.Set (Set)
 import qualified Data.Set as Set
+import qualified Data.Text.Encoding as Text
 import qualified Data.VMap as VMap
-import GHC.Generics
+import GHC.Generics (Generic)
 import Lens.Micro
 
 -- | Implementation for @GetFilteredDelegationsAndRewardAccounts@ query.
@@ -1017,10 +1020,47 @@ queryNonMyopicMemberRewards ::
 queryNonMyopicMemberRewards g st s =
   QueryResultNonMyopicMemberRewards $ Wallet.getNonMyopicMemberRewards g st s
 
+-- | A committee seat: a weight and an optional BLS key (e.g. when not yet
+-- registered).
+data QueryResultLeiosSeat = QueryResultLeiosSeat
+  { qrlsWeight :: !Rational
+  , qrlsVKey :: !(StrictMaybe (LeiosVerificationKey ProvenPossession))
+  }
+  deriving (Show, Eq, Generic)
+  deriving (ToJSON) via KeyValuePairs QueryResultLeiosSeat
+
+instance NFData QueryResultLeiosSeat
+
+instance EncCBOR QueryResultLeiosSeat where
+  encCBOR (QueryResultLeiosSeat weight vKey) =
+    encodeListLen 2
+      <> encCBOR weight
+      <> encCBOR vKey
+
+instance DecCBOR QueryResultLeiosSeat where
+  decCBOR =
+    decodeRecordNamed "QueryResultLeiosSeat" (const 2) $
+      QueryResultLeiosSeat <$> decCBOR <*> decCBOR
+
+instance ToKeyValuePairs QueryResultLeiosSeat where
+  toKeyValuePairs (QueryResultLeiosSeat weight vKey) =
+    [ "vKey" .= (vkeyToHex <$> vKey)
+    , "weight" .= weight
+    ]
+    where
+      vkeyToHex = Text.decodeLatin1 . B16.encode . rawEncodeFixedSized
+
+toQueryResultLeiosSeat :: LeiosSeat -> QueryResultLeiosSeat
+toQueryResultLeiosSeat LeiosSeat {..} =
+  QueryResultLeiosSeat
+    { qrlsWeight = seatWeight
+    , qrlsVKey = seatVKey
+    }
+
 data QueryResultLeiosCommittee = QueryResultLeiosCommittee
-  { qrlcCurrentLeiosCommittee :: !LeiosCommittee
+  { qrlcCurrentLeiosCommittee :: ![QueryResultLeiosSeat]
   -- ^ Committee voting on Leios endorser blocks in the current epoch, from the "Set" snapshot.
-  , qrlcFutureLeiosCommittee :: !(StrictMaybe LeiosCommittee)
+  , qrlcFutureLeiosCommittee :: !(StrictMaybe [QueryResultLeiosSeat])
   -- ^ Committee from the "Mark" snapshot that will be used for Leios voting next epoch.
   -- It is marked as Maybe, because with full utilization of LedgerHD an answer for this field
   -- will not be available until somewhere in the middle of the epoch.
@@ -1032,8 +1072,8 @@ instance NFData QueryResultLeiosCommittee
 
 instance ToKeyValuePairs QueryResultLeiosCommittee where
   toKeyValuePairs (QueryResultLeiosCommittee current mFuture) =
-    [ "currentLeiosCommittee" .= leiosCommitteeToJSON current
-    , "futureLeiosCommittee" .= fmap leiosCommitteeToJSON mFuture
+    [ "currentLeiosCommittee" .= current
+    , "futureLeiosCommittee" .= mFuture
     ]
 
 instance EncCBOR QueryResultLeiosCommittee where
@@ -1050,8 +1090,11 @@ instance DecCBOR QueryResultLeiosCommittee where
 queryLeiosCommittee :: NewEpochState era -> QueryResultLeiosCommittee
 queryLeiosCommittee nes =
   QueryResultLeiosCommittee
-    { qrlcCurrentLeiosCommittee = snapShots ^. ssStakeSetL . ssLeiosCommitteeL
-    , qrlcFutureLeiosCommittee = SJust $ msLeiosCommittee (snapShots ^. ssStakeMarkL)
+    { qrlcCurrentLeiosCommittee = toQueryResultLeiosSeat <$> currentSeats
+    , qrlcFutureLeiosCommittee = SJust $ toQueryResultLeiosSeat <$> futureSeats
     }
   where
     snapShots = nes ^. nesEsL . esSnapshotsL
+    currentSeats = snapShots ^.. ssStakeSetL . ssLeiosCommitteeL . lcSeatsL
+    futureSeats = snapShots ^.. ssStakeMarkL . to msLeiosCommittee . lcSeatsL
+    lcSeatsL = to leiosCommitteeSeats . traversed
