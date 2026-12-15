@@ -104,6 +104,7 @@ import Cardano.Ledger.Mary.Value (
   AssetName,
   MaryValue (..),
   MultiAsset (..),
+  MultiAssetInternal (..),
   PolicyID (..),
   assetNameToByteArray,
  )
@@ -950,13 +951,17 @@ instance HasSpec Network
 
 instance HasSimpleRep MultiAsset
 
-instance HasSpec MultiAsset where
+instance HasSimpleRep (MultiAssetInternal Integer)
+
+instance HasSpec (MultiAssetInternal Integer) where
   emptySpec =
     defaultMapSpec
       { mapSpecElem = constrained' $ \_ innerMap ->
           forAll innerMap $ \kv' ->
             lit 0 <=. snd_ kv'
       }
+
+instance HasSpec MultiAsset
 
 instance HasSimpleRep AssetName where
   type SimpleRep AssetName = ByteArray

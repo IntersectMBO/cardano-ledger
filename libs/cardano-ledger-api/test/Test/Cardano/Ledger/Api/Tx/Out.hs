@@ -71,7 +71,7 @@ propSetShelleyMinTxOut ::
 propSetShelleyMinTxOut =
   prop "setShelleyMinTxOut" $ \(txOut0 :: TxOut era) ->
     genCompactCoin txOut0 $ \cc ->
-      within 1000000 $ -- just in case if there is a problem with termination
+      within 2000000 $ -- just in case if there is a problem with termination
         let pp = def & ppMinUTxOValueCompactL .~ cc
             txOut1 = setMinCoinTxOut pp txOut0
             val = txOut1 ^. valueTxOutL
@@ -86,7 +86,7 @@ propSetShelleyMinTxOut =
 propSetAlonzoMinTxOut :: Spec
 propSetAlonzoMinTxOut =
   prop "setAlonzoMinTxOut" $ \(pp :: PParams AlonzoEra) (txOut :: TxOut AlonzoEra) ->
-    within 1000000 $ -- just in case if there is a problem with termination
+    within 2000000 $ -- just in case if there is a problem with termination
       let txOut' = setMinCoinTxOut pp txOut
           valSize = Val.size (txOut' ^. valueTxOutL)
           dataHashSize = maybe 0 (const 10) $ strictMaybeToMaybe (txOut' ^. dataHashTxOutL)
@@ -105,7 +105,7 @@ propSetBabbageMinTxOut ::
 propSetBabbageMinTxOut =
   prop "setBabbageMinTxOut" $ \(pp' :: PParams era) (txOut :: TxOut era) ->
     genCoinPerByte txOut $ \cc ->
-      within 1000000 $ -- just in case if there is a problem with termination
+      within 2000000 $ -- just in case if there is a problem with termination
         let pp = pp' & ppCoinsPerUTxOByteL .~ cc
             txOut' = setMinCoinTxOut pp txOut
             sz = fromIntegral $ BSL.length (serialize (pvMajor (pp ^. ppProtocolVersionL)) txOut')

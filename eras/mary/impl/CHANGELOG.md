@@ -1,8 +1,12 @@
 # Version history for `cardano-ledger-mary`
 
-## 1.12.0.1
+## 1.13.0.0
 
-*
+* Stop enforcing `isMultiAssetSmallEnough` limit, starting with protocol version 12.
+* Change compacted format for `MaryValue` in `CompactValue` and remove number of policyIds field from it.
+* Add `MaryValueInternal` and `MultiAssetInternal`
+* Remove `pruneZeroMultiAsset` and `showValue` as unused.
+* Add `MemPack` instance for `PolicyID`, `MultiAsset` and `MaryValue`.
 
 ## 1.12.0.0
 

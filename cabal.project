@@ -27,7 +27,7 @@ source-repository-package
 -- NOTE: If you would like to update the above,
 -- see CONTRIBUTING.md#to-update-the-referenced-agda-ledger-spec
 index-state:
-  , hackage.haskell.org 2026-12-18T14:44:32Z
+  , hackage.haskell.org 2026-12-22T22:20:26Z
   , cardano-haskell-packages 2026-12-17T19:38:43Z
 
 packages:

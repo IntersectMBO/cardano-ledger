@@ -2,6 +2,7 @@
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
+{-# LANGUAGE NumericUnderscores #-}
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE StandaloneDeriving #-}
@@ -21,10 +22,13 @@ module Test.Cardano.Ledger.Mary.Arbitrary (
   genNegativeInt,
   genNonNegativeInt,
   mkAssetNamePartial,
+  genMaryValueExact,
+  genMaryValueNoLimits,
 ) where
 
 import Cardano.Base.Bytes (byteArrayFromShortByteString)
 import Cardano.Crypto.Hash.Class (castHash, hashWith)
+import qualified Cardano.Crypto.Hash.Class as Hash
 import Cardano.Ledger.Coin
 import Cardano.Ledger.Compactible
 import Cardano.Ledger.Core
@@ -43,13 +47,16 @@ import Cardano.Ledger.MempoolTx.Internal (MempoolTx (UnsafeMkMempoolTx))
 import Control.Monad.Trans.Fail.String (errorFail)
 import Data.Array.Byte (ByteArray)
 import Data.Int (Int64)
-import qualified Data.Map.Strict as Map (empty)
-import Data.Maybe (fromMaybe)
+import qualified Data.Map.Strict as Map
+import Data.Maybe (fromJust, fromMaybe)
+import Data.Proxy
 import Data.String (IsString (..))
+import Data.Word
 import Test.Cardano.Base.Bytes (genByteArray, genByteString)
 import Test.Cardano.Data (genNonEmptyMap)
 import Test.Cardano.Ledger.Allegra.Arbitrary ()
 import Test.Cardano.Ledger.Common
+import Test.Cardano.Ledger.Imp.Common (HasStatefulGen, uniformM, uniformRM, uniformShortByteStringM)
 
 mkAssetNamePartial :: HasCallStack => ByteArray -> AssetName
 mkAssetNamePartial = errorFail . mkAssetName
@@ -263,3 +270,39 @@ instance Arbitrary (MempoolTx MaryEra) where
 deriving newtype instance Arbitrary (Tx TopTx MaryEra)
 
 deriving newtype instance Arbitrary (ApplyTxError MaryEra)
+
+-- | Generate supplied number of policy ids, which will be generated at random. Each policy will
+-- have the exact same assets.
+genMultiAssetExact ::
+  HasStatefulGen a m =>
+  Int -> Int -> Int -> Bool -> m MultiAsset
+genMultiAssetExact numPolicies numAssets assetNameSize areAssetNamesUnique = do
+  let
+    genAssetNameExact = do
+      assetName <- uniformShortByteStringM assetNameSize
+      q <- uniformM
+      pure (mkAssetNamePartial (byteArrayFromShortByteString assetName), toInteger @Word64 q)
+  theOneAssetName <- replicateM numAssets genAssetNameExact
+  xs <- replicateM (fromIntegral numPolicies) $ do
+    hashBytes <- uniformShortByteStringM (fromIntegral (Hash.hashSize (Proxy @ADDRHASH)))
+    let h = fromJust $ Hash.hashFromBytesShort hashBytes
+    assets <-
+      if areAssetNamesUnique then replicateM numAssets genAssetNameExact else pure theOneAssetName
+    pure (PolicyID (ScriptHash h), Map.fromList assets)
+  pure $ MultiAsset $ Map.fromList xs
+
+genMaryValueExact ::
+  HasStatefulGen g m =>
+  Int -> Int -> Int -> Bool -> m MaryValue
+genMaryValueExact numPolicies perPolicy assetNameSize areAssetNamesUnique = do
+  ma <- genMultiAssetExact numPolicies perPolicy assetNameSize areAssetNamesUnique
+  ada <- uniformRM (0, 45_000_000_000)
+  pure $ MaryValue (Coin ada) ma
+
+genMaryValueNoLimits :: HasStatefulGen g m => m MaryValue
+genMaryValueNoLimits = do
+  numPolicies <- uniformRM (0, 257)
+  numAssetsPerPolicy <- uniformRM (1, 257)
+  assetNameSize <- uniformRM (0, 32)
+  areAssetNamesUnique <- uniformM
+  genMaryValueExact numPolicies numAssetsPerPolicy assetNameSize areAssetNamesUnique

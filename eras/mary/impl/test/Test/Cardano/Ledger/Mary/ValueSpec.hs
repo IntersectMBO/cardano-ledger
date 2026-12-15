@@ -13,11 +13,12 @@ import Cardano.Ledger.Compactible (fromCompact, toCompact)
 import Cardano.Ledger.Core (eraProtVerLow)
 import Cardano.Ledger.Mary (MaryEra)
 import Cardano.Ledger.Mary.Value
-import Control.Exception (AssertionFailed (AssertionFailed), evaluate)
 import qualified Data.ByteString.Lazy as BSL
 import Data.CanonicalMaps (canonicalInsert)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromJust)
+import Data.MemPack (pack, unpackError)
+import Data.Word
 import qualified Test.Cardano.Base.QuickCheck as BaseQC
 import Test.Cardano.Data
 import Test.Cardano.Ledger.Binary.RoundTrip (
@@ -29,6 +30,7 @@ import Test.Cardano.Ledger.Binary.RoundTrip (
 import Test.Cardano.Ledger.Common
 import Test.Cardano.Ledger.Mary.Arbitrary (
   genMaryValue,
+  genMaryValueNoLimits,
   genMultiAsset,
   genMultiAssetCompletelyEmpty,
   genMultiAssetNestedEmpty,
@@ -64,8 +66,12 @@ spec = do
         forAll genMultiAssetCompletelyEmpty $
           roundTripCborRangeFailureExpectation (natVersion @12) maxBound
     describe "MaryValue" $ do
-      prop "Positive MaryValue succeeds for all eras" $ \(mv :: MaryValue) ->
-        roundTripCborExpectation mv
+      describe "Positive MaryValue succeeds for all eras" $ do
+        prop "Pre-Dijkstra" $ \(mv :: MaryValue) ->
+          roundTripCborRangeExpectation (eraProtVerLow @MaryEra) (natVersion @11) mv
+        prop "Dijkstra onward" $
+          forAll genMaryValueNoLimits $
+            roundTripCborRangeExpectation (natVersion @12) maxBound
       prop "Negative MaryValue fails for all eras" $
         forAll
           (genMaryValue (genMultiAsset (toInteger <$> genNegativeInt)))
@@ -115,17 +121,58 @@ spec = do
             (genMaryValue (genMultiAssetToFail True))
             ( roundTripCborRangeFailureExpectation @MaryValue
                 (eraProtVerLow @MaryEra)
-                maxBound
+                (natVersion @11)
             )
   describe "MaryValue compacting" $ do
-    prop "Canonical generator" $
-      \(ma :: MaryValue) ->
-        fromCompact (fromJust (toCompact ma)) `shouldBe` ma
-    prop "Failing generator" $
-      forAll (genMaryValue (genMultiAssetToFail True)) $
-        \ma ->
-          evaluate (fromCompact (fromJust (toCompact ma)))
-            `shouldThrow` (\(AssertionFailed errorMsg) -> take 16 errorMsg == "Assertion failed")
+    let
+      roundTripMaryValue :: HasCallStack => MaryValue -> Expectation
+      roundTripMaryValue ma = do
+        -- Round trip compaction
+        let ma'@(MaryValue _ (MultiAsset m')) = fromCompact (fromJust (toCompact ma))
+        ma' `shouldBe` ma
+        expectValidMap m'
+        -- Round trip MemPack for MaryValue
+        let ma''@(MaryValue _ (MultiAsset m'')) = unpackError (pack ma)
+        ma'' `shouldBe` ma
+        expectValidMap m''
+        -- Compatibility with MemPack for CompactValue
+        let ma'''@(MaryValue _ (MultiAsset m''')) = unpackError (pack (fromJust (toCompact ma)))
+        ma''' `shouldBe` ma
+        expectValidMap m'''
+        fromCompact (unpackError (pack ma)) `shouldBe` ma
+
+    prop "Arbitrary" $ roundTripMaryValue
+    prop "Generator with no limits and duplicate AssetNames" $
+      forAll genMaryValueNoLimits roundTripMaryValue
+    prop "MaryValue forward compatible with Coin" $ \(cc :: CompactForm Coin) -> do
+      let packedCoin = pack cc
+          MaryValue c (MultiAsset ma) = unpackError packedCoin :: MaryValue
+      c `shouldBe` fromCompact cc
+      ma `shouldSatisfy` Map.null
+      case unpackError packedCoin of
+        CompactValueAdaOnly cc' -> cc' `shouldBe` cc
+        cv -> expectationFailure $ "Unexpected MultiAsset unpacked: " <> show cv
+    describe "toCompact fails on invalid values" $ do
+      prop "Minted values (often contain negative)" $ \c ma@(MultiAsset m) ->
+        case toCompact (MaryValue (Coin c) ma) of
+          Just _ -> label "in-range" $ c >= 0 && all (all (>= 0)) m
+          Nothing -> label "outof-range" $ c < 0 || any (any (< 0)) m
+      it "Too Large Coin" $ do
+        toCompact (MaryValue (Coin (succ (toInteger (maxBound :: Word64)))) (MultiAsset mempty))
+          `shouldBe` Nothing
+      prop "Too Large asset" $ do
+        mv <- arbitrary
+        pid <- arbitrary
+        assetName <- arbitrary
+        Positive i <- arbitrary
+        let MaryValue c (MultiAsset m) = mv
+        pure $ do
+          let assetLargePositive = Map.singleton assetName (i + toInteger (maxBound :: Word64))
+          toCompact (MaryValue c (MultiAsset (Map.insert pid assetLargePositive m))) `shouldBe` Nothing
+          let assetLargeNegative = Map.singleton assetName (negate (toInteger (maxBound :: Word64)) - i)
+          toCompact (MaryValue c (MultiAsset (Map.insert pid assetLargeNegative m))) `shouldBe` Nothing
+          let assetSmallNegative = Map.singleton assetName (negate i)
+          toCompact (MaryValue c (MultiAsset (Map.insert pid assetSmallNegative m))) `shouldBe` Nothing
 
 propCanonicalConstructionAgrees ::
   [(PolicyID, AssetName, Integer)] ->

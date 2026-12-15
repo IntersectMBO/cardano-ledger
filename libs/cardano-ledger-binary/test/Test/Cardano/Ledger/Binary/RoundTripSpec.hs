@@ -89,7 +89,7 @@ import Test.QuickCheck
 -- This type is for testing roundtripping of types that need access to their bytes. The first field
 -- is a boolean indicator that decides whether we should use the actual type of interest (it is
 -- Float in here) or the preencoded bytes whenever we do the encoding. The last type is there just
--- so we have some data that follows, whcih ensures out offsets are used correctly
+-- so we have some data that follows, which ensures out offsets are used correctly
 data SubBytes = SubBytes Bool (Annotated Float BSL.ByteString) (Maybe Word)
   deriving (Eq, Show)
 

@@ -31,6 +31,10 @@ module Data.MapExtras (
   fromKeys,
   fromElems,
   lookupInternMap,
+  replicateDistinctAscM,
+  replicateDistinctDescM,
+  traverseAscWithKey_,
+  traverseDescWithKey_,
 ) where
 
 import Data.Foldable (toList)
@@ -296,3 +300,80 @@ lookupMapFail name m key =
   case Map.lookup key m of
     Just t -> pure t
     Nothing -> fail $ "Unrecognized " <> name <> ": " ++ show key
+
+-- Note: Switching to `traverse_` and `Applicative` from `mapM_` and `Monad` actually worsens the
+-- performance. Hence the two functions below are restricted to `Monad` for now.
+
+traverseAscWithKey_ :: Monad t => (k -> a -> t b) -> Map.Map k a -> t ()
+traverseAscWithKey_ f = mapM_ (\(k, v) -> f k v) . Map.toAscList
+{-# INLINE traverseAscWithKey_ #-}
+
+traverseDescWithKey_ :: Monad t => (k -> a -> t b) -> Map.Map k a -> t ()
+traverseDescWithKey_ f = mapM_ (\(k, v) -> f k v) . Map.toDescList
+{-# INLINE traverseDescWithKey_ #-}
+
+data Stack k a
+  = Push !k !a !(Map k a) !(Stack k a)
+  | Nada
+
+linkTopAsc :: Stack k a -> Int -> Map k a -> k -> a -> Stack k a
+linkTopAsc (Push kx x l@(Bin lsz _ _ _ _) stk) !rsz r ky y
+  | lsz == rsz = linkTopAsc stk (lsz + rsz + 1) (Bin (lsz + rsz + 1) kx x l r) ky y
+linkTopAsc stk !_ l ky y = Push ky y l stk
+
+-- | Add a key strictly greater than all previous keys. O(1) amortised,
+-- no key comparisons at all.
+snocDistinctAsc :: Stack k a -> k -> a -> Stack k a
+snocDistinctAsc (Push kx x Tip stk) !ky !y = linkTopAsc stk 1 (Bin 1 kx x Tip Tip) ky y
+snocDistinctAsc stk !ky !y = Push ky y Tip stk
+{-# INLINE snocDistinctAsc #-}
+
+-- | Collapse the stack into the final map. O(log n).
+finishAsc :: Stack k a -> Map k a
+finishAsc = go Tip
+  where
+    go !r Nada = r
+    go r (Push kx x l stk) = go (link kx x l r) stk
+{-# INLINEABLE finishAsc #-}
+
+replicateDistinctAscM :: Monad m => Int -> m (k, v) -> m (Map k v)
+replicateDistinctAscM n action =
+  unfoldFinalM Nada (pure . finishAsc) n $ \b -> do
+    (k, v) <- action
+    pure (snocDistinctAsc b k v)
+{-# INLINE replicateDistinctAscM #-}
+
+linkTopDesc :: Stack k a -> Int -> Map k a -> k -> a -> Stack k a
+linkTopDesc (Push ky y r@(Bin rsz _ _ _ _) stk) !lsz l kx x
+  | rsz == lsz = linkTopDesc stk (lsz + rsz + 1) (Bin (lsz + rsz + 1) ky y l r) kx x
+linkTopDesc stk !_ r kx x = Push kx x r stk
+
+snocDistinctDesc :: Stack k a -> k -> a -> Stack k a
+snocDistinctDesc (Push ky y Tip stk) !kx !x = linkTopDesc stk 1 (Bin 1 ky y Tip Tip) kx x
+snocDistinctDesc stk !kx !x = Push kx x Tip stk
+{-# INLINE snocDistinctDesc #-}
+
+finishDesc :: Stack k a -> Map k a
+finishDesc = go Tip
+  where
+    go !l Nada = l
+    go l (Push kx x r stk) = go (link kx x l r) stk
+{-# INLINE finishDesc #-}
+
+replicateDistinctDescM :: Monad m => Int -> m (k, v) -> m (Map k v)
+replicateDistinctDescM n action =
+  unfoldFinalM Nada (pure . finishDesc) n $ \b -> do
+    (k, v) <- action
+    pure (snocDistinctDesc b k v)
+{-# INLINE replicateDistinctDescM #-}
+
+unfoldFinalM ::
+  Monad m =>
+  a -> (a -> m b) -> Int -> (a -> m a) -> m b
+unfoldFinalM baseEmpty finalizer n0 action = go n0 baseEmpty
+  where
+    go !n !b
+      | n <= 0 = finalizer b
+      | otherwise = do
+          action b >>= go (n - 1)
+{-# INLINE unfoldFinalM #-}

@@ -133,7 +133,7 @@ fromDeltaCoin (DeltaCoin x)
   | otherwise = Just $ Coin x
 
 word64ToCoin :: Word64 -> Coin
-word64ToCoin = Coin . fromIntegral
+word64ToCoin = Coin . toInteger
 
 coinToRational :: Coin -> Rational
 coinToRational (Coin c) = fromIntegral c
@@ -151,9 +151,13 @@ instance Compactible Coin where
     deriving (Semigroup, Monoid, Group, Abelian) via Sum Word64
 
   toCompact (Coin c) = CompactCoin <$> integerToWord64 c
+  {-# INLINE toCompact #-}
   fromCompact (CompactCoin c) = word64ToCoin c
+  {-# INLINE fromCompact #-}
 
 -- | This instance prefixes with a 0 Tag for binary compatibility with compact form of multiassets.
+-- In other words, `CompactForm` `Coin` from Shelley and Allegra is forward compatible in binary
+-- representation with `CompactForm` `Cardano.Ledger.Mary.Value.MaryValue`, for Mary era onwards.
 instance MemPack (CompactForm Coin) where
   packedByteCount (CompactCoin c) =
     packedTagByteCount + packedByteCount (VarLen c)
@@ -176,9 +180,8 @@ instance Compactible DeltaCoin where
 -- It's odd for this to live here. Where should it go?
 integerToWord64 :: Integer -> Maybe Word64
 integerToWord64 c
-  | c < 0 = Nothing
-  | c > fromIntegral (maxBound :: Word64) = Nothing
-  | otherwise = Just $ fromIntegral c
+  | c < 0 || c > fromIntegral (maxBound :: Word64) = Nothing
+  | otherwise = Just $! fromIntegral c
 {-# INLINE integerToWord64 #-}
 
 compactCoinOrError :: HasCallStack => Coin -> CompactForm Coin

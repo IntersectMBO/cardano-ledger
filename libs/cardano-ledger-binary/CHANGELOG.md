@@ -1,8 +1,12 @@
 # Version history for `cardano-ledger-binary`
 
-## 1.10.2.1
+## 1.10.3.0
 
 *
+
+### `testlib`
+
+* Add `HasStatefulGen QC Gen` instance
 
 ## 1.10.2.0
 

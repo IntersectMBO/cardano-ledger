@@ -308,11 +308,11 @@
     "hackageNix": {
       "flake": false,
       "locked": {
-        "lastModified": 1797606399,
-        "narHash": "sha256-IaTa1fGjW0WJzIcNfk57UCIj64vWDXom1d5Clyi7C8U=",
+        "lastModified": 1797978543,
+        "narHash": "sha256-iT/JYtxqgk7nJfzHBquisD5xGdb1ivYCMWFkV8QkR0I=",
         "owner": "input-output-hk",
         "repo": "hackage.nix",
-        "rev": "7e37ca8e1740732e34d362430a3930d58a6fd4f7",
+        "rev": "4f8e4ab47d5e9303ba40b13f50bb09d522cfd801",
         "type": "github"
       },
       "original": {
