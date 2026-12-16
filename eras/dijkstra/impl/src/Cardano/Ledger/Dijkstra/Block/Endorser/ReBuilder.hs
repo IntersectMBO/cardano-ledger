@@ -58,9 +58,13 @@ import Cardano.Ledger.Dijkstra.Rules.Eb (
 import Cardano.Ledger.Dijkstra.Rules.EbLedgers (
   EbExUnitsTooBig,
   EbRefScriptsSizeTooBig,
+  EbTxHashMismatch,
+  EbTxSizeMismatch,
   EbTxsSizeTooBig,
   validateEbExUnits,
   validateEbRefScriptsSize,
+  validateEbTxHash,
+  validateEbTxSize,
   validateEbTxsSize,
  )
 import Cardano.Ledger.Dijkstra.Rules.Ledger (DijkstraLedgerPredFailure)
@@ -78,7 +82,6 @@ import Cardano.Ledger.Shelley.LedgerState
 import qualified Cardano.Ledger.Shelley.Rules as Shelley
 import Cardano.Ledger.State
 import Control.DeepSeq (NFData)
-import Control.Monad (unless)
 import Control.Monad.Trans.Reader (runReader)
 import Control.State.Transition
 import Data.Bifunctor (first)
@@ -138,9 +141,9 @@ instance NFData (EbReBuilderInitError era)
 -- that were announced for it, or a limit that the transactions applied so far exceed.
 data EbReBuilderError era
   = -- | The supplied transaction is not the one the references name at this position.
-    EbReBuilderTxHashMismatch !TxIx !(Mismatch RelEQ (SafeHash EraIndependentTx))
+    EbReBuilderTxHashMismatch !(EbTxHashMismatch era)
   | -- | The supplied transaction is not the size the references declare for it.
-    EbReBuilderTxSizeMismatch !TxIx !(Mismatch RelEQ Word32)
+    EbReBuilderTxSizeMismatch !(EbTxSizeMismatch era)
   | -- | No reference at this position: more transactions were supplied than the
     -- announced references name. The position is an `Int` rather than a `TxIx`,
     -- because it can also be out of `TxIx`'s range.
@@ -378,23 +381,10 @@ snocTxEbReBuilderDijkstra globals ebrbState@EbReBuilderState {..} validatedOrTx 
     validateClaimedSizeAndHash ::
       TxIx -> ValidatedTx era -> SafeHash EraIndependentTx -> Word32 -> Either (EbReBuilderResult era) ()
     validateClaimedSizeAndHash txIx validatedTx claimedTxHash claimedTxSize = do
-      unless (txHash == claimedTxHash) $
-        Left $
-          EbReBuilderError
-            ( EbReBuilderTxHashMismatch
-                txIx
-                Mismatch {mismatchSupplied = txHash, mismatchExpected = claimedTxHash}
-            )
-            validatedTx
-      let txSize = originalBytesSize32 tx
-      unless (txSize == claimedTxSize) $
-        Left $
-          EbReBuilderError
-            ( EbReBuilderTxSizeMismatch
-                txIx
-                Mismatch {mismatchSupplied = txSize, mismatchExpected = claimedTxSize}
-            )
-            validatedTx
+      runTestEither (\e -> EbReBuilderError (EbReBuilderTxHashMismatch e) validatedTx) $
+        validateEbTxHash txIx claimedTxHash tx
+      runTestEither (\e -> EbReBuilderError (EbReBuilderTxSizeMismatch e) validatedTx) $
+        validateEbTxSize txIx claimedTxSize tx
     pp = ebrbsNewEpochState ^. nesEsL . curPParamsEpochStateL
     ledgerEnv =
       Shelley.LedgerEnv
