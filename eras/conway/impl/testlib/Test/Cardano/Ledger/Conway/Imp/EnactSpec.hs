@@ -44,7 +44,6 @@ import Test.Cardano.Ledger.Imp.Common
 spec ::
   forall era.
   ( ConwayEraImp era
-  , Event (EraRule "HARDFORK" era) ~ ConwayHardForkEvent era
   , Event (EraRule "EPOCH" era) ~ ConwayEpochEvent era
   , Event (EraRule "NEWEPOCH" era) ~ ConwayNewEpochEvent era
   ) =>
@@ -189,7 +188,6 @@ treasuryWithdrawalsSpec =
 hardForkInitiationSpec ::
   forall era.
   ( ConwayEraImp era
-  , Event (EraRule "HARDFORK" era) ~ ConwayHardForkEvent era
   , Event (EraRule "EPOCH" era) ~ ConwayEpochEvent era
   , Event (EraRule "NEWEPOCH" era) ~ ConwayNewEpochEvent era
   ) =>
@@ -215,27 +213,23 @@ hardForkInitiationSpec =
     submitYesVote_ (StakePoolVoter stakePoolId1) govActionId
     passNEpochs 2
       & impEventsFrom
-      >>= expectHardForkEvents <*> pure []
+      >>= expectHardForkEvents 0
     getProtVer `shouldReturn` curProtVer
     submitYesVote_ (DRepVoter dRep2) govActionId
     passNEpochs 2
       & impEventsFrom
-      >>= expectHardForkEvents <*> pure []
+      >>= expectHardForkEvents 0
     getProtVer `shouldReturn` curProtVer
     submitYesVote_ (StakePoolVoter stakePoolId2) govActionId
     passNEpochs 2
       & impEventsFrom
-      >>= expectHardForkEvents
-        <*> pure
-          [ SomeSTSEvent @era @"TICK" . injectEvent $ ConwayHardForkEvent nextProtVer
-          ]
+      >>= expectHardForkEvents 1
 
     getProtVer `shouldReturn` nextProtVer
 
 hardForkInitiationNoDRepsSpec ::
   forall era.
   ( ConwayEraImp era
-  , Event (EraRule "HARDFORK" era) ~ ConwayHardForkEvent era
   , Event (EraRule "EPOCH" era) ~ ConwayEpochEvent era
   , Event (EraRule "NEWEPOCH" era) ~ ConwayNewEpochEvent era
   ) =>
@@ -256,15 +250,12 @@ hardForkInitiationNoDRepsSpec =
     submitYesVote_ (StakePoolVoter stakePoolId1) govActionId
     passNEpochs 2
       & impEventsFrom
-      >>= expectHardForkEvents <*> pure []
+      >>= expectHardForkEvents 0
     getProtVer `shouldReturn` curProtVer
     submitYesVote_ (StakePoolVoter stakePoolId2) govActionId
     passNEpochs 2
       & impEventsFrom
-      >>= expectHardForkEvents
-        <*> pure
-          [ SomeSTSEvent @era @"TICK" . injectEvent $ ConwayHardForkEvent nextProtVer
-          ]
+      >>= expectHardForkEvents 1
     getProtVer `shouldReturn` nextProtVer
 
 pparamPredictionSpec ::
@@ -513,15 +504,14 @@ expectHardForkEvents ::
   ( ConwayEraImp era
   , Event (EraRule "NEWEPOCH" era) ~ ConwayNewEpochEvent era
   , Event (EraRule "EPOCH" era) ~ ConwayEpochEvent era
-  , Event (EraRule "HARDFORK" era) ~ ConwayHardForkEvent era
   ) =>
-  [SomeSTSEvent era] -> [SomeSTSEvent era] -> ImpTestM era ()
-expectHardForkEvents actual expected =
-  filter isHardForkEvent actual `shouldBeExpr` expected
+  Int -> [SomeSTSEvent era] -> ImpTestM era ()
+expectHardForkEvents expected actual =
+  length (filter isHardForkEvent actual) `shouldBe` expected
   where
     isHardForkEvent (SomeSTSEvent ev)
       | Just
-          ( Shelley.TickNewEpochEvent (EpochEvent (HardForkEvent (ConwayHardForkEvent _))) ::
+          ( Shelley.TickNewEpochEvent (EpochEvent (HardForkEvent _)) ::
               Shelley.ShelleyTickEvent era
             ) <-
           cast ev =

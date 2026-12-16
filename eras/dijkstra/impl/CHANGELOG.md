@@ -2,6 +2,7 @@
 
 ## 0.6.0.0
 
+* Replace Conway's `HARDFORK` rule with a blank Dijkstra `HARDFORK` rule, which only emits the new `DijkstraHardForkEvent`
 * Validate in the `EBLEDGERS` rule that the transactions of an `EndorserBlock` match its references in number, hash and size, stopping at the first transaction that does not match its reference:
   - Add `EbTxsCountMismatch`, `EbTxHashMismatch` and `EbTxSizeMismatch` to `Cardano.Ledger.Dijkstra.Rules.EbLedgers`, and `InjectRuleFailure "EBLEDGERS"` and `InjectRuleFailure "EB"` instances for them
   - Add `validateEbTxsCount`, `validateEbTxHash` and `validateEbTxSize` to `Cardano.Ledger.Dijkstra.Rules.EbLedgers`

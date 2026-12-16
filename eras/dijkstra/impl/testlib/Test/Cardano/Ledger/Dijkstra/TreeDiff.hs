@@ -316,6 +316,8 @@ instance ToExpr (DijkstraSubPoolPredFailure era)
 
 instance ToExpr (DijkstraSubPoolEvent era)
 
+instance ToExpr (DijkstraHardForkEvent era)
+
 instance
   ( ToExpr (Value era)
   , ToExpr (TxOut era)

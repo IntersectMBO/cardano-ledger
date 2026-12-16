@@ -39,9 +39,7 @@ import Cardano.Ledger.Conway.Governance (
  )
 import Cardano.Ledger.Conway.Rules (
   ConwayEpochEvent (..),
-  ConwayHardForkEvent,
   ConwayNewEpochEvent (EpochEvent),
-  HARDFORK,
   NEWEPOCH,
   RATIFY,
   applyEnactedWithdrawals,
@@ -50,8 +48,9 @@ import Cardano.Ledger.Conway.Rules (
   updateNumDormantEpochs,
  )
 import Cardano.Ledger.Conway.State
-import Cardano.Ledger.Dijkstra.Era (EPOCH, POOLREAP, POOLUPDATE, SNAP)
+import Cardano.Ledger.Dijkstra.Era (EPOCH, HARDFORK, POOLREAP, POOLUPDATE, SNAP)
 import Cardano.Ledger.Dijkstra.PParams (DijkstraEraPParams)
+import Cardano.Ledger.Dijkstra.Rules.HardFork (DijkstraHardForkEvent)
 import Cardano.Ledger.Dijkstra.Rules.PoolReap ()
 import Cardano.Ledger.Dijkstra.Rules.PoolUpdate ()
 import Cardano.Ledger.Dijkstra.Rules.Snap ()
@@ -305,7 +304,7 @@ instance
   , PredicateFailure (HARDFORK era) ~ Void
   , STS (HARDFORK era)
   , BaseM (HARDFORK era) ~ ShelleyBase
-  , Event (EraRule "HARDFORK" era) ~ ConwayHardForkEvent era
+  , Event (EraRule "HARDFORK" era) ~ DijkstraHardForkEvent era
   ) =>
   Embed (HARDFORK era) (EPOCH era)
   where

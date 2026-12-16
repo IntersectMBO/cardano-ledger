@@ -178,7 +178,6 @@ import Cardano.Ledger.Conway.Rules (
   ConwayEpochEvent,
   ConwayGovCertPredFailure,
   ConwayGovPredFailure,
-  ConwayHardForkEvent,
   ConwayLedgerPredFailure (..),
   ConwayLedgersPredFailure,
   ConwayUtxoPredFailure,
@@ -382,7 +381,6 @@ class
   , InjectRuleFailure "LEDGER" ConwayGovCertPredFailure era
   , InjectRuleFailure "BBODY" ConwayBbodyPredFailure era
   , InjectRuleFailure "BBODY" ConwayLedgersPredFailure era
-  , InjectRuleEvent "TICK" ConwayHardForkEvent era
   , InjectRuleEvent "TICK" ConwayEpochEvent era
   , Inject (NonEmpty (PredicateFailure (EraRule "LEDGER" era))) (ApplyTxError era)
   , ToExpr (ApplyTxError era)
