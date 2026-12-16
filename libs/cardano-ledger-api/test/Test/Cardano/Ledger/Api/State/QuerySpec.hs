@@ -2,6 +2,7 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
@@ -42,7 +43,7 @@ import Data.Maybe (isNothing)
 import Data.Set (Set)
 import qualified Data.Set as Set
 import qualified Data.VMap as VMap
-import Lens.Micro ((&), (.~), (^.))
+import Lens.Micro ((&), (.~), (<&>), (^.))
 import Paths_cardano_ledger_api (getDataFileName)
 import System.FilePath ((<.>), (</>))
 import Test.Cardano.Ledger.Api.Arbitrary ()
@@ -627,7 +628,7 @@ queryStakePoolStateSpec =
             let stakePoolState = stakePools Map.! poolId
              in QueryResultStakePoolState
                   { qrspsVrf = sppVrf stakePoolParams
-                  , qrspsBlsKey = spsBlsKey stakePoolState
+                  , qrspsBlsKeyState = spsBlsKey stakePoolState <&> mkQueryResultBlsKeyState
                   , qrspsPledge = sppPledge stakePoolParams
                   , qrspsCost = sppCost stakePoolParams
                   , qrspsMargin = sppMargin stakePoolParams
@@ -643,4 +644,9 @@ queryStakePoolStateSpec =
                   , qrspsFutureStakePoolParams =
                       maybeToStrictMaybe $ Map.lookup poolId $ qpsrFutureStakePoolParams poolStateResult
                   }
+          mkQueryResultBlsKeyState BlsKeyState {..} =
+            QueryResultBlsKeyState
+              { qrbksKey = bksKey
+              , qrbksRegisteredIn = bksRegisteredIn
+              }
         pure @Gen $ result === expected

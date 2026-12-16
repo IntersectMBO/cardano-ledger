@@ -69,6 +69,7 @@ library
     FailT,
     aeson >=2.2,
     base >=4.18 && <5,
+    base16-bytestring,
     bytestring,
     cardano-crypto-leios >=0.4,
     cardano-data,
@@ -87,6 +88,7 @@ library
     deepseq,
     microlens,
     small-steps >=1.2,
+    text,
     transformers,
     vector-map >=1.2,
 
@@ -125,7 +127,6 @@ library testlib
     data-default,
     generic-random,
     prettyprinter,
-    vector,
 
 test-suite cardano-ledger-api-test
   type: exitcode-stdio-1.0

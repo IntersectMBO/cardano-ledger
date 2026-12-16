@@ -36,8 +36,6 @@ module Test.Cardano.Ledger.Api.State.Query.Examples (
 
 import Cardano.Base.IP (toIPv4, toIPv6)
 import Cardano.Crypto.Leios (
-  LeiosCommittee (..),
-  LeiosSeat (..),
   LeiosVerificationKey,
   ProvenPossession,
  )
@@ -62,7 +60,9 @@ import Cardano.Ledger.Api.State.Query (
   MemberStatus (..),
   NextEpochChange (..),
   QueryPoolStateResult (..),
+  QueryResultBlsKeyState (..),
   QueryResultLeiosCommittee (..),
+  QueryResultLeiosSeat (..),
   QueryResultPoolDistr,
   QueryResultStakePoolState (..),
   StakeSnapshot (..),
@@ -87,17 +87,16 @@ import Cardano.Ledger.Hashes (SafeHash)
 import Cardano.Ledger.Keys (KeyHash, KeyRole (..), VRFVerKeyHash (..))
 import Cardano.Ledger.State (
   BlsKey (..),
-  BlsKeyState (..),
   ChainAccountState (..),
   FuturePParams (..),
   IndividualPoolStake (..),
   PoolDistr (..),
   StakePoolParams (..),
   StakePoolRelay (..),
-  emptyLeiosCommittee,
  )
 import Cardano.Ledger.TxIn (TxId (..))
 import Data.Default (def)
+import Data.Functor ((<&>))
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromJust)
@@ -108,7 +107,6 @@ import Data.Sequence.Strict (StrictSeq)
 import qualified Data.Sequence.Strict as StrictSeq
 import Data.Set (Set)
 import qualified Data.Set as Set
-import qualified Data.Vector.Strict as VS
 import Test.Cardano.Ledger.Binary.Random (mkDummyHash)
 import Test.Cardano.Ledger.Conway.Examples (
   exampleAnchor,
@@ -554,13 +552,19 @@ queryStakePoolStateExamples =
         , sppPledge = Coin 100_000_000_000
         , sppCost = Coin 170_000_000
         }
+    blsKeyResult =
+      verificationKey <&> \vk ->
+        QueryResultBlsKeyState
+          { qrbksKey = vk
+          , qrbksRegisteredIn = EpochNo 200
+          }
     stakePoolStates =
       Map.fromList
         [
           ( sppId stakePoolParams
           , QueryResultStakePoolState
               { qrspsVrf = sppVrf stakePoolParams
-              , qrspsBlsKey = (`BlsKeyState` EpochNo 200) <$> verificationKey
+              , qrspsBlsKeyState = blsKeyResult
               , qrspsPledge = sppPledge stakePoolParams
               , qrspsCost = sppCost stakePoolParams
               , qrspsMargin = sppMargin stakePoolParams
@@ -581,7 +585,7 @@ queryStakePoolStateExamples =
           ( mkKeyHash 99
           , QueryResultStakePoolState
               { qrspsVrf = VRFVerKeyHash $ mkDummyHash (99 :: Int)
-              , qrspsBlsKey = SNothing
+              , qrspsBlsKeyState = SNothing
               , qrspsPledge = Coin 50_000_000_000
               , qrspsCost = Coin 170_000_000
               , qrspsMargin = unsafeBoundRational (1 % 100)
@@ -754,8 +758,8 @@ queryStakeSnapshotsExamples =
 queryLeiosCommitteeExamples :: [QueryResultLeiosCommittee]
 queryLeiosCommitteeExamples =
   [ QueryResultLeiosCommittee
-      { qrlcCurrentLeiosCommittee = emptyLeiosCommittee
-      , qrlcFutureLeiosCommittee = SJust emptyLeiosCommittee
+      { qrlcCurrentLeiosCommittee = []
+      , qrlcFutureLeiosCommittee = SJust []
       }
   , QueryResultLeiosCommittee
       { qrlcCurrentLeiosCommittee = exampleLeiosCommittee
@@ -769,8 +773,6 @@ queryLeiosCommitteeExamples =
   where
     -- one seat with a voting key and one without
     exampleLeiosCommittee =
-      LeiosCommittee $
-        VS.fromList
-          [ LeiosSeat (3 % 8) (SJust exampleLeiosVerificationKey)
-          , LeiosSeat (1 % 4) SNothing
-          ]
+      [ QueryResultLeiosSeat (3 % 8) (SJust exampleLeiosVerificationKey)
+      , QueryResultLeiosSeat (1 % 4) SNothing
+      ]
