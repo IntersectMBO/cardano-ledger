@@ -2,6 +2,8 @@
 
 ## 1.16.0.0
 
+* Add `AnyEraNativeScript`
+* Add `AnyEraRequireSignature`, `AnyEraRequireAllOf`, `AnyEraRequireAnyOf`, `AnyEraRequireMOf`, `AnyEraRequireTimeStart`, `AnyEraRequireTimeExpire`, `AnyEraRequireGuard` patterns
 * Add `QueryResultLeiosSeat` and change the type of `qrlcFutureLeiosCommittee` to use it
 * Add `QueryResultBlsKeyState` and change the type of `qrspsBlsKeyState` to use it
 * Change the type of `qripsBls` in `QueryResultIndividualPoolStake`

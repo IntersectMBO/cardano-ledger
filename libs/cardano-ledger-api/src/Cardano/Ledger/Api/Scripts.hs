@@ -1,4 +1,5 @@
 {-# LANGUAGE AllowAmbiguousTypes #-}
+{-# LANGUAGE DataKinds #-}
 {-# LANGUAGE DefaultSignatures #-}
 {-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE ScopedTypeVariables #-}
@@ -28,6 +29,14 @@ module Cardano.Ledger.Api.Scripts (
   pattern AnyEraVotingPurpose,
   pattern AnyEraProposingPurpose,
   pattern AnyEraGuardingPurpose,
+  AnyEraNativeScript (..),
+  pattern AnyEraRequireSignature,
+  pattern AnyEraRequireAllOf,
+  pattern AnyEraRequireAnyOf,
+  pattern AnyEraRequireMOf,
+  pattern AnyEraRequireTimeStart,
+  pattern AnyEraRequireTimeExpire,
+  pattern AnyEraRequireGuard,
 
   -- * Alonzo
   AlonzoEraScript (
@@ -65,7 +74,7 @@ module Cardano.Ledger.Api.Scripts (
 ) where
 
 import Cardano.Ledger.Address (AccountAddress)
-import Cardano.Ledger.Allegra.Scripts (ValidityInterval (..))
+import Cardano.Ledger.Allegra.Scripts (AllegraEraScript (..), ValidityInterval (..))
 import Cardano.Ledger.Alonzo.Scripts (
   AlonzoEraScript (..),
   CostModels,
@@ -91,16 +100,26 @@ import Cardano.Ledger.Core (
   isNativeScript,
   validateNativeScript,
  )
+import Cardano.Ledger.Credential (Credential)
 import Cardano.Ledger.Dijkstra.Scripts (
   AccountBalanceInterval (..),
   AccountBalanceIntervals (..),
   DijkstraEraScript (..),
   pattern GuardingPurpose,
  )
-import Cardano.Ledger.Hashes (ScriptHash)
+import Cardano.Ledger.Hashes (KeyHash, KeyRole (Guard, Witness), ScriptHash)
 import Cardano.Ledger.Mary.Value (PolicyID)
 import Cardano.Ledger.Plutus (Language)
+import Cardano.Ledger.Shelley.Scripts (
+  ShelleyEraScript,
+  pattern RequireAllOf,
+  pattern RequireAnyOf,
+  pattern RequireMOf,
+  pattern RequireSignature,
+ )
+import Cardano.Ledger.Slot (SlotNo)
 import Cardano.Ledger.TxIn (TxIn)
+import Data.Sequence.Strict (StrictSeq)
 import Data.Word (Word32)
 
 class EraScript era => AnyEraScript era where
@@ -243,4 +262,80 @@ pattern AnyEraGuardingPurpose c <- (anyEraToGuardingPurpose -> Just c)
   , AnyEraVotingPurpose
   , AnyEraProposingPurpose
   , AnyEraGuardingPurpose
+  #-}
+
+class ShelleyEraScript era => AnyEraNativeScript era where
+  anyEraToTimeStart :: NativeScript era -> Maybe SlotNo
+  default anyEraToTimeStart ::
+    AllegraEraScript era => NativeScript era -> Maybe SlotNo
+  anyEraToTimeStart = getTimeStart
+
+  anyEraToTimeExpire :: NativeScript era -> Maybe SlotNo
+  default anyEraToTimeExpire ::
+    AllegraEraScript era => NativeScript era -> Maybe SlotNo
+  anyEraToTimeExpire = getTimeExpire
+
+  anyEraToRequireGuard :: NativeScript era -> Maybe (Credential Guard)
+  default anyEraToRequireGuard ::
+    DijkstraEraScript era => NativeScript era -> Maybe (Credential Guard)
+  anyEraToRequireGuard = getRequireGuard
+
+instance AnyEraNativeScript ShelleyEra where
+  anyEraToTimeStart = const Nothing
+  anyEraToTimeExpire = const Nothing
+  anyEraToRequireGuard = const Nothing
+
+instance AnyEraNativeScript AllegraEra where
+  anyEraToRequireGuard = const Nothing
+
+instance AnyEraNativeScript MaryEra where
+  anyEraToRequireGuard = const Nothing
+
+instance AnyEraNativeScript AlonzoEra where
+  anyEraToRequireGuard = const Nothing
+
+instance AnyEraNativeScript BabbageEra where
+  anyEraToRequireGuard = const Nothing
+
+instance AnyEraNativeScript ConwayEra where
+  anyEraToRequireGuard = const Nothing
+
+instance AnyEraNativeScript DijkstraEra
+
+pattern AnyEraRequireSignature ::
+  ShelleyEraScript era => KeyHash Witness -> NativeScript era
+pattern AnyEraRequireSignature keyHash = RequireSignature keyHash
+
+pattern AnyEraRequireAllOf ::
+  ShelleyEraScript era => StrictSeq (NativeScript era) -> NativeScript era
+pattern AnyEraRequireAllOf nativeScripts = RequireAllOf nativeScripts
+
+pattern AnyEraRequireAnyOf ::
+  ShelleyEraScript era => StrictSeq (NativeScript era) -> NativeScript era
+pattern AnyEraRequireAnyOf nativeScripts = RequireAnyOf nativeScripts
+
+pattern AnyEraRequireMOf ::
+  ShelleyEraScript era => Int -> StrictSeq (NativeScript era) -> NativeScript era
+pattern AnyEraRequireMOf required nativeScripts = RequireMOf required nativeScripts
+
+pattern AnyEraRequireTimeStart ::
+  AnyEraNativeScript era => SlotNo -> NativeScript era
+pattern AnyEraRequireTimeStart slotNo <- (anyEraToTimeStart -> Just slotNo)
+
+pattern AnyEraRequireTimeExpire ::
+  AnyEraNativeScript era => SlotNo -> NativeScript era
+pattern AnyEraRequireTimeExpire slotNo <- (anyEraToTimeExpire -> Just slotNo)
+
+pattern AnyEraRequireGuard ::
+  AnyEraNativeScript era => Credential Guard -> NativeScript era
+pattern AnyEraRequireGuard credential <- (anyEraToRequireGuard -> Just credential)
+
+{-# COMPLETE
+  AnyEraRequireSignature
+  , AnyEraRequireAllOf
+  , AnyEraRequireAnyOf
+  , AnyEraRequireMOf
+  , AnyEraRequireTimeStart
+  , AnyEraRequireTimeExpire
+  , AnyEraRequireGuard
   #-}
