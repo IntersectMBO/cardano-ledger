@@ -48,7 +48,6 @@ module Cardano.Ledger.Alonzo.Plutus.TxInfo (
   toLegacyPlutusArgs,
 ) where
 
-import Cardano.Base.Bytes (byteArrayToByteString)
 import Cardano.Crypto.Hash.Class (hashToBytes)
 import Cardano.Ledger.Alonzo.Core
 import Cardano.Ledger.Alonzo.Era (AlonzoEra)
@@ -73,10 +72,11 @@ import Cardano.Ledger.Binary.Coders (
  )
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Mary.Value (
-  AssetName (..),
+  AssetName,
   MaryValue (..),
   MultiAsset (..),
   PolicyID (..),
+  assetNameToByteString,
  )
 import Cardano.Ledger.Plutus
 import Cardano.Ledger.Rules.ValidationMode (Inject (..))
@@ -394,7 +394,7 @@ transPolicyID :: PolicyID -> PV1.CurrencySymbol
 transPolicyID (PolicyID (ScriptHash x)) = PV1.CurrencySymbol (PV1.toBuiltin (hashToBytes x))
 
 transAssetName :: AssetName -> PV1.TokenName
-transAssetName (AssetName ba) = PV1.TokenName (PV1.toBuiltin (byteArrayToByteString ba))
+transAssetName = PV1.TokenName . PV1.toBuiltin . assetNameToByteString
 
 transMultiAsset :: MultiAsset -> PV1.Value
 transMultiAsset (MultiAsset m) = PV1.Value (toAssocMap transPolicyID (toAssocMap transAssetName id) m)

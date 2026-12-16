@@ -12,7 +12,6 @@
 
 module Test.Cardano.Ledger.Dijkstra.TxInfoSpec (spec) where
 
-import Cardano.Base.Bytes (byteArrayToByteString)
 import Cardano.Ledger.Allegra.Scripts (invalidBeforeL, invalidHereAfterL)
 import Cardano.Ledger.Alonzo.Plutus.Context (
   ContextError,
@@ -86,10 +85,11 @@ import Cardano.Ledger.Dijkstra.TxInfo (
  )
 import qualified Cardano.Ledger.Dijkstra.TxInfo as Dijkstra
 import Cardano.Ledger.Mary.Value (
-  AssetName (..),
+  AssetName,
   MaryValue,
   MultiAsset (..),
   PolicyID (..),
+  assetNameToByteString,
   flattenMultiAsset,
  )
 import Cardano.Ledger.Plutus (
@@ -226,7 +226,7 @@ spec = describe "TxInfo" $ do
         refCred <- arbitrary
         refCoin <- arbitrary
         policyHash <- arbitrary
-        assetName@(AssetName assetNameBs) <- arbitrary
+        assetName <- arbitrary
         certKeyHash <- arbitrary
         certDeposit <- arbitrary
         wdrlKeyHash <- arbitrary
@@ -310,7 +310,7 @@ spec = describe "TxInfo" $ do
                     PV4.unsafeFromList
                       [
                         ( PV4.CurrencySymbol $ PV4.getScriptHash $ transScriptHash policyHash
-                        , PV4.unsafeFromList [(PV4.TokenName $ PV4.toBuiltin $ byteArrayToByteString assetNameBs, 1)]
+                        , PV4.unsafeFromList [(PV4.TokenName $ PV4.toBuiltin (assetNameToByteString assetName), 1)]
                         )
                       ]
               , PV4.txInfoTxCerts =

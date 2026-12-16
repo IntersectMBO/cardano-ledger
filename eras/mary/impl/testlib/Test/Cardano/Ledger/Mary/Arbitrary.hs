@@ -20,6 +20,7 @@ module Test.Cardano.Ledger.Mary.Arbitrary (
   genPositiveInt,
   genNegativeInt,
   genNonNegativeInt,
+  mkAssetNamePartial,
 ) where
 
 import Cardano.Base.Bytes (byteArrayFromShortByteString)
@@ -30,14 +31,17 @@ import Cardano.Ledger.Core
 import Cardano.Ledger.Mary (ApplyTxError (..), MaryEra, Tx (..), TxBody (MaryTxBody))
 import Cardano.Ledger.Mary.Transition
 import Cardano.Ledger.Mary.Value (
-  AssetName (..),
+  AssetName,
   MaryValue (..),
   MultiAsset (..),
   PolicyID (..),
   isMultiAssetSmallEnough,
+  mkAssetName,
  )
 import qualified Cardano.Ledger.Mary.Value as ConcreteValue
 import Cardano.Ledger.MempoolTx.Internal (MempoolTx (UnsafeMkMempoolTx))
+import Control.Monad.Trans.Fail.String (errorFail)
+import Data.Array.Byte (ByteArray)
 import Data.Int (Int64)
 import qualified Data.Map.Strict as Map (empty)
 import Data.Maybe (fromMaybe)
@@ -47,16 +51,19 @@ import Test.Cardano.Data (genNonEmptyMap)
 import Test.Cardano.Ledger.Allegra.Arbitrary ()
 import Test.Cardano.Ledger.Common
 
+mkAssetNamePartial :: HasCallStack => ByteArray -> AssetName
+mkAssetNamePartial = errorFail . mkAssetName
+
 -- | Uses the bytes of the string, just like `IsString` instance for `ShortByteString` does, i.e. each
 -- character is truncated to a single byte.
 instance IsString AssetName where
-  fromString = AssetName . byteArrayFromShortByteString . fromString
+  fromString = mkAssetNamePartial . byteArrayFromShortByteString . fromString
 
 instance Arbitrary AssetName where
   arbitrary =
     frequency
       [ (3, elements digitByteStrings)
-      , (7, AssetName <$> (genByteArray =<< choose (1, 32)))
+      , (7, mkAssetNamePartial <$> (genByteArray =<< choose (0, 32)))
       ]
 
 instance Arbitrary (TxBody TopTx MaryEra) where
@@ -147,7 +154,7 @@ genMultiAssetZero = MultiAsset <$> genNonEmptyMap arbitrary (genNonEmptyMap arbi
 -- The first Bool argument indicates whether the generation is for use in a MaryValue (MaryValue MultiAssets have Positive values)
 genMultiAssetToFail :: Bool -> Gen MultiAsset
 genMultiAssetToFail isForMaryValue = do
-  let genAssetNameToFail = AssetName <$> genByteArray 32
+  let genAssetNameToFail = mkAssetNamePartial <$> genByteArray 32
       genPolicyIDToFail = PolicyID . ScriptHash . castHash . hashWith id <$> genByteString 28
   (numP, numA) <- do
     -- When numAssetNames > 1489 it is enough to have at least 1 policy id

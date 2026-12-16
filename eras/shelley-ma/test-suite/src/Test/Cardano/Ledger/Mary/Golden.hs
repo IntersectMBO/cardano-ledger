@@ -26,13 +26,14 @@ import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Core (hashScript)
 import Cardano.Ledger.Mary (MaryEra)
 import Cardano.Ledger.Mary.TxOut (scaledMinDeposit)
-import Cardano.Ledger.Mary.Value (AssetName (..), MaryValue (..), MultiAsset (..), PolicyID (..))
+import Cardano.Ledger.Mary.Value (AssetName, MaryValue (..), MultiAsset (..), PolicyID (..))
 import Cardano.Ledger.Shelley.Scripts
 import Cardano.Ledger.Slot (SlotNo (..))
 import qualified Data.Map.Strict as Map
 import qualified Data.Sequence.Strict as StrictSeq
 import Data.Word (Word8)
 import GHC.Exts (fromList)
+import Test.Cardano.Ledger.Mary.Arbitrary (mkAssetNamePartial)
 import Test.Cardano.Ledger.Mary.Era ()
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
@@ -61,15 +62,15 @@ pid3 =
 
 -- | The smallest asset name has length zero
 smallestName :: AssetName
-smallestName = AssetName $ fromList []
+smallestName = mkAssetNamePartial $ fromList []
 
 -- | The small asset names have length one
 smallName :: Word8 -> AssetName
-smallName c = AssetName $ fromList [c]
+smallName c = mkAssetNamePartial $ fromList [c]
 
 -- | The largest asset names have length thirty-two
 largestName :: Word8 -> AssetName
-largestName c = AssetName . fromList $ c : [1 .. 31]
+largestName c = mkAssetNamePartial . fromList $ c : [1 .. 31]
 
 -- | try using a real asset name the way the CLI handles input
 realName :: AssetName
