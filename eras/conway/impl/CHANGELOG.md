@@ -31,6 +31,7 @@
 
 ### `testlib`
 
+* Remove the `InjectRuleEvent "TICK" ConwayHardForkEvent era` superclass from `ConwayEraImp`
 * Add `ToExpr` instance for `TransitionConfig ConwayEra`, `UpgradeConwayPParams`, `ConwayExtraConfig` and `ConwayGenesis`
 * Add `EraSpec` instance for `ConwayEra`
 * Make `conwayModifyPParams` also modify the future `PParams`

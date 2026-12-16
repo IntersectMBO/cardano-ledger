@@ -19,6 +19,7 @@ module Cardano.Ledger.Dijkstra.Era (
   EPOCH,
   GOV,
   GOVCERT,
+  HARDFORK,
   LEDGER,
   LEIOSCERT,
   MEMPOOL,
@@ -292,7 +293,9 @@ data POOLUPDATE era
 
 type instance EraRule "POOLUPDATE" DijkstraEra = POOLUPDATE DijkstraEra
 
-type instance EraRule "HARDFORK" DijkstraEra = Conway.HARDFORK DijkstraEra
+data HARDFORK era
+
+type instance EraRule "HARDFORK" DijkstraEra = HARDFORK DijkstraEra
 
 type instance EraRule "LEDGERS" DijkstraEra = Conway.LEDGERS DijkstraEra
 

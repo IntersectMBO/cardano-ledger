@@ -67,6 +67,7 @@ library
     Cardano.Ledger.Dijkstra.Rules.Epoch
     Cardano.Ledger.Dijkstra.Rules.Gov
     Cardano.Ledger.Dijkstra.Rules.GovCert
+    Cardano.Ledger.Dijkstra.Rules.HardFork
     Cardano.Ledger.Dijkstra.Rules.Ledger
     Cardano.Ledger.Dijkstra.Rules.Ledgers
     Cardano.Ledger.Dijkstra.Rules.LeiosCert

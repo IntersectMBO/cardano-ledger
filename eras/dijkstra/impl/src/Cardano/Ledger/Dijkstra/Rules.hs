@@ -11,6 +11,7 @@ module Cardano.Ledger.Dijkstra.Rules (
   module Cardano.Ledger.Dijkstra.Rules.Entities,
   module Cardano.Ledger.Dijkstra.Rules.Gov,
   module Cardano.Ledger.Dijkstra.Rules.GovCert,
+  module Cardano.Ledger.Dijkstra.Rules.HardFork,
   module Cardano.Ledger.Dijkstra.Rules.Ledger,
   module Cardano.Ledger.Dijkstra.Rules.LeiosCert,
   module Cardano.Ledger.Dijkstra.Rules.Mempool,
@@ -45,6 +46,7 @@ import Cardano.Ledger.Dijkstra.Rules.Entities
 import Cardano.Ledger.Dijkstra.Rules.Epoch ()
 import Cardano.Ledger.Dijkstra.Rules.Gov
 import Cardano.Ledger.Dijkstra.Rules.GovCert
+import Cardano.Ledger.Dijkstra.Rules.HardFork
 import Cardano.Ledger.Dijkstra.Rules.Ledger
 import Cardano.Ledger.Dijkstra.Rules.Ledgers ()
 import Cardano.Ledger.Dijkstra.Rules.LeiosCert
@@ -74,7 +76,7 @@ type instance EraRuleEvent "NEWEPOCH" DijkstraEra = Conway.ConwayNewEpochEvent D
 
 type instance EraRuleEvent "EPOCH" DijkstraEra = Conway.ConwayEpochEvent DijkstraEra
 
-type instance EraRuleEvent "HARDFORK" DijkstraEra = Conway.ConwayHardForkEvent DijkstraEra
+type instance EraRuleEvent "HARDFORK" DijkstraEra = DijkstraHardForkEvent DijkstraEra
 
 instance InjectRuleEvent "TICK" Conway.ConwayNewEpochEvent DijkstraEra where
   injectEvent = Shelley.TickNewEpochEvent
@@ -82,14 +84,14 @@ instance InjectRuleEvent "TICK" Conway.ConwayNewEpochEvent DijkstraEra where
 instance InjectRuleEvent "TICK" Conway.ConwayEpochEvent DijkstraEra where
   injectEvent = Shelley.TickNewEpochEvent . injectEvent
 
-instance InjectRuleEvent "TICK" Conway.ConwayHardForkEvent DijkstraEra where
+instance InjectRuleEvent "TICK" DijkstraHardForkEvent DijkstraEra where
   injectEvent = Shelley.TickNewEpochEvent . injectEvent
 
 instance InjectRuleEvent "NEWEPOCH" Conway.ConwayEpochEvent DijkstraEra where
   injectEvent = Conway.EpochEvent
 
-instance InjectRuleEvent "NEWEPOCH" Conway.ConwayHardForkEvent DijkstraEra where
+instance InjectRuleEvent "NEWEPOCH" DijkstraHardForkEvent DijkstraEra where
   injectEvent = Conway.EpochEvent . injectEvent
 
-instance InjectRuleEvent "EPOCH" Conway.ConwayHardForkEvent DijkstraEra where
+instance InjectRuleEvent "EPOCH" DijkstraHardForkEvent DijkstraEra where
   injectEvent = Conway.HardForkEvent
