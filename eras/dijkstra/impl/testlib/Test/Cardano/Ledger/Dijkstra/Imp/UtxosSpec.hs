@@ -1,3 +1,4 @@
+{-# LANGUAGE AllowAmbiguousTypes #-}
 {-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE NumericUnderscores #-}
 {-# LANGUAGE OverloadedLists #-}
@@ -9,6 +10,7 @@
 
 module Test.Cardano.Ledger.Dijkstra.Imp.UtxosSpec (spec) where
 
+import Cardano.Base.Typeable (Typeable)
 import Cardano.Ledger.Address (
   AccountAddress,
   Addr (..),
@@ -29,26 +31,48 @@ import Cardano.Ledger.BaseTypes (
   addEpochInterval,
  )
 import Cardano.Ledger.Coin (Coin (..))
+import Cardano.Ledger.Conway.Governance (
+  GovAction (..),
+  Vote (..),
+  Voter (..),
+  VotingProcedure (..),
+  VotingProcedures (..),
+  constitutionGovStateL,
+  constitutionGuardrailsScriptHashL,
+ )
+import qualified Cardano.Ledger.Conway.Rules as Conway
 import Cardano.Ledger.Conway.TxCert (Delegatee (..))
 import Cardano.Ledger.Credential (Credential (..), StakeReference (..))
 import Cardano.Ledger.Dijkstra.Core (
   AllegraEraTxBody (..),
   AlonzoEraTxWits (..),
   AsIx (..),
+  BabbageEraTxBody (..),
+  BabbageEraTxOut (..),
+  ConwayEraTxBody (..),
   DijkstraEraTxBody (..),
+  EraScript (..),
   EraTx (..),
   EraTxBody (..),
   EraTxOut (..),
+  EraTxWits (..),
   InjectRuleFailure (..),
   MaryEraTxBody (..),
   Tx,
   TxLevel (..),
   TxOut,
+  coinTxOutL,
+  emptyPParamsUpdate,
+  ppDRepDepositL,
   ppKeyDepositL,
   ppMaxTxExUnitsL,
+  ppuGovActionLifetimeL,
   pattern DelegTxCert,
   pattern GuardingPurpose,
   pattern MintingPurpose,
+  pattern RegDRepTxCert,
+  pattern RegDepositTxCert,
+  pattern UnRegDRepTxCert,
   pattern UnRegDepositTxCert,
  )
 import Cardano.Ledger.Dijkstra.Rules (
@@ -56,11 +80,22 @@ import Cardano.Ledger.Dijkstra.Rules (
   DijkstraUtxowPredFailure (..),
   EntitiesPredFailure (..),
  )
-import Cardano.Ledger.Dijkstra.Scripts (AccountBalanceInterval (..), AccountBalanceIntervals (..))
-import Cardano.Ledger.Dijkstra.TxInfo (transTxOutV4)
+import Cardano.Ledger.Dijkstra.Scripts (
+  AccountBalanceInterval (..),
+  AccountBalanceIntervals (..),
+  pattern RequireGuard,
+ )
+import Cardano.Ledger.Dijkstra.TxInfo (transTxInV4, transTxOutV4)
 import Cardano.Ledger.Dijkstra.UTxO (dijkstraConsumed)
-import Cardano.Ledger.Keys (KeyHash, KeyRole (..))
-import Cardano.Ledger.Mary.Value (AssetName, MaryValue (..), MultiAsset (..), PolicyID (..))
+import Cardano.Ledger.Hashes (ScriptHash, hashAnnotated)
+import Cardano.Ledger.Keys (KeyHash, KeyRole (..), asWitness, witVKeyHash)
+import Cardano.Ledger.Mary.Value (
+  AssetName,
+  MaryValue (..),
+  MultiAsset (..),
+  PolicyID (..),
+  multiAssetFromList,
+ )
 import Cardano.Ledger.Plutus (
   Data (..),
   ExUnits (..),
@@ -72,14 +107,20 @@ import Cardano.Ledger.Plutus (
   transScriptHash,
   withSLanguage,
  )
+import Cardano.Ledger.Plutus.Data (Datum (..), dataToBinaryData)
 import Cardano.Ledger.Plutus.TxInfo (TxOutSource (..), transKeyHash)
-import Cardano.Ledger.Shelley.LedgerState (nesELL)
+import Cardano.Ledger.Shelley.LedgerState (epochStateGovStateL, nesELL, nesEsL)
+import Cardano.Ledger.Shelley.Scripts (
+  pattern RequireAllOf,
+  pattern RequireMOf,
+  pattern RequireSignature,
+ )
 import Cardano.Ledger.Shelley.UTxO (produced)
 import Cardano.Ledger.Slot (SlotNo)
 import Cardano.Ledger.Tools (ensureMinCoinTxOut)
 import Cardano.Ledger.TxIn (TxIn)
 import Cardano.Ledger.Val (inject, (<->))
-import Control.Monad ((>=>))
+import Control.Monad (replicateM, (>=>))
 import Control.Monad.State (gets)
 import Data.Foldable (fold, toList)
 import qualified Data.Map.NonEmpty as NEM
@@ -89,31 +130,39 @@ import Data.Ratio ((%))
 import qualified Data.Sequence.Strict as SSeq
 import qualified Data.Set as Set
 import qualified Data.Set.NonEmpty as NES
-import Lens.Micro ((%~), (&), (.~), (<&>), (^.))
+import Lens.Micro ((%~), (&), (.~), (<&>), (<>~), (^.))
 import qualified PlutusLedgerApi.Common as P
 import qualified PlutusLedgerApi.V4 as PV4
 import Test.Cardano.Ledger.Common (SpecWith, describe, forM_, it)
-import Test.Cardano.Ledger.Core.KeyPair (mkAddr)
+import Test.Cardano.Ledger.Core.KeyPair (mkAddr, mkWitnessesVKey)
 import Test.Cardano.Ledger.Core.Utils (txInAt)
 import Test.Cardano.Ledger.Dijkstra.ImpTest (
   DijkstraEraImp,
   ImpInit,
   ImpTestM,
   LedgerSpec,
+  expectDRepRegistered,
+  expectStakeCredRegistered,
   fixupPPHash,
   freshKeyAddrNoPtr_,
   freshKeyHash,
+  getAccountAddressFor,
   getAccountBalance,
+  getKeyPair,
   getPState,
   getUTxO,
   getsNES,
   getsPParams,
+  impAddNativeScript,
   impAddPlutusScript,
   impCurSlotNoG,
   impEpochFirstSlot,
   impGetUTxO,
   impSlotToPOSIXTime,
+  mkParameterChangeGovAction,
+  mkProposal,
   mkTopTxWithSubTxs,
+  modifyNES,
   passNEpochs,
   rederiveAddrTxWits,
   registerPool,
@@ -121,20 +170,23 @@ import Test.Cardano.Ledger.Dijkstra.ImpTest (
   sendCoinTo,
   submitFailingTx,
   submitFailingTxM,
+  submitGovAction,
   submitPhase2Invalid_,
   submitTxAnn,
   submitTxAnn_,
   withPostFixup,
  )
-import Test.Cardano.Ledger.Imp.Common (choose, shouldReturn)
+import Test.Cardano.Ledger.Imp.Common (choose, shouldBe, shouldReturn)
 import Test.Cardano.Ledger.Plutus (PlutusArgs (..), applyPlutusParams)
 import Test.Cardano.Ledger.Plutus.Examples (
   alwaysSucceedsNoDatum,
   inputSpendingGuard,
   mintBurnSameTxScript,
+  oneShotNftPolicyScript,
   partialFillRfqScript,
   partialWithdrawalVestingScript,
   purposeIsWellformedNoDatum,
+  treasuryPayeeGuardScript,
  )
 
 spec :: forall era. DijkstraEraImp era => SpecWith (ImpInit (LedgerSpec era))
@@ -284,6 +336,10 @@ spec = describe "UTXOS" $ do
         mintBurnSameTxSpec slang
 
         partialFillRfqSpec slang
+
+        treasuryPayeeBudgetsSpec slang
+
+        oneShotNftPolicySpec slang
 
 data VestingAccount = VestingAccount
   { vaBeneficiary :: KeyHash Guard
@@ -590,14 +646,14 @@ mintBurnSameTxSpec slang = do
             , mkMintTokensSubTx [(tokenB, -5)]
             ]
     describe "negative scenarios" $ do
-      it "burns less than minted, with an output holding the rest: guard fails" $ do
+      it "burns less than minted, with an output holding the rest" $ do
         addr <- freshKeyAddrNoPtr_
         let mintIntoOutputSubTx =
               mkMintBurnSubTx [(defaultTokenName, 10)]
                 & bodyTxL . outputsTxBodyL .~ [mkBasicTxOut addr (MaryValue mempty (mintedToken defaultTokenName 3))]
         submitPhase2Invalid_ $
           mkMintBurnTopTx [mintIntoOutputSubTx, mkMintBurnSubTx [(defaultTokenName, -7)]]
-      it "mints without burning, with an output holding the token: guard fails" $ do
+      it "mints without burning, with an output holding the token" $ do
         addr <- freshKeyAddrNoPtr_
         let mintIntoOutputSubTx =
               mkMintBurnSubTx [(defaultTokenName, 10)]
@@ -613,7 +669,7 @@ mintBurnSameTxSpec slang = do
             [(defaultTokenName, -10)]
             (mkMintBurnTopTx [mkMintBurnSubTx [(defaultTokenName, 10)]])
             & bodyTxL . requiredTopLevelGuardsTxBodyL .~ mempty
-      it "guard run inside a sub-tx: guard fails" $ do
+      it "guard run inside a sub-tx" $ do
         let guardedSubTx =
               mkBasicTx mkBasicTxBody
                 & bodyTxL . guardsTxBodyL .~ [guardCred]
@@ -815,7 +871,7 @@ partialFillRfqSpec slang = do
         getAccountBalance venueAccount
           `shouldReturn` Map.findWithDefault mempty venueAccount (venueFeeOwed (qTerms quote) adaTaken)
     describe "negative scenarios" $ do
-      it "payment one unit of USDM short: guard fails" $ do
+      it "payment one unit of USDM short" $ do
         quote <- mkQuote Nothing quoteMax quoteUtxoAda
         adaTaken <- chooseAdaTaken quote
         fillTx <- prepareFill [(quote, adaTaken)]
@@ -825,10 +881,10 @@ partialFillRfqSpec slang = do
           fillTx
             & adjustTxOutAt marketMakerOutputIx (valueTxOutL %~ (<-> oneUsdm))
             & adjustTxOutAt userOutputIx (valueTxOutL %~ (<> oneUsdm))
-      it "ADA taken one Lovelace above max, fully paid for: guard fails" $ do
+      it "ADA taken one Lovelace above max, fully paid for" $ do
         quote <- mkQuote Nothing quoteMax quoteUtxoAda
         prepareFill [(quote, qtMax (qTerms quote) <> Coin 1)] >>= submitPhase2Invalid_
-      it "output to the market maker's payment credential with a different staking part: guard fails" $ do
+      it "output to the market maker's payment credential with a different staking part" $ do
         quote <- mkQuote Nothing quoteMax quoteUtxoAda
         adaTaken <- chooseAdaTaken quote
         fillTx <- prepareFill [(quote, adaTaken)]
@@ -841,7 +897,7 @@ partialFillRfqSpec slang = do
         -- taken, above max and unpaid
         submitPhase2Invalid_ $
           fillTx & adjustTxOutAt marketMakerOutputIx (addrTxOutL .~ otherStakingAddr)
-      it "venue deposit one Lovelace short of the fee: guard fails" $ do
+      it "venue deposit one Lovelace short of the fee" $ do
         venueAccount <- freshRegisteredVenueAccount
         quote <- mkQuote (Just (venueAccount, venueRateBps)) quoteMax quoteUtxoAda
         adaTaken <- chooseAdaTaken quote
@@ -850,7 +906,7 @@ partialFillRfqSpec slang = do
           fillTx
             & bodyTxL . directDepositsTxBodyL
               .~ DirectDeposits (venueFeeOwed (qTerms quote) adaTaken <&> (<-> Coin 1))
-      it "two quotes in one tx, each fully paid for: guard fails" $ do
+      it "two quotes in one tx, each fully paid for" $ do
         quote1 <- mkQuote Nothing quoteMax quoteUtxoAda
         -- A smaller quote from a second market maker, with the same 500 ADA headroom
         quote2 <- mkQuote Nothing (Coin 1_000_000_000) (Coin 1_500_000_000)
@@ -922,19 +978,12 @@ partialFillRfqSpec slang = do
     mkQuoteDatum QuoteTerms {qtOwner, qtPrice, qtMax, qtFee} =
       Data $
         P.List
-          [ PV4.toData $ transOwnerAddr qtOwner
+          [ PV4.toData $ transAddrV4 @era qtOwner
           , PV4.toData $ PV4.AssetClass (transPolicyID usdmPolicy, transAssetName usdmAssetName)
           , PV4.toData qtPrice
           , PV4.toData $ unCoin qtMax
           , PV4.toData $ fmap (\(venue, rate) -> (transCred (venue ^. accountAddressCredentialL), rate)) qtFee
           ]
-
-    -- The owner as the guard sees it in the address of an output
-    transOwnerAddr :: Addr -> PV4.Address
-    transOwnerAddr addr =
-      case transTxOutV4 @era (TxOutFromOutput minBound) (mkBasicTxOut addr mempty) of
-        Right txOut -> PV4.txOutAddress txOut
-        Left err -> error $ "Untranslatable market maker address: " <> show err
 
     -- Mirrors the guard: units of USDM owed for `taken`,
     -- `⌈taken × price / 1_000_000⌉` (`price` is per ADA, `taken` in Lovelace)
@@ -988,13 +1037,6 @@ partialFillRfqSpec slang = do
             & bodyTxL . outputsTxBodyL .~ [mkBasicTxOut addr (MaryValue mempty asset)]
       pure $ txInAt 0 tx
 
-    -- Lets negative scenarios tamper with the output at index `ix` of the tx
-    -- (see `mkFillTx` for the layout).
-    adjustTxOutAt :: Int -> (TxOut era -> TxOut era) -> Tx TopTx era -> Tx TopTx era
-    adjustTxOutAt ix f =
-      bodyTxL . outputsTxBodyL
-        %~ SSeq.fromList . zipWith (\i txOut -> if i == ix then f txOut else txOut) [0 ..] . toList
-
     -- The ledger rejects direct deposits to unregistered accounts
     freshRegisteredVenueAccount :: ImpTestM era AccountAddress
     freshRegisteredVenueAccount = registerStakeCredential . KeyHashObj =<< freshKeyHash
@@ -1002,3 +1044,791 @@ partialFillRfqSpec slang = do
     -- Any amount of ADA the quote allows, from 1 ADA up to its max
     chooseAdaTaken :: Quote era -> ImpTestM era Coin
     chooseAdaTaken quote = Coin <$> choose (1_000_000, unCoin (qtMax (qTerms quote)))
+
+-- | A multisig treasury with payee budgets, as set up for each scenario of
+-- 'treasuryPayeeBudgetsSpec'
+data Treasury = Treasury
+  { trScriptHash :: ScriptHash
+  -- ^ `RequireAllOf [RequireMOf 3 signers, RequireGuard payeeGuard]`, used as
+  -- the treasury's payment and staking credential, and as its DRep
+  , trAddress :: Addr
+  , trSigners :: [KeyHash Witness]
+  -- ^ The 5 signers of the multisig
+  , trPayeeGuard :: Credential Guard
+  -- ^ 'treasuryPayeeGuardScript' applied to the registry NFT's policy ID
+  , trRegistryScriptHash :: ScriptHash
+  -- ^ `RequireMOf 1 [RequireGuard payeeGuard, RequireMOf 4 signers]`: the pay
+  -- path or the admin path
+  , trRegistryAddress :: Addr
+  , trRegistryTxIn :: TxIn
+  -- ^ The registry UTxO as created, before any payment
+  , trVendorA :: Addr
+  , trVendorB :: Addr
+  , trBudgets :: Map.Map Addr Coin
+  -- ^ Initial budget of each payee, as held in the registry datum: 50K ADA for
+  -- vendor A and 20K ADA for vendor B
+  , trTokens :: MultiAsset
+  -- ^ Tokens the treasury holds besides ADA, all in `trUtxoA`
+  , trUtxoA :: TxIn
+  -- ^ A UTxO of 100K ADA and `trTokens` at the treasury address
+  , trUtxoB :: TxIn
+  -- ^ A UTxO of 100K ADA at the treasury address, since each sub-tx of a
+  -- batch spends its own
+  }
+
+-- | The treasury script as a credential: payment, staking, DRep, voter or guard
+treasuryCredential :: Treasury -> Credential r
+treasuryCredential = ScriptHashObj . trScriptHash
+
+-- Real world scenario: a DAO, project or company treasury held by a
+-- native-script multisig (3-of-5). Three compromised or colluding signers can
+-- send the funds anywhere, so the treasury wants an on-chain rule that funds
+-- only go to approved payees, and never more than each payee's budget. With
+-- `RequireGuard`, the treasury stays a native multisig and delegates that check
+-- to a Plutus guard.
+--
+-- How it works:
+--   * Treasury: native script `RequireAllOf [RequireMOf 3 [k1..k5], RequireGuard payeeGuard]`,
+--     used for every purpose, so every tx (sub-tx or top-level tx) using the
+--     treasury lists the payee guard, which then runs in that tx.
+--   * Registry: a UTxO holding a one-shot NFT (see 'oneShotNftPolicySpec'), with
+--     the inline datum `(treasuryAddress, budgets)`, locked by
+--     `RequireMOf 1 [RequireGuard payeeGuard, RequireMOf 4 [k1..k5]]`:
+--     * pay path: anyone can spend it by listing the guard, which checks the
+--       recreated registry;
+--     * admin path: 4 of 5 signers change the budgets, without the guard.
+--   * Payee guard ('treasuryPayeeGuardScript'): checks in each sub or top-tx that the
+--     value taken from the treasury only goes back to the treasury or to
+--     payees. At the top level, it sums the payments per payee across the
+--     batch and checks that the registry is recreated with the budgets lowered
+--     accordingly.
+--   * Batched payroll: the multisig signs each payment's sub-tx whenever it is
+--     ready, possibly days apart, and an operator later batches them with a
+--     single registry update. A sub-tx cannot read the budgets, since the
+--     registry may change before the batch, so it declares the payees it pays
+--     in its datum in `requiredTopLevelGuards`, which the top level checks
+--     against the registry.
+treasuryPayeeBudgetsSpec ::
+  forall era l.
+  (DijkstraEraImp era, PlutusLanguage l) =>
+  SLanguage l ->
+  SpecWith (ImpInit (LedgerSpec era))
+treasuryPayeeBudgetsSpec slang = do
+  describe "treasuryPayeeBudgets" $ do
+    describe "nominal scenarios" $ do
+      it "registers the treasury's account and DRep" $ do
+        treasury <- setupTreasury
+        registerTreasury treasury
+        expectStakeCredRegistered $ treasuryCredential treasury
+        expectDRepRegistered $ treasuryCredential treasury
+      it "pays a vendor, lowering its budget" $ do
+        treasury <- setupTreasury
+        let vendorA = trVendorA treasury
+        payment <- Coin <$> choose (1_000_000, unCoin $ trBudgets treasury Map.! vendorA)
+        tx <-
+          submitTxAnn "Pay vendor A from the treasury"
+            =<< mkPayTx treasury (trUtxoA treasury) [(vendorA, payment)]
+        expectRegistryBudgets treasury (txInAt registryOutputIx tx) $
+          Map.insert vendorA (trBudgets treasury Map.! vendorA <-> payment) (trBudgets treasury)
+        -- Tokens can only stay in the treasury
+        MaryValue _ treasuryTokens <- (^. valueTxOutL) <$> impGetUTxO (txInAt treasuryChangeOutputIx tx)
+        treasuryTokens `shouldBe` trTokens treasury
+      it "batched payroll: two sub-txs, signed days apart, pay two vendors" $ do
+        treasury <- setupTreasury
+        let vendorA = trVendorA treasury
+            vendorB = trVendorB treasury
+            paymentA = ada 10_000
+            paymentB = ada 5_000
+        subTxA <- mkPaySubTx treasury (trUtxoA treasury) [(vendorA, paymentA)]
+        subTxB <- mkPaySubTx treasury (trUtxoB treasury) [(vendorB, paymentB)]
+        -- The guard runs three times: in each sub-tx, and at the top level. The
+        -- operator spends the registry on its pay path, without any signer
+        tx <-
+          withPostFixup (dropSignatures (trSigners treasury)) $
+            submitTxAnn "Batch both payments with one registry update"
+              =<< mkPayrollTx treasury [subTxA, subTxB]
+        -- The registry is the only output of the top-level tx, before the fixup's change
+        expectRegistryBudgets treasury (txInAt 0 tx) $
+          trBudgets treasury
+            & Map.insert vendorA (trBudgets treasury Map.! vendorA <-> paymentA)
+            & Map.insert vendorB (trBudgets treasury Map.! vendorB <-> paymentB)
+      it "batched payroll: payments to the same vendor add up across sub-txs" $ do
+        treasury <- setupTreasury
+        let vendorA = trVendorA treasury
+            paymentA = ada 20_000
+        subTxA <- mkPaySubTx treasury (trUtxoA treasury) [(vendorA, paymentA)]
+        subTxB <- mkPaySubTx treasury (trUtxoB treasury) [(vendorA, paymentA)]
+        tx <-
+          submitTxAnn "Batch two payments to vendor A"
+            =<< mkPayrollTx treasury [subTxA, subTxB]
+        -- Vendor A is paid twice
+        expectRegistryBudgets treasury (txInAt 0 tx) $
+          Map.insert vendorA (trBudgets treasury Map.! vendorA <-> paymentA <-> paymentA) (trBudgets treasury)
+      it "withdraws direct deposits from the treasury's account" $ do
+        treasury <- setupTreasury
+        account <- depositIntoTreasuryAccount treasury
+        -- Nothing is paid, so the registry is only referenced
+        submitTxAnn_ "Withdraw the deposits to the treasury" . referenceRegistry treasury $
+          mkBasicTx mkBasicTxBody
+            & bodyTxL . withdrawalsTxBodyL .~ Withdrawals (Map.singleton account treasuryAccountDeposit)
+            & bodyTxL . outputsTxBodyL .~ [mkBasicTxOut (trAddress treasury) (inject treasuryAccountDeposit)]
+        getAccountBalance account `shouldReturn` mempty
+      it "admins raise a budget and add a payee, without the guard" $ do
+        treasury <- setupTreasury
+        vendorC <- freshKeyAddrNoPtr_
+        let newBudgets =
+              trBudgets treasury
+                & Map.adjust (<> ada 10_000) (trVendorB treasury)
+                & Map.insert vendorC (ada 30_000)
+        registryTxOut <- impGetUTxO (trRegistryTxIn treasury)
+        -- Signed by 4 of the 5 keys; the guard is not listed
+        tx <-
+          withPostFixup (dropSignatures (take 1 (trSigners treasury))) $
+            submitTxAnn "Update the registry on the admin path" $
+              mkBasicTx mkBasicTxBody
+                & bodyTxL . inputsTxBodyL .~ [trRegistryTxIn treasury]
+                & bodyTxL . outputsTxBodyL
+                  .~ [registryTxOut & datumTxOutL .~ mkRegistryDatum (trAddress treasury) newBudgets]
+        expectRegistryBudgets treasury (txInAt 0 tx) newBudgets
+      -- Coverage only tests: the treasury script with `RequireGuard` works for every
+      -- purpose. Nothing is taken from the treasury, so the guard passes with
+      -- the registry as a reference input. Spending, certifying and
+      -- withdrawing are covered above.
+      describe "the treasury script for other purposes" $ do
+        it "minting" $ do
+          treasury <- setupTreasury
+          addr <- freshKeyAddrNoPtr_
+          let token = multiAssetFromList [(PolicyID (trScriptHash treasury), "treasury", 1)]
+          submitTxAnn_ "Mint a token under the treasury policy" . referenceRegistry treasury $
+            mkBasicTx mkBasicTxBody
+              & bodyTxL . mintTxBodyL .~ token
+              & bodyTxL . outputsTxBodyL .~ [mkBasicTxOut addr (MaryValue mempty token)]
+        it "voting" $ do
+          treasury <- setupTreasury
+          registerTreasury treasury
+          govActionId <- submitGovAction InfoAction
+          submitTxAnn_ "The treasury votes as a DRep" . referenceRegistry treasury $
+            mkBasicTx mkBasicTxBody
+              & bodyTxL . votingProceduresTxBodyL
+                .~ VotingProcedures
+                  ( Map.singleton (DRepVoter (treasuryCredential treasury)) $
+                      Map.singleton govActionId (VotingProcedure VoteYes SNothing)
+                  )
+        it "proposing, as the constitution's guardrail" $ do
+          treasury <- setupTreasury
+          modifyNES $
+            nesEsL . epochStateGovStateL . constitutionGovStateL . constitutionGuardrailsScriptHashL
+              .~ SJust (trScriptHash treasury)
+          proposal <-
+            mkParameterChangeGovAction
+              SNothing
+              (emptyPParamsUpdate & ppuGovActionLifetimeL .~ SJust (EpochInterval 10))
+              >>= mkProposal
+          submitTxAnn_ "Propose a parameter change, running the guardrail" . referenceRegistry treasury $
+            mkBasicTx mkBasicTxBody & bodyTxL . proposalProceduresTxBodyL .~ [proposal]
+        it "guarding" $ do
+          treasury <- setupTreasury
+          -- The payee guard stays first, at the index of the redeemer `setPayeeGuard` sets
+          submitTxAnn_ "List the treasury script as a guard" $
+            referenceRegistry treasury (mkBasicTx mkBasicTxBody)
+              & bodyTxL . guardsTxBodyL .~ [trPayeeGuard treasury, treasuryCredential treasury]
+    describe "negative scenarios" $ do
+      describe "value taken from the treasury goes elsewhere" $ do
+        it "pays an address that is not a payee" $ do
+          treasury <- setupTreasury
+          stranger <- freshKeyAddrNoPtr_
+          mkPayTx treasury (trUtxoA treasury) [(stranger, ada 2_000)] >>= submitPhase2Invalid_
+        it "sub-tx without outputs, the top-level tx paying its value elsewhere" $ do
+          treasury <- setupTreasury
+          stranger <- freshKeyAddrNoPtr_
+          treasuryValue <- (^. valueTxOutL) <$> impGetUTxO (trUtxoA treasury)
+          let subTx =
+                mkBasicTx mkBasicTxBody
+                  & bodyTxL . inputsTxBodyL .~ [trUtxoA treasury]
+                  & setPayeeGuard treasury
+                  & requirePayeeGuard treasury (trAddress treasury) []
+          tx <- mkPayrollTx treasury [subTx]
+          submitPhase2Invalid_ $
+            tx & bodyTxL . outputsTxBodyL %~ (SSeq.:|> mkBasicTxOut stranger treasuryValue)
+        it "pays the treasury's tokens to a payee" $ do
+          treasury <- setupTreasury
+          tx <- payVendorA treasury
+          let tokens = MaryValue mempty (trTokens treasury)
+          submitPhase2Invalid_ $
+            tx
+              & adjustTxOutAt treasuryChangeOutputIx (valueTxOutL %~ (<-> tokens))
+              & adjustTxOutAt vendorOutputIx (valueTxOutL %~ (<> tokens))
+        -- Regression guard against a guard that only rejects outputs to
+        -- non-payees: direct deposits and treasury donations are not outputs.
+        -- The guard checks that everything taken from the treasury goes back
+        -- to it or to payees, so where the rest goes does not matter
+        it "top-level tx sends part of the change to a direct deposit and a treasury donation" $ do
+          treasury <- setupTreasury
+          account <- registerStakeCredential . KeyHashObj =<< freshKeyHash
+          let diverted = ada 1_000
+          tx <- payVendorA treasury
+          submitPhase2Invalid_ $
+            tx
+              & adjustTxOutAt treasuryChangeOutputIx (coinTxOutL %~ (<-> (diverted <> diverted)))
+              & bodyTxL . directDepositsTxBodyL .~ DirectDeposits (Map.singleton account diverted)
+              & bodyTxL . treasuryDonationTxBodyL .~ diverted
+        it "withdraws the treasury's account to an address that is not a payee" $ do
+          treasury <- setupTreasury
+          account <- depositIntoTreasuryAccount treasury
+          stranger <- freshKeyAddrNoPtr_
+          submitPhase2Invalid_ . referenceRegistry treasury $
+            mkBasicTx mkBasicTxBody
+              & bodyTxL . withdrawalsTxBodyL .~ Withdrawals (Map.singleton account treasuryAccountDeposit)
+              & bodyTxL . outputsTxBodyL .~ [mkBasicTxOut stranger (inject treasuryAccountDeposit)]
+        it "spends a UTxO locked by the treasury script at another staking address" $ do
+          treasury <- setupTreasury
+          otherStaking <- freshKeyHash @Staking
+          stranger <- freshKeyAddrNoPtr_
+          txIn <- sendCoinTo (mkAddr (trScriptHash treasury) otherStaking) (ada 10_000)
+          submitPhase2Invalid_ . referenceRegistry treasury $
+            mkBasicTx mkBasicTxBody
+              & bodyTxL . inputsTxBodyL .~ [txIn]
+              & bodyTxL . outputsTxBodyL .~ [mkBasicTxOut stranger (inject (ada 10_000))]
+        it "deregisters the treasury's account" $ do
+          treasury <- setupTreasury
+          registerTreasury treasury
+          keyDeposit <- getsPParams ppKeyDepositL
+          -- The fixup pays the refund to its change address
+          submitPhase2Invalid_ . referenceRegistry treasury $
+            mkBasicTx mkBasicTxBody
+              & bodyTxL . certsTxBodyL .~ [UnRegDepositTxCert (treasuryCredential treasury) keyDeposit]
+        it "deregisters the treasury's DRep" $ do
+          treasury <- setupTreasury
+          registerTreasury treasury
+          drepDeposit <- getsPParams ppDRepDepositL
+          -- The fixup pays the refund to its change address
+          submitPhase2Invalid_ . referenceRegistry treasury $
+            mkBasicTx mkBasicTxBody
+              & bodyTxL . certsTxBodyL .~ [UnRegDRepTxCert (treasuryCredential treasury) drepDeposit]
+      describe "sub-tx datums" $ do
+        it "sub-tx pays a payee missing from its datum" $ do
+          treasury <- setupTreasury
+          let payment = (trVendorB treasury, ada 5_000)
+          subTx <-
+            payFromTreasury treasury (trUtxoA treasury) [payment]
+              <&> requirePayeeGuard treasury (trAddress treasury) [trVendorA treasury]
+          mkPayrollTx treasury [subTx] >>= submitPhase2Invalid_
+        it "sub-tx datum listing a payee twice, to count its payment twice" $ do
+          treasury <- setupTreasury
+          stranger <- freshKeyAddrNoPtr_
+          let vendorA = trVendorA treasury
+          -- The sub-tx returns 10K ADA less to the treasury than it takes, as if
+          -- vendor A were paid twice, and the top-level tx pays those 10K to a stranger
+          subTx <-
+            payFromTreasury treasury (trUtxoA treasury) [(vendorA, ada 10_000)]
+              <&> adjustTxOutAt treasuryChangeOutputIx (coinTxOutL %~ (<-> ada 10_000))
+              <&> requirePayeeGuard treasury (trAddress treasury) [vendorA, vendorA]
+          tx <- mkPayrollTx treasury [subTx]
+          submitPhase2Invalid_ $
+            tx & bodyTxL . outputsTxBodyL %~ (SSeq.:|> mkBasicTxOut stranger (inject (ada 10_000)))
+        it "sub-tx without the guard in requiredTopLevelGuards" $ do
+          treasury <- setupTreasury
+          let payment = (trVendorA treasury, ada 10_000)
+          subTx <- payFromTreasury treasury (trUtxoA treasury) [payment]
+          mkPayrollTx treasury [subTx] >>= submitPhase2Invalid_
+        it "sub-tx declaring and paying an address that is not a payee" $ do
+          treasury <- setupTreasury
+          stranger <- freshKeyAddrNoPtr_
+          -- Passes in the sub-tx; the top level rejects its datum
+          subTx <- mkPaySubTx treasury (trUtxoA treasury) [(stranger, ada 10_000)]
+          mkPayrollTx treasury [subTx] >>= submitPhase2Invalid_
+        it "sub-tx datum naming another treasury address" $ do
+          treasury <- setupTreasury
+          otherAddress <- freshKeyAddrNoPtr_
+          stranger <- freshKeyAddrNoPtr_
+          -- Nothing is taken from `otherAddress`, so the sub-tx passes; the top
+          -- level rejects its datum
+          subTx <-
+            payFromTreasury treasury (trUtxoA treasury) [(stranger, ada 10_000)]
+              <&> requirePayeeGuard treasury otherAddress []
+          mkPayrollTx treasury [subTx] >>= submitPhase2Invalid_
+      describe "budgets" $ do
+        it "two sub-txs paying vendor A 30K ADA each, against its 50K ADA budget" $ do
+          treasury <- setupTreasury
+          let payment = (trVendorA treasury, ada 30_000)
+          subTxA <- mkPaySubTx treasury (trUtxoA treasury) [payment]
+          subTxB <- mkPaySubTx treasury (trUtxoB treasury) [payment]
+          -- Each sub-tx is within budget, but the batch takes vendor A's budget to -10K ADA
+          mkPayrollTx treasury [subTxA, subTxB] >>= submitPhase2Invalid_
+        it "registry lowered by less than was paid" $ do
+          treasury <- setupTreasury
+          let (vendorA, paid) = vendorAPayment treasury
+              underLoweredBudgets = lowerBudgets [(vendorA, paid <-> ada 1)] (trBudgets treasury)
+          payWithTamperedRegistry
+            treasury
+            (datumTxOutL .~ mkRegistryDatum (trAddress treasury) underLoweredBudgets)
+            >>= submitPhase2Invalid_
+        it "registry only referenced while paying" $ do
+          treasury <- setupTreasury
+          payFromTreasury treasury (trUtxoA treasury) [vendorAPayment treasury]
+            >>= submitPhase2Invalid_ . referenceRegistry treasury
+      describe "registry tampering" $ do
+        it "registry spent and recreated unchanged, with nothing taken from the treasury" $ do
+          -- Anyone could otherwise contend with the operator for the registry
+          treasury <- setupTreasury
+          spendRegistry treasury (trBudgets treasury) (mkBasicTx mkBasicTxBody) >>= submitPhase2Invalid_
+        it "registry recreated at another address" $ do
+          treasury <- setupTreasury
+          addr <- freshKeyAddrNoPtr_
+          payWithTamperedRegistry treasury (addrTxOutL .~ addr) >>= submitPhase2Invalid_
+        it "registry recreated with 1 ADA less" $ do
+          treasury <- setupTreasury
+          payWithTamperedRegistry treasury (coinTxOutL %~ (<-> ada 1)) >>= submitPhase2Invalid_
+        it "registry recreated with an extra token" $ do
+          treasury <- setupTreasury
+          let extraToken =
+                multiAssetFromList
+                  [(PolicyID (hashPlutusScript (alwaysSucceedsNoDatum slang)), "extra", 1)]
+          payWithTamperedRegistry treasury (valueTxOutL %~ (<> MaryValue mempty extraToken))
+            >>= submitPhase2Invalid_ . (bodyTxL . mintTxBodyL .~ extraToken)
+        it "registry recreated with a reference script" $ do
+          treasury <- setupTreasury
+          payWithTamperedRegistry
+            treasury
+            (referenceScriptTxOutL .~ SJust (fromNativeScript (RequireAllOf [])))
+            >>= submitPhase2Invalid_
+        it "registry recreated with an extra payee" $ do
+          treasury <- setupTreasury
+          stranger <- freshKeyAddrNoPtr_
+          let budgets = Map.insert stranger (ada 1_000_000) (budgetsAfterVendorAPayment treasury)
+          payWithTamperedRegistry treasury (datumTxOutL .~ mkRegistryDatum (trAddress treasury) budgets)
+            >>= submitPhase2Invalid_
+        it "registry recreated naming another treasury address" $ do
+          treasury <- setupTreasury
+          otherAddress <- freshKeyAddrNoPtr_
+          payWithTamperedRegistry
+            treasury
+            (datumTxOutL .~ mkRegistryDatum otherAddress (budgetsAfterVendorAPayment treasury))
+            >>= submitPhase2Invalid_
+        it "registry recreated with an extra datum field" $ do
+          treasury <- setupTreasury
+          let datum = mkRegistryDatumWithExtraFields [P.I 0] (trAddress treasury) (budgetsAfterVendorAPayment treasury)
+          payWithTamperedRegistry treasury (datumTxOutL .~ datum) >>= submitPhase2Invalid_
+        it "registry spent by the top-level tx, recreated by a sub-tx" $ do
+          treasury <- setupTreasury
+          let payment = (trVendorA treasury, ada 10_000)
+          registryTxOut <- impGetUTxO (trRegistryTxIn treasury)
+          let newRegistryTxOut =
+                registryTxOut
+                  & datumTxOutL .~ mkRegistryDatum (trAddress treasury) (lowerBudgets [payment] (trBudgets treasury))
+          subTx <-
+            mkPaySubTx treasury (trUtxoA treasury) [payment]
+              <&> bodyTxL . outputsTxBodyL %~ (SSeq.:|> newRegistryTxOut)
+          submitPhase2Invalid_ $
+            mkTopTxWithSubTxs [subTx]
+              & bodyTxL . inputsTxBodyL .~ [trRegistryTxIn treasury]
+              & setPayeeGuard treasury
+        it "sub-tx rewriting the registry, the top-level tx referencing it" $ do
+          treasury <- setupTreasury
+          registryTxOut <- impGetUTxO (trRegistryTxIn treasury)
+          let raisedBudgets = Map.insert (trVendorA treasury) (ada 1_000_000) (trBudgets treasury)
+          -- Nothing is paid, so the top level only needs to reference the
+          -- registry, which still holds the old budgets
+          submitPhase2Invalid_ . referenceRegistry treasury $
+            mkTopTxWithSubTxs
+              [ mkBasicTx mkBasicTxBody
+                  & bodyTxL . inputsTxBodyL .~ [trRegistryTxIn treasury]
+                  & bodyTxL . outputsTxBodyL
+                    .~ [registryTxOut & datumTxOutL .~ mkRegistryDatum (trAddress treasury) raisedBudgets]
+                  & setPayeeGuard treasury
+                  & requirePayeeGuard treasury (trAddress treasury) []
+              ]
+        it "fake registry: same address and datum, without the NFT" $ do
+          treasury <- setupTreasury
+          fakeRegistryTx <-
+            submitTxAnn "Create a fake registry" $
+              mkBasicTx mkBasicTxBody
+                & bodyTxL . outputsTxBodyL
+                  .~ [ mkBasicTxOut (trRegistryAddress treasury) (inject (ada 10))
+                         & datumTxOutL .~ mkRegistryDatum (trAddress treasury) (trBudgets treasury)
+                     ]
+          let fakeTreasury = treasury {trRegistryTxIn = txInAt 0 fakeRegistryTx}
+          payVendorA fakeTreasury >>= submitPhase2Invalid_
+      describe "native scripts" $ do
+        it "registry spent with 3 signatures, without the guard" $ do
+          treasury <- setupTreasury
+          registryTxOut <- impGetUTxO (trRegistryTxIn treasury)
+          withPostFixup (dropSignatures (drop 3 (trSigners treasury))) $
+            submitFailingTx
+              ( mkBasicTx mkBasicTxBody
+                  & bodyTxL . inputsTxBodyL .~ [trRegistryTxIn treasury]
+                  & bodyTxL . outputsTxBodyL .~ [registryTxOut]
+              )
+              [ injectFailure $
+                  Conway.ScriptWitnessNotValidatingUTXOW $
+                    NES.singleton (trRegistryScriptHash treasury)
+              ]
+        it "treasury spent with 3 signatures, without the guard" $ do
+          treasury <- setupTreasury
+          tx <- payFromTreasury treasury (trUtxoA treasury) [vendorAPayment treasury]
+          withPostFixup (addSignatures (take 3 (trSigners treasury))) $
+            submitFailingTx
+              ( tx
+                  & bodyTxL . guardsTxBodyL .~ mempty
+                  & witsTxL . rdmrsTxWitsL .~ mempty
+                  & bodyTxL . feeTxBodyL .~ feeForAddedSignatures
+              )
+              [injectFailure $ Conway.ScriptWitnessNotValidatingUTXOW $ NES.singleton (trScriptHash treasury)]
+    -- A separate small treasury, with no payee guard and no registry: an
+    -- oversight committee co-signs every spend. `RequireGuard` with a key hash
+    -- only checks that the key hash is in the guards of the piece, and the
+    -- ledger requires the signature of every key hash guard.
+    describe "key-hash guard variant (oversight committee co-signing)" $ do
+      it "pays any address with the oversight signature" $ do
+        (oversight, _, _, payTx) <- setupOversightTreasury
+        submitTxAnn_ "Pay from the treasury, co-signed by the oversight committee" $
+          payTx & bodyTxL . guardsTxBodyL .~ [KeyHashObj oversight]
+      it "oversight signature present, but its key hash not in the guards" $ do
+        (oversight, signers, treasuryHash, payTx) <- setupOversightTreasury
+        -- The multisig signs too, so only the guard is missing
+        withPostFixup (addSignatures (asWitness oversight : take 3 signers)) $
+          submitFailingTx
+            (payTx & bodyTxL . feeTxBodyL .~ feeForAddedSignatures)
+            [injectFailure $ Conway.ScriptWitnessNotValidatingUTXOW $ NES.singleton treasuryHash]
+      it "oversight key hash in the guards, but no signature" $ do
+        (oversight, _, _, payTx) <- setupOversightTreasury
+        withPostFixup (dropSignatures [asWitness oversight]) $
+          submitFailingTx
+            (payTx & bodyTxL . guardsTxBodyL .~ [KeyHashObj oversight])
+            [injectFailure $ MissingVKeyWitnessesUTXOW $ NES.singleton (asWitness oversight)]
+  where
+    -- Output layout of `mkPayTx`: the payments, then the treasury's change,
+    -- then the recreated registry. Single payment only
+    vendorOutputIx, treasuryChangeOutputIx, registryOutputIx :: Int
+    vendorOutputIx = 0
+    treasuryChangeOutputIx = 1
+    registryOutputIx = 2
+
+    -- Builds the scripts, mints the registry NFT, creates the registry and funds
+    -- the treasury
+    setupTreasury :: ImpTestM era Treasury
+    setupTreasury = do
+      signers <- replicateM 5 freshKeyHash
+      let signatures m = RequireMOf m (SSeq.fromList (RequireSignature <$> signers))
+      (seedTxIn, registryPolicyId) <- freshOneShotPolicy slang
+      payeeGuardHash <-
+        impAddPlutusScript
+          (treasuryPayeeGuardScript slang `applyPlutusParams` [PV4.toData $ transPolicyID registryPolicyId])
+          unitPlutusArgs
+      let payeeGuard = ScriptHashObj payeeGuardHash
+      treasuryHash <- impAddNativeScript $ RequireAllOf [signatures 3, RequireGuard payeeGuard]
+      -- `RequireMOf 1` rather than the equivalent `RequireAnyOf`: the Imp fixup
+      -- sometimes tries to satisfy every branch of a `RequireAnyOf`, which fails
+      -- on the admin path, where the guard is not listed
+      registryHash <- impAddNativeScript $ RequireMOf 1 [RequireGuard payeeGuard, signatures 4]
+      vendorA <- freshKeyAddrNoPtr_
+      vendorB <- freshKeyAddrNoPtr_
+      let treasuryAddress = mkAddr treasuryHash treasuryHash
+          registryAddress = mkAddr registryHash StakeRefNull
+          budgets = Map.fromList [(vendorA, ada 50_000), (vendorB, ada 20_000)]
+          registryNft = multiAssetFromList [(registryPolicyId, "registry", 1)]
+          registryTxOut =
+            mkBasicTxOut registryAddress (MaryValue (ada 10) registryNft)
+              & datumTxOutL .~ mkRegistryDatum treasuryAddress budgets
+          treasuryTokens =
+            multiAssetFromList
+              [(PolicyID (hashPlutusScript (alwaysSucceedsNoDatum slang)), "treasury", 1_000)]
+          treasuryTxOut = mkBasicTxOut treasuryAddress (inject $ ada 100_000)
+      -- Paying into the treasury needs no witness: the payee guard does not run
+      tx <-
+        submitTxAnn "Mint the registry NFT, create the registry and fund the treasury" $
+          mkBasicTx mkBasicTxBody
+            & bodyTxL . inputsTxBodyL .~ [seedTxIn]
+            & bodyTxL . mintTxBodyL .~ registryNft <> treasuryTokens
+            & bodyTxL . outputsTxBodyL
+              .~ [registryTxOut, treasuryTxOut & valueTxOutL %~ (<> MaryValue mempty treasuryTokens), treasuryTxOut]
+      pure
+        Treasury
+          { trScriptHash = treasuryHash
+          , trAddress = treasuryAddress
+          , trSigners = signers
+          , trPayeeGuard = payeeGuard
+          , trRegistryScriptHash = registryHash
+          , trRegistryAddress = registryAddress
+          , trRegistryTxIn = txInAt 0 tx
+          , trVendorA = vendorA
+          , trVendorB = vendorB
+          , trBudgets = budgets
+          , trTokens = treasuryTokens
+          , trUtxoA = txInAt 1 tx
+          , trUtxoB = txInAt 2 tx
+          }
+
+    -- Registers the treasury's account and DRep. Nothing is paid, so the registry
+    -- is only referenced
+    registerTreasury :: Treasury -> ImpTestM era ()
+    registerTreasury treasury = do
+      keyDeposit <- getsPParams ppKeyDepositL
+      drepDeposit <- getsPParams ppDRepDepositL
+      let credential = treasuryCredential treasury
+      submitTxAnn_ "Register the treasury's account and DRep" . referenceRegistry treasury $
+        mkBasicTx mkBasicTxBody
+          & bodyTxL . certsTxBodyL
+            .~ [RegDepositTxCert credential keyDeposit, RegDRepTxCert credential drepDeposit SNothing]
+
+    -- Registers the treasury (step 2) and has the operator direct-deposit
+    -- `treasuryAccountDeposit` into its account
+    depositIntoTreasuryAccount :: Treasury -> ImpTestM era AccountAddress
+    depositIntoTreasuryAccount treasury = do
+      registerTreasury treasury
+      account <- getAccountAddressFor $ treasuryCredential treasury
+      submitTxAnn_ "The operator deposits into the treasury's account" $
+        mkBasicTx mkBasicTxBody
+          & bodyTxL . directDepositsTxBodyL .~ DirectDeposits (Map.singleton account treasuryAccountDeposit)
+      pure account
+
+    treasuryAccountDeposit :: Coin
+    treasuryAccountDeposit = ada 3_000
+
+    -- A tx paying each `(payee, amount)` from the treasury UTxO `treasuryTxIn`,
+    -- and returning the change to the treasury
+    payFromTreasury ::
+      Typeable level => Treasury -> TxIn -> [(Addr, Coin)] -> ImpTestM era (Tx level era)
+    payFromTreasury treasury treasuryTxIn payments = do
+      treasuryValue <- (^. valueTxOutL) <$> impGetUTxO treasuryTxIn
+      let change = treasuryValue <-> inject (foldMap snd payments)
+      pure $
+        mkBasicTx mkBasicTxBody
+          & bodyTxL . inputsTxBodyL .~ [treasuryTxIn]
+          & bodyTxL . outputsTxBodyL
+            .~ SSeq.fromList
+              ( [mkBasicTxOut payee (inject amount) | (payee, amount) <- payments]
+                  <> [mkBasicTxOut (trAddress treasury) change]
+              )
+          & setPayeeGuard treasury
+
+    -- A top-level tx paying from the treasury, with the registry recreated with
+    -- the budgets lowered accordingly
+    mkPayTx :: Treasury -> TxIn -> [(Addr, Coin)] -> ImpTestM era (Tx TopTx era)
+    mkPayTx treasury treasuryTxIn payments =
+      payFromTreasury treasury treasuryTxIn payments
+        >>= spendRegistry treasury (lowerBudgets payments (trBudgets treasury))
+
+    -- Pays vendor A 2K ADA, well within its budget: the transaction the negative
+    -- scenarios tamper with
+    payVendorA :: Treasury -> ImpTestM era (Tx TopTx era)
+    payVendorA treasury = mkPayTx treasury (trUtxoA treasury) [vendorAPayment treasury]
+
+    vendorAPayment :: Treasury -> (Addr, Coin)
+    vendorAPayment treasury = (trVendorA treasury, ada 2_000)
+
+    -- The budgets the registry must be recreated with by `payVendorA`
+    budgetsAfterVendorAPayment :: Treasury -> Map.Map Addr Coin
+    budgetsAfterVendorAPayment treasury = lowerBudgets [vendorAPayment treasury] (trBudgets treasury)
+
+    -- A sub-tx paying from the treasury, declaring the payees it pays in its datum
+    mkPaySubTx :: Treasury -> TxIn -> [(Addr, Coin)] -> ImpTestM era (Tx SubTx era)
+    mkPaySubTx treasury treasuryTxIn payments =
+      payFromTreasury treasury treasuryTxIn payments
+        <&> requirePayeeGuard treasury (trAddress treasury) (fst <$> payments)
+
+    -- The operator's top-level tx batching the sub-txs, with the registry
+    -- recreated with the budgets lowered by what the sub-txs pay the payees.
+    -- `lowerBudgets` ignores outputs to non-payees, such as the treasury's change
+    mkPayrollTx :: Treasury -> [Tx SubTx era] -> ImpTestM era (Tx TopTx era)
+    mkPayrollTx treasury subTxs =
+      spendRegistry treasury (lowerBudgets payments (trBudgets treasury)) (mkTopTxWithSubTxs subTxs)
+      where
+        payments =
+          [ (txOut ^. addrTxOutL, txOut ^. coinTxOutL)
+          | subTx <- subTxs
+          , txOut <- toList (subTx ^. bodyTxL . outputsTxBodyL)
+          ]
+
+    -- Requires the payee guard at the top level, with the datum `(treasuryAddress, payees)`
+    requirePayeeGuard :: Treasury -> Addr -> [Addr] -> Tx SubTx era -> Tx SubTx era
+    requirePayeeGuard treasury treasuryAddress payees subTx =
+      subTx
+        & bodyTxL . requiredTopLevelGuardsTxBodyL
+          .~ Map.singleton
+            (trPayeeGuard treasury)
+            ( SJust . Data $
+                P.Constr
+                  0
+                  [PV4.toData $ transAddrV4 @era treasuryAddress, P.List (PV4.toData . transAddrV4 @era <$> payees)]
+            )
+
+    -- Spends the registry on its pay path, recreating it with `newBudgets`
+    spendRegistry :: Treasury -> Map.Map Addr Coin -> Tx TopTx era -> ImpTestM era (Tx TopTx era)
+    spendRegistry treasury newBudgets tx = do
+      registryTxOut <- impGetUTxO (trRegistryTxIn treasury)
+      pure $
+        tx
+          & bodyTxL . inputsTxBodyL %~ Set.insert (trRegistryTxIn treasury)
+          & bodyTxL . outputsTxBodyL
+            %~ (SSeq.:|> (registryTxOut & datumTxOutL .~ mkRegistryDatum (trAddress treasury) newBudgets))
+          & setPayeeGuard treasury
+
+    referenceRegistry :: Treasury -> Tx TopTx era -> Tx TopTx era
+    referenceRegistry treasury tx =
+      tx
+        & bodyTxL . referenceInputsTxBodyL %~ Set.insert (trRegistryTxIn treasury)
+        & setPayeeGuard treasury
+
+    -- Lists the payee guard as the only guard of the piece, with an explicit
+    -- redeemer: the fixup gives every guard run in a batch the whole
+    -- `ppMaxTxExUnitsL`, which exceeds the limit as soon as it runs twice. Just under a
+    -- third of the Imp limit (10M memory, 10B steps) covers the largest batch, the
+    -- payroll, with three runs
+    setPayeeGuard :: Treasury -> Tx level era -> Tx level era
+    setPayeeGuard treasury tx =
+      tx
+        & bodyTxL . guardsTxBodyL .~ [trPayeeGuard treasury]
+        & witsTxL . rdmrsTxWitsL . unRedeemersL
+          %~ Map.insert (GuardingPurpose (AsIx 0)) (Data (P.Constr 0 []), ExUnits 3_000_000 3_000_000_000)
+
+    lowerBudgets :: [(Addr, Coin)] -> Map.Map Addr Coin -> Map.Map Addr Coin
+    lowerBudgets payments budgets = foldr (\(payee, amount) -> Map.adjust (<-> amount) payee) budgets payments
+
+    expectRegistryBudgets :: Treasury -> TxIn -> Map.Map Addr Coin -> ImpTestM era ()
+    expectRegistryBudgets treasury registryTxIn budgets =
+      ((^. datumTxOutL) <$> impGetUTxO registryTxIn)
+        `shouldReturn` mkRegistryDatum (trAddress treasury) budgets
+
+    -- Inline datum `(treasuryAddress, budgets)` of the registry
+    mkRegistryDatum :: Addr -> Map.Map Addr Coin -> Datum era
+    mkRegistryDatum = mkRegistryDatumWithExtraFields []
+
+    mkRegistryDatumWithExtraFields :: [P.Data] -> Addr -> Map.Map Addr Coin -> Datum era
+    mkRegistryDatumWithExtraFields extraFields treasuryAddress budgets =
+      Datum . dataToBinaryData . Data . P.Constr 0 $
+        [ PV4.toData $ transAddrV4 @era treasuryAddress
+        , P.Map
+            [(PV4.toData $ transAddrV4 @era addr, P.I $ unCoin budget) | (addr, budget) <- Map.toList budgets]
+        ]
+          <> extraFields
+
+    -- The key-hash variant: the oversight key hash, the 5 signers, and a treasury locked by
+    -- `RequireAllOf [RequireMOf 3 signers, RequireGuard oversight]`, with a tx
+    -- paying 1K ADA from it to any address. The tx does not list the guard yet
+    setupOversightTreasury :: ImpTestM era (KeyHash Guard, [KeyHash Witness], ScriptHash, Tx TopTx era)
+    setupOversightTreasury = do
+      signers <- replicateM 5 freshKeyHash
+      oversight <- freshKeyHash
+      treasuryHash <-
+        impAddNativeScript $
+          RequireAllOf
+            [RequireMOf 3 (SSeq.fromList (RequireSignature <$> signers)), RequireGuard (KeyHashObj oversight)]
+      treasuryTxIn <- sendCoinTo (mkAddr treasuryHash StakeRefNull) (ada 10_000)
+      addr <- freshKeyAddrNoPtr_
+      pure
+        ( oversight
+        , signers
+        , treasuryHash
+        , mkBasicTx mkBasicTxBody
+            & bodyTxL . inputsTxBodyL .~ [treasuryTxIn]
+            & bodyTxL . outputsTxBodyL .~ [mkBasicTxOut addr (inject (ada 1_000))]
+        )
+
+    ada :: Integer -> Coin
+    ada = Coin . (* 1_000_000)
+
+    -- The fixup computes the fee before `addSignatures` adds witnesses, so tests
+    -- adding them set a fee large enough for them
+    feeForAddedSignatures :: Coin
+    feeForAddedSignatures = ada 5
+
+    -- Signs after the fixup, for signatures the fixup would not add
+    addSignatures :: [KeyHash Witness] -> Tx TopTx era -> ImpTestM era (Tx TopTx era)
+    addSignatures keyHashes tx = do
+      keyPairs <- mapM getKeyPair keyHashes
+      pure $ tx & witsTxL . addrTxWitsL <>~ mkWitnessesVKey (hashAnnotated (tx ^. bodyTxL)) keyPairs
+
+    -- Removes signatures the fixup added
+    dropSignatures :: [KeyHash Witness] -> Tx TopTx era -> ImpTestM era (Tx TopTx era)
+    dropSignatures keyHashes tx =
+      pure $ tx & witsTxL . addrTxWitsL %~ Set.filter ((`notElem` keyHashes) . witVKeyHash)
+
+    -- Pays vendor A, with the recreated registry modified by `tamper`
+    payWithTamperedRegistry :: Treasury -> (TxOut era -> TxOut era) -> ImpTestM era (Tx TopTx era)
+    payWithTamperedRegistry treasury tamper = payVendorA treasury <&> adjustTxOutAt registryOutputIx tamper
+
+-- | The one-shot NFT policy ('oneShotNftPolicyScript'), which the registry of
+-- 'treasuryPayeeBudgetsSpec' uses, and any scenario needing an NFT. It can
+-- only mint in a tx spending the seed UTxO it is parameterized by, so the NFT
+-- is unique by construction, with no trust in whoever mints it. It never
+-- allows burning, so nobody can destroy the NFT.
+oneShotNftPolicySpec ::
+  forall era l.
+  (DijkstraEraImp era, PlutusLanguage l) =>
+  SLanguage l ->
+  SpecWith (ImpInit (LedgerSpec era))
+oneShotNftPolicySpec slang = do
+  describe "oneShotNftPolicy" $ do
+    describe "nominal scenarios" $ do
+      it "mints exactly one token in the tx spending the seed" $ do
+        (seedTxIn, policyId) <- freshOneShotPolicy slang
+        submitTxAnn_ "Mint the NFT, spending the seed" =<< mkMintTx [seedTxIn] [(policyId, assetName, 1)]
+    describe "negative scenarios: policy fails" $ do
+      it "mints without spending the seed" $ do
+        (_seedTxIn, policyId) <- freshOneShotPolicy slang
+        mkMintTx [] [(policyId, assetName, 1)] >>= submitPhase2Invalid_
+      it "mints a second token after the seed is spent" $ do
+        (seedTxIn, policyId) <- freshOneShotPolicy slang
+        submitTxAnn_ "Mint the NFT, spending the seed" =<< mkMintTx [seedTxIn] [(policyId, assetName, 1)]
+        mkMintTx [] [(policyId, assetName, 1)] >>= submitPhase2Invalid_
+      it "mints two tokens of the asset name" $ do
+        (seedTxIn, policyId) <- freshOneShotPolicy slang
+        mkMintTx [seedTxIn] [(policyId, assetName, 2)] >>= submitPhase2Invalid_
+      it "mints one token each of two asset names" $ do
+        (seedTxIn, policyId) <- freshOneShotPolicy slang
+        mkMintTx [seedTxIn] [(policyId, assetName, 1), (policyId, "other", 1)]
+          >>= submitPhase2Invalid_
+      it "burns the NFT" $ do
+        (seedTxIn, policyId) <- freshOneShotPolicy slang
+        mintTx <-
+          submitTxAnn "Mint the NFT, spending the seed" =<< mkMintTx [seedTxIn] [(policyId, assetName, 1)]
+        -- The seed is spent, so this also fails the seed check: no token can
+        -- exist before the seed is spent, so the no-burn rule is defence in
+        -- depth and cannot be tested on its own
+        submitPhase2Invalid_ $
+          mkBasicTx mkBasicTxBody
+            & bodyTxL . inputsTxBodyL .~ [txInAt 0 mintTx]
+            & bodyTxL . mintTxBodyL .~ multiAssetFromList [(policyId, assetName, -1)]
+  where
+    assetName = "nft"
+
+    -- Mints `tokens`, spending `txIns`, into one output at a fresh address
+    mkMintTx :: [TxIn] -> [(PolicyID, AssetName, Integer)] -> ImpTestM era (Tx TopTx era)
+    mkMintTx txIns tokens = do
+      addr <- freshKeyAddrNoPtr_
+      let minted = multiAssetFromList tokens
+      pure $
+        mkBasicTx mkBasicTxBody
+          & bodyTxL . inputsTxBodyL .~ Set.fromList txIns
+          & bodyTxL . mintTxBodyL .~ minted
+          & bodyTxL . outputsTxBodyL .~ [mkBasicTxOut addr (MaryValue mempty minted)]
+
+-- | A fresh seed UTxO, and the one-shot NFT policy parameterized by it
+freshOneShotPolicy ::
+  forall era l. (DijkstraEraImp era, PlutusLanguage l) => SLanguage l -> ImpTestM era (TxIn, PolicyID)
+freshOneShotPolicy slang = do
+  seedTxIn <- freshKeyAddrNoPtr_ >>= (`sendCoinTo` Coin 10_000_000)
+  policyHash <-
+    impAddPlutusScript
+      (oneShotNftPolicyScript slang `applyPlutusParams` [PV4.toData $ transTxInV4 seedTxIn])
+      unitPlutusArgs
+  pure (seedTxIn, PolicyID policyHash)
+
+-- | Arguments for `impAddPlutusScript` that only checks the script runs: unit
+-- redeemer and no datum
+unitPlutusArgs :: PlutusArgs
+unitPlutusArgs = PlutusArgs (P.Constr 0 []) Nothing
+
+-- | Lets negative scenarios tamper with the output at index `ix` of the tx
+adjustTxOutAt :: EraTx era => Int -> (TxOut era -> TxOut era) -> Tx l era -> Tx l era
+adjustTxOutAt ix f =
+  bodyTxL . outputsTxBodyL
+    %~ SSeq.fromList . zipWith (\i txOut -> if i == ix then f txOut else txOut) [0 ..] . toList
+
+-- | An address as a PlutusV4 script sees it in the address of a tx output.
+transAddrV4 :: forall era. DijkstraEraImp era => Addr -> PV4.Address
+transAddrV4 addr =
+  case transTxOutV4 @era (TxOutFromOutput minBound) (mkBasicTxOut addr mempty) of
+    Right txOut -> PV4.txOutAddress txOut
+    Left err -> error $ "Untranslatable address: " <> show err
