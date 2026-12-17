@@ -3,6 +3,7 @@
 
 module Cardano.Ledger.Dijkstra.State.Account (
   nonZeroWithdrawalsThatDoNotDrainAccounts,
+  withdrawalsThatExceedAccountBalance,
 ) where
 
 import Cardano.Ledger.Address
@@ -56,4 +57,16 @@ nonZeroWithdrawalsThatDoNotDrainAccounts =
   categorizeWithdrawals
     ( \withdrawalAmount account ->
         withdrawalAmount == zero || withdrawalAmount == fromCompact (account ^. balanceAccountStateL)
+    )
+
+withdrawalsThatExceedAccountBalance ::
+  EraAccounts era =>
+  Withdrawals ->
+  Network ->
+  Accounts era ->
+  Maybe (Withdrawals, Map.Map AccountAddress (Mismatch RelLTEQ Coin))
+withdrawalsThatExceedAccountBalance =
+  categorizeWithdrawals
+    ( \withdrawalAmount account ->
+        withdrawalAmount <= fromCompact (account ^. balanceAccountStateL)
     )

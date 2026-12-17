@@ -2,6 +2,7 @@
 
 ## 1.24.0.0
 
+* Move `withdrawalsThatExceedAccountBalance` to `Cardano.Ledger.Dijkstra.State`
 * Expose `categorizeWithdrawals`
 * Add `leiosSeatToJSON`
 * Rename `spsBlsKeyL` to `spsBlsKeyStateL`
