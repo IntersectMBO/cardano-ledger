@@ -124,6 +124,7 @@ library cddl
   build-depends:
     base,
     cardano-ledger-allegra:cddl,
+    cardano-ledger-core:cddl >=1.24,
     cardano-ledger-mary,
 
 executable generate-cddl

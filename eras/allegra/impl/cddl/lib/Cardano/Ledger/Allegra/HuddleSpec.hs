@@ -2,6 +2,7 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE MultiParamTypeClasses #-}
 {-# LANGUAGE OverloadedLists #-}
 {-# LANGUAGE OverloadedStrings #-}
@@ -17,7 +18,7 @@ module Cardano.Ledger.Allegra.HuddleSpec (
   blockRule,
   transactionRule,
   auxiliaryScriptsRule,
-  auxiliaryDataArrayRule,
+  allegraAuxiliaryDataArrayRule,
   auxiliaryDataRule,
   nativeScriptRule,
   scriptNOfKGroup,
@@ -27,7 +28,12 @@ module Cardano.Ledger.Allegra.HuddleSpec (
 ) where
 
 import Cardano.Ledger.Allegra (AllegraEra)
+import Cardano.Ledger.Huddle.Gen hiding (sized)
+import qualified Cardano.Ledger.Huddle.Gen as Gen
 import Cardano.Ledger.Shelley.HuddleSpec
+import Control.Monad (replicateM)
+import Data.Foldable (forM_)
+import Data.Maybe (fromJust)
 import Data.Proxy (Proxy (..))
 import Data.Word (Word64)
 import Text.Heredoc
@@ -86,18 +92,19 @@ auxiliaryScriptsRule ::
   HuddleRule "native_script" era => Proxy "auxiliary_scripts" -> Proxy era -> Rule
 auxiliaryScriptsRule pname p = pname =.= arr [0 <+ a (huddleRule @"native_script" p)]
 
-auxiliaryDataArrayRule ::
+allegraAuxiliaryDataArrayRule ::
   forall era.
   ( HuddleRule "auxiliary_scripts" era
   , HuddleRule "metadatum" era
   ) =>
   Proxy "auxiliary_data_array" -> Proxy era -> Rule
-auxiliaryDataArrayRule pname p =
-  pname
-    =.= arr
-      [ "transaction_metadata" ==> huddleRule @"metadata" p
-      , "auxiliary_scripts" ==> huddleRule @"auxiliary_scripts" p
-      ]
+allegraAuxiliaryDataArrayRule pname p =
+  withDefiniteOnly $
+    pname
+      =.= arr
+        [ "transaction_metadata" ==> huddleRule @"metadata" p
+        , "auxiliary_scripts" ==> huddleRule @"auxiliary_scripts" p
+        ]
 
 auxiliaryDataRule ::
   forall era.
@@ -187,7 +194,12 @@ instance HuddleRule "genesis_hash" AllegraEra where
   huddleRuleNamed = genesisHashRule
 
 instance HuddleRule "vrf_cert" AllegraEra where
-  huddleRuleNamed pname _ = pname =.= arr [a VBytes, a (VBytes `sized` (80 :: Word64))]
+  huddleRuleNamed pname era =
+    pname
+      =.= arr
+        [ a $ huddleRule @"definite_bytes" era
+        , a (huddleRule @"definite_bytes" era `sized` (80 :: Word64))
+        ]
 
 instance HuddleGroup "operational_cert" AllegraEra where
   huddleGroupNamed = shelleyOperationalCertGroup
@@ -196,7 +208,7 @@ instance HuddleRule "header_body" AllegraEra where
   huddleRuleNamed = shelleyHeaderBodyRule
 
 instance HuddleRule "header" AllegraEra where
-  huddleRuleNamed = headerRule
+  huddleRuleNamed = shelleyHeaderRule
 
 instance Era era => HuddleRule "min_int64" era where
   huddleRuleNamed pname _ = pname =.= (-9223372036854775808 :: Integer)
@@ -310,7 +322,7 @@ instance HuddleRule "auxiliary_scripts" AllegraEra where
   huddleRuleNamed = auxiliaryScriptsRule
 
 instance HuddleRule "auxiliary_data_array" AllegraEra where
-  huddleRuleNamed = auxiliaryDataArrayRule
+  huddleRuleNamed = allegraAuxiliaryDataArrayRule
 
 instance HuddleRule "auxiliary_data" AllegraEra where
   huddleRuleNamed = auxiliaryDataRule
@@ -342,16 +354,66 @@ instance HuddleRule "block" AllegraEra where
 instance HuddleRule1 "set" AllegraEra where
   huddleRule1Named pname _ = untaggedSet pname
 
-allegraMetadatumRule :: Era era => Proxy "metadatum" -> Proxy era -> Rule
+allegraMetadatumRule :: HuddleRule "metadatum" era => Proxy "metadatum" -> Proxy era -> Rule
 allegraMetadatumRule pname p =
-  pname
-    =.= smp
-      [ 0 <+ asKey (allegraMetadatumRule pname p) ==> allegraMetadatumRule pname p
-      ]
-    / sarr [0 <+ a (allegraMetadatumRule pname p)]
-    / VInt
-    / (VBytes `sized` (0 :: Word64, 64 :: Word64))
-    / (VText `sized` (0 :: Word64, 64 :: Word64))
+  withCBORGen (SingleTerm <$> generator) $
+    pname
+      =.= huddleRule1 @"assoc_map" p (huddleRule @"metadatum" p)
+      / sarr [0 <+ a (allegraMetadatumRule pname p)]
+      / VInt
+      / (VBytes `sized` (0 :: Word64, 64 :: Word64))
+      / (VText `sized` (0 :: Word64, 64 :: Word64))
+  where
+    badGen =
+      fmap unwrapSingleOrError . genMismatchingValue . fromJust
+        =<< lookupCddl "metadatum"
+    generator = Gen.sized $ \case
+      sz
+        | sz > 1 -> oneof [leafGen, branchGen] ||! badGen
+        | otherwise -> leafGen ||! badGen
+    intGen = TInt <$> arbitrary
+    genSize = choose (0, 64) |! Gen.sized (\sz -> choose (65, max 65 sz))
+    bytesGen = twiddleBytes =<< genNBytes =<< genSize
+    textGen = twiddleText =<< genNBytesText =<< genSize
+    leafGen =
+      oneof
+        [ intGen
+        , bytesGen
+        , textGen
+        ]
+    assocMapGen = scale (`div` 2) $ generateFromName "%assoc_map<metadatum>"
+    arrayGen = Gen.sized $ \sz -> do
+      n <- choose (0, sz)
+      es <- replicateMNorm n $ scale (`div` 2) generator
+      twiddleArray es
+    branchGen =
+      oneof
+        [ assocMapGen
+        , arrayGen
+        ]
 
 instance HuddleRule "metadatum" AllegraEra where
   huddleRuleNamed = allegraMetadatumRule
+
+instance Era era => HuddleRule1 "assoc_map" era where
+  huddleRule1Named pname _p =
+    binding $ \x ->
+      comment
+        [str| Unlike most other maps, an assoc_map allows duplicate keys.
+          |]
+        $ withCBORGen (generator x)
+        $ withValidator (validator x)
+        $ pname =.= mp [0 <+ asKey x ==> x]
+    where
+      generator ref = Gen.sized $ \sz -> do
+        n <- choose (0, sz)
+        let
+          genData =
+            fmap unwrapSingleOrError . scale (const (sz `div` max 1 (2 * n))) $
+              generateFromGRef ref
+        assocMap <- replicateM n $ (,) <$> genData <*> genData
+        SingleTerm <$> twiddleMap assocMap
+      validator ref term = do
+        assocMap <- validateMapTerm term
+        let validateData = validateFromGRef ref
+        withMap $ forM_ assocMap $ \(k, v) -> entry (validateData k) (validateData v)
