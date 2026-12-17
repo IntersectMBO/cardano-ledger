@@ -52,7 +52,6 @@ spec ::
 spec era = do
   Babbage.spec era
   describe "ConwayEra Onwards" $ withImpInitEachEraVersion era $ do
-    CERTS.spec
     DELEG.spec
     ENACT.spec
     EPOCH.spec

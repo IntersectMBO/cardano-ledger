@@ -8,7 +8,7 @@
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
 
-module Test.Cardano.Ledger.Conway.Imp.CertsSpec (conwayOnlySpec, spec) where
+module Test.Cardano.Ledger.Conway.Imp.CertsSpec (conwayOnlySpec) where
 
 import Cardano.Ledger.Address
 import Cardano.Ledger.BaseTypes
@@ -107,12 +107,6 @@ conwayOnlySpec = describe "CERTS" $ do
       -- when the network is wrong, missing account failure is emitted even if the stake credential is registered
       submitFailingTx tx [notInRewardsFailure, wrongNetworkFailure]
 
-spec ::
-  forall era.
-  ConwayEraImp era =>
-  SpecWith (ImpInit (LedgerSpec era))
-spec = describe "CERTS" $ do
-  describe "Withdrawals" $ do
     it "Withdrawing the wrong amount" $ do
       modifyPParams $ ppGovActionLifetimeL .~ EpochInterval 2
 

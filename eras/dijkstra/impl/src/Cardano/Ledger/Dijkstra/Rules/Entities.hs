@@ -39,12 +39,12 @@ import Cardano.Ledger.Conway.Governance (
   GovPurposeId,
  )
 import qualified Cardano.Ledger.Conway.Rules as Conway
-import Cardano.Ledger.Conway.State
 import Cardano.Ledger.Dijkstra.Era (DijkstraEra, ENTITIES)
 import Cardano.Ledger.Dijkstra.Rules.Certs ()
 import Cardano.Ledger.Dijkstra.Rules.GovCert (DijkstraGovCertPredFailure)
 import Cardano.Ledger.Dijkstra.Rules.Pool (DijkstraPoolPredFailure)
 import Cardano.Ledger.Dijkstra.Scripts (AccountBalanceInterval (..), AccountBalanceIntervals (..))
+import Cardano.Ledger.Dijkstra.State
 import Cardano.Ledger.Dijkstra.TxBody
 import Cardano.Ledger.Dijkstra.UTxO (DijkstraEraUTxO (..))
 import Cardano.Ledger.Rules.ValidationMode (Test, runTest)
@@ -403,15 +403,12 @@ validateWithdrawalsAgainstCurrentAccounts stAnnTx network accounts = do
     topTxWithdrawals = tx ^. bodyTxL . withdrawalsTxBodyL
   -- Top-tx withdrawals must exist in current Accounts.
   -- In legacy mode, they must be zero or drain the account.
-  for_ (withdrawalsThatDoNotDrainAccounts topTxWithdrawals network accounts) $
+  for_ (nonZeroWithdrawalsThatDoNotDrainAccounts topTxWithdrawals network accounts) $
     \(Withdrawals missingAccounts, nonDraining) ->
       failWithdrawalsMap missingAccounts WithdrawalAccountsMissing
-        *> when legacyMode (failNonZero nonDraining WithdrawalAmountsInexactInLegacyMode)
+        *> when legacyMode (failureOnNonEmptyMap nonDraining WithdrawalAmountsInexactInLegacyMode)
   where
     failWithdrawalsMap m mkFailure = failureOnNonEmptyMap m (mkFailure . Withdrawals . NEM.toMap)
-
-    failNonZero m =
-      failureOnNonEmptyMap (Map.filter ((/= mempty) . mismatchSupplied) m)
 
 conwayToDijkstraEntitiesPredFailure ::
   forall era. Conway.ConwayLedgerPredFailure era -> EntitiesPredFailure era
