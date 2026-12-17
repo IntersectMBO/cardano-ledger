@@ -15,7 +15,6 @@ import Test.Cardano.Ledger.Babbage.Imp.UtxosSpec qualified as BabbageUTXOS
 import Test.Cardano.Ledger.Babbage.Imp.UtxowSpec qualified as BabbageUTXOW
 import Test.Cardano.Ledger.Conformance.Dijkstra.ExecSpecRule ()
 import Test.Cardano.Ledger.Conformance.ImpTest
-import Test.Cardano.Ledger.Conway.Imp.CertsSpec qualified as ConwayCERTS
 import Test.Cardano.Ledger.Conway.Imp.DelegSpec qualified as ConwayDELEG
 import Test.Cardano.Ledger.Conway.Imp.EnactSpec qualified as ConwayENACT
 import Test.Cardano.Ledger.Conway.Imp.EpochSpec qualified as ConwayEPOCH
@@ -57,8 +56,6 @@ spec = do
   describe "Imp" $ do
     withImpInitConformance @DijkstraEra (natVersion @12) $ do
       CERT.spec
-
-      ConwayCERTS.spec
 
       ENTITIES.spec
 

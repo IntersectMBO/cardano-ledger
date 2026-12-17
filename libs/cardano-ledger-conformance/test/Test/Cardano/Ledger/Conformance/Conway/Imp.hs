@@ -45,7 +45,7 @@ spec = do
     withImpInitConformance @ConwayEra (natVersion @11) $ do
       AlonzoBBODY.spec
 
-      CERTS.spec
+      CERTS.conwayOnlySpec
 
       ShelleyDELEG.spec
       DELEG.spec
