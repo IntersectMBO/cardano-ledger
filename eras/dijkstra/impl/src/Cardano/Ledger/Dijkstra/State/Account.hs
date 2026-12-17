@@ -50,7 +50,7 @@ nonZeroWithdrawalsThatDoNotDrainAccounts ::
   Accounts era ->
   -- | invalid withdrawal = that which does not have an account address or is in
   -- the wrong network.
-  -- incomplete withdrawal = that which does not withdraw the exact account
+  -- non draining withdrawal = that which does not withdraw zero or the exact account
   -- balance.
   Maybe (Withdrawals, Map.Map AccountAddress (Mismatch RelEQ Coin))
 nonZeroWithdrawalsThatDoNotDrainAccounts =
