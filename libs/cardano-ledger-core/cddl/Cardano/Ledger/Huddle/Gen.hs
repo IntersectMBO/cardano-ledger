@@ -65,6 +65,7 @@ module Cardano.Ledger.Huddle.Gen (
   antiVectorOfUniqueOn,
 
   -- * Helpers
+  toCanonical,
   withDefiniteOnly,
 ) where
 
@@ -74,6 +75,7 @@ import Cardano.Ledger.Huddle (
   withOverrideGenerator,
   withOverrideValidator,
  )
+import Codec.CBOR.Cuddle.CBOR.Canonical (toCanonical)
 import Codec.CBOR.Cuddle.CBOR.Generator
 import Codec.CBOR.Cuddle.CBOR.Validator (
   validateAssocMap,

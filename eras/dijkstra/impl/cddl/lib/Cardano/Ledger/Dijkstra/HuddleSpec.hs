@@ -36,7 +36,11 @@ module Cardano.Ledger.Dijkstra.HuddleSpec (
 ) where
 
 import Cardano.Crypto.Leios (leiosSignatureSize, leiosSignatureToBytes)
-import Cardano.Ledger.Binary (maxLeiosCertSignersBytes, rawEncodeFixedSized)
+import Cardano.Ledger.Binary (
+  maxLeiosCertSignersBytes,
+  rawDecodeFixedSized,
+  rawEncodeFixedSized,
+ )
 import Cardano.Ledger.Conway.HuddleSpec hiding (poolParamsGroup)
 import Cardano.Ledger.Dijkstra (DijkstraEra)
 import Cardano.Ledger.Dijkstra.BlockBody (maxTxsPerBlock)
@@ -45,25 +49,25 @@ import Cardano.Ledger.Huddle.Gen (
   MonadGen (choose, liftGen),
   Name (..),
   RuleTerm (..),
+  TermValidator,
   annotate,
   antiChoose,
-  commitSuchThat,
   faultyBool,
-  genMismatchingValueByName,
+  genNBytes,
   genRule,
   generateFromGRef,
   generateFromName,
   liftAntiGen,
   oneof,
+  replicateMNorm,
   scale,
+  toCanonical,
   twiddleArray,
   twiddleMap,
   unwrapSingleOrError,
   validateArrayTerm,
-  validateFromGRef,
+  validateBytesTerm,
   validateFromName,
-  validateMapTerm,
-  (|!),
   (||!),
  )
 import Cardano.Ledger.Huddle.Gen qualified as Gen
@@ -71,13 +75,15 @@ import Cardano.Ledger.State (
   BlsKey (..),
  )
 import Codec.CBOR.Term (Term (..))
-import Control.Monad (replicateM, unless, when)
-import Data.Bits (Bits (..), finiteBitSize)
+import Control.Monad (unless, void)
+import Data.Bits (finiteBitSize)
+import Data.ByteString qualified as BS
 import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (traverse_)
 import Data.Function ((&))
 import Data.Maybe (mapMaybe)
 import Data.Proxy (Proxy (..))
+import Data.Set qualified as Set
 import Data.String (fromString)
 import Data.Text ()
 import Data.Text qualified as T
@@ -130,29 +136,26 @@ nonemptySizedOMap maxEntries pname = binding2 $ \k v ->
         | It also bounds the number of entries.
         |]
     . withCBORGen (generator k v)
-    . withValidator (validator k v)
+    . withOverrideValidator validator
     $ pname =.= mp [1 <+ asKey k ==> v +> maxEntries]
   where
+    hasNoDuplicates (TMapI kvs) = hasNoDuplicates $ TMap kvs
+    hasNoDuplicates (TMap kvs) = length kvs == length (Set.fromList $ toCanonical . fst <$> kvs)
+    hasNoDuplicates _ = False
+
     generator kRef vRef = do
       n <- liftAntiGen . Gen.sized $ \sz -> antiChoose (1, max 1 $ min (fromIntegral maxEntries) sz) (0, 0)
       let genTerm ref = scale (`div` (n + 1)) $ unwrapSingleOrError <$> generateFromGRef ref
-      uniqueKeys <- nubOrd <$> replicateM n (genTerm kRef)
-      -- random keys rarely collide, so when zapping we repeat the first key to
-      -- exercise the duplicate key check
+      uniqueKeys <- nubOrd <$> replicateMNorm n (genTerm kRef)
       repeatFirst <- liftAntiGen $ faultyBool False
       let keys = if repeatFirst then uniqueKeys <> take 1 uniqueKeys else uniqueKeys
-      values <- replicateM (length keys) (genTerm vRef)
+      values <- replicateMNorm (length keys) (genTerm vRef)
       SingleTerm <$> twiddleMap (zip keys values)
-    validator kRef vRef term = do
-      entries <- validateMapTerm term
-      when (null entries) $ fail "empty map"
-      when (length entries > fromIntegral maxEntries) $
-        fail $
-          "more than " <> show maxEntries <> " entries"
-      unless (length entries == length (nubOrd (map fst entries))) $
-        fail "duplicate keys"
-      traverse_ (validateFromGRef kRef . fst) entries
-      traverse_ (validateFromGRef vRef . snd) entries
+
+    validator :: TermValidator -> TermValidator
+    validator oldValidator term = do
+      oldValidator term
+      unless (hasNoDuplicates term) $ fail "nonempty_omap has duplicate keys"
 
 instance HuddleRule "eb_references" DijkstraEra where
   huddleRuleNamed = ebReferencesRule
@@ -368,42 +371,20 @@ accountBalanceIntervalRule ::
   Proxy era ->
   Rule
 accountBalanceIntervalRule pname p =
-  withCBORGen genOverride $
-    pname
-      =.= sarr
-        [ "inclusive_lower_bound" ==> huddleRule @"coin" p
-        , "exclusive_upper_bound" ==> huddleRule @"coin" p
-        ]
-      / sarr
-        [ "inclusive_lower_bound" ==> huddleRule @"coin" p
-        , a VNil
-        ]
-      / sarr
-        [ a VNil
-        , "exclusive_upper_bound" ==> huddleRule @"coin" p
-        ]
-      / huddleRule @"coin" p
-  where
-    genExact = SingleTerm <$> generateFromName "coin"
-    genInterval = do
-      b <- choose (1, 3) |! pure (0 :: Int)
-      let
-        genBound = generateFromName "coin" `commitSuchThat` (/= TNull)
-        genLowerBound
-          | b .&. 0b01 == 0 = pure TNull
-          | otherwise = genBound
-        genUpperBound
-          | b .&. 0b10 == 0 = pure TNull
-          | otherwise = genBound
-      lb <- genLowerBound
-      ub <- genUpperBound
-      SingleTerm <$> twiddleArray [lb, ub]
-    genOverride =
-      oneof
-        [ genExact
-        , genInterval
-        ]
-        ||! genMismatchingValueByName "account_balance_interval"
+  pname
+    =.= sarr
+      [ "inclusive_lower_bound" ==> huddleRule @"coin" p
+      , "exclusive_upper_bound" ==> huddleRule @"coin" p
+      ]
+    / sarr
+      [ "inclusive_lower_bound" ==> huddleRule @"coin" p
+      , a VNil
+      ]
+    / sarr
+      [ a VNil
+      , "exclusive_upper_bound" ==> huddleRule @"coin" p
+      ]
+    / huddleRule @"coin" p
 
 scriptRequireGuardGroup ::
   forall era.
@@ -713,23 +694,32 @@ instance HuddleRule "pool_metadata" DijkstraEra where
 
 instance HuddleRule "bls_key" DijkstraEra where
   huddleRuleNamed pname era =
-    withCBORGen blsKeyGen $
-      ( pname
-          =.= arr
-            [ "bls_pubkey" ==> huddleRule @"definite_bytes" era `sized` (192 :: Word64)
-            , "bls_possession_proof" ==> huddleRule @"definite_bytes" era `sized` (96 :: Word64)
-            ]
-      )
+    withCBORGen blsKeyGen
+      . withOverrideValidator blsKeyValidator
+      $ ( pname
+            =.= arr
+              [ "bls_pubkey" ==> huddleRule @"definite_bytes" era `sized` (192 :: Word64)
+              , "bls_possession_proof" ==> huddleRule @"definite_bytes" era `sized` (96 :: Word64)
+              ]
+        )
         //- "BLS key"
     where
       blsKeyGen = do
-        lk <- liftGen Gen.arbitrary
-        pure $
-          SingleTerm $
-            TList
-              [ TBytes (rawEncodeFixedSized $ blsPubKey lk)
-              , TBytes (rawEncodeFixedSized $ blsPossessionProof lk)
-              ]
+        lk <- Gen.arbitrary
+        pk <- pure (rawEncodeFixedSized $ blsPubKey lk) ||! genInvalidPoint 192
+        pop <- pure (rawEncodeFixedSized $ blsPossessionProof lk) ||! genInvalidPoint 96
+        pure . SingleTerm $ TList [TBytes pk, TBytes pop]
+      -- Random bytes are off the curve with overwhelming probability. 0x40 followed
+      -- by zeros is the uncompressed encoding of the point at infinity, which
+      -- decoding rejects explicitly.
+      genInvalidPoint n = oneof [genNBytes n, pure . BS.cons 0x40 $ BS.replicate (n - 1) 0]
+      -- CDDL can only check the sizes, so additionally require that both byte
+      -- strings decode as curve points, just like the 'BlsKey' decoder does.
+      blsKeyValidator :: TermValidator -> TermValidator
+      blsKeyValidator structural term = do
+        structural term
+        [pk, pop] <- traverse validateBytesTerm =<< validateArrayTerm term
+        void $ BlsKey <$> rawDecodeFixedSized pk <*> rawDecodeFixedSized pop
 
 instance HuddleGroup "pool_params" DijkstraEra where
   huddleGroupNamed pname p =
