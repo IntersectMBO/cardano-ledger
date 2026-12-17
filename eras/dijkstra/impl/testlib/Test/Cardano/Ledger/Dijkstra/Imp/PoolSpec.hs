@@ -129,12 +129,10 @@ rewardsOfWellAndOverPledgedPools = do
   passNEpochs 3
   (,) <$> poolRewards (snd wellPledged) <*> poolRewards (snd overLeveraged)
 
--- TODO: Change the `disableInConformanceIt` tests below back to `it` after the spec is updated.
--- https://github.com/IntersectMBO/cardano-ledger/issues/6266
 spec :: forall era. DijkstraEraImp era => SpecWith (ImpInit (LedgerSpec era))
 spec = describe "POOL" $ do
   describe "Register and re-register pools" $ do
-    disableInConformanceIt "re-register a pool with its own future VRF" $ do
+    it "re-register a pool with its own future VRF" $ do
       (kh, vrf) <- registerNewPool
       vrfNew <- freshKeyHashVRF
       pps <- poolParams kh vrfNew
@@ -152,7 +150,7 @@ spec = describe "POOL" $ do
       expectFuturePool kh Nothing
       expectVRFs [(vrfNew, 1)]
 
-    disableInConformanceIt
+    it
       "keep tracking the active VRF after re-registering with it and then with a fresh one"
       $ do
         (kh, vrf) <- registerNewPool
@@ -215,7 +213,7 @@ spec = describe "POOL" $ do
       expectPool khNew (Just vrfNew)
       expectVRFs [(vrf, 1), (vrfNew, 1)]
 
-    disableInConformanceIt
+    it
       "oscillating between the active and a fresh VRF within an epoch keeps the active one taken"
       $ do
         (kh, vrf) <- registerNewPool
@@ -282,7 +280,7 @@ spec = describe "POOL" $ do
         -- and the shared VRF stays taken while any pool still uses it
         expectTaken vrf
 
-      disableInConformanceIt "stays taken across the epoch boundary when one holder moves away" $ do
+      it "stays taken across the epoch boundary when one holder moves away" $ do
         -- When one holder switches to a fresh VRF, the other pool's reference to the
         -- shared VRF must survive the epoch boundary.
         (kh1, kh2, vrf) <- registerTwoPoolsSharingVRF
@@ -298,7 +296,7 @@ spec = describe "POOL" $ do
         passEpoch
         expectReleased vrf [(vrfNew1, 1), (vrfNew2, 1)]
 
-      disableInConformanceIt "is released once both holders move away in the same epoch" $ do
+      it "is released once both holders move away in the same epoch" $ do
         (kh1, kh2, vrf) <- registerTwoPoolsSharingVRF
         vrfNew1 <- switchToFreshVRF kh1
         vrfNew2 <- switchToFreshVRF kh2
@@ -436,7 +434,7 @@ spec = describe "POOL" $ do
         (registerPoolTx pps {sppBlsKey = SJust bogusKey})
         [injectFailure $ BlsKeyInvalidProofOfPossession (sppId pps) bogusKey]
 
-    disableInConformanceIt "re-registering with the same and different BLS key" $ do
+    it "re-registering with the same and different BLS key" $ do
       (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
       registeredIn <- getsNES nesELL
@@ -462,7 +460,7 @@ spec = describe "POOL" $ do
       passEpoch
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState verKey registeredIn))
 
-    disableInConformanceIt "re-registering with a new BLS key within the same epoch" $ do
+    it "re-registering with a new BLS key within the same epoch" $ do
       (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
       (newVerKey, newBlsKey) <- freshBlsVerificationKeys
@@ -472,7 +470,7 @@ spec = describe "POOL" $ do
       passEpoch
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState newVerKey (succ (succ registeredIn))))
 
-    disableInConformanceIt "changing other pool parameters does not renew the BLS key" $ do
+    it "changing other pool parameters does not renew the BLS key" $ do
       (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
       registeredIn <- getsNES nesELL
@@ -482,7 +480,7 @@ spec = describe "POOL" $ do
       passEpoch
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState verKey registeredIn))
 
-    disableInConformanceIt "dropping the BLS key clears it" $ do
+    it "dropping the BLS key clears it" $ do
       pps <- registerPoolWithBlsKey . SJust =<< freshBlsKey
       passEpoch
       submitAnyTx_ $ registerPoolTx pps {sppBlsKey = SNothing}
@@ -499,7 +497,7 @@ spec = describe "POOL" $ do
       passEpoch
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState verKey registeredIn))
 
-    disableInConformanceIt "re-registering a dropped BLS key starts a fresh lifetime" $ do
+    it "re-registering a dropped BLS key starts a fresh lifetime" $ do
       (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
       passEpoch
@@ -571,7 +569,7 @@ spec = describe "POOL" $ do
       expectBlsKeyTaken kh2 newKey
       expectBlsKeys [key1, newKey]
 
-    disableInConformanceIt "a pool can re-register with its own active key" $ do
+    it "a pool can re-register with its own active key" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       reregisterBlsPool kh (SJust key)
@@ -581,7 +579,7 @@ spec = describe "POOL" $ do
       expectActiveBlsKey kh (SJust key)
       expectBlsKeys [key]
 
-    disableInConformanceIt "a pool can re-register with its own pending future key" $ do
+    it "a pool can re-register with its own pending future key" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       newKey <- freshBlsKey
@@ -595,7 +593,7 @@ spec = describe "POOL" $ do
       expectActiveBlsKey kh (SJust newKey)
       expectBlsKeys [newKey]
 
-    disableInConformanceIt "a pending future key is released as soon as the pool replaces it" $ do
+    it "a pending future key is released as soon as the pool replaces it" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       futureKey <- freshBlsKey
@@ -612,7 +610,7 @@ spec = describe "POOL" $ do
       expectActiveBlsKey kh (SJust newFutureKey)
       expectBlsKeys [futureKey, newFutureKey]
 
-    disableInConformanceIt "the active key stays taken when the future parameters move away from it" $ do
+    it "the active key stays taken when the future parameters move away from it" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       reregisterBlsPool kh (SJust key)
@@ -625,7 +623,7 @@ spec = describe "POOL" $ do
       expectActiveBlsKey kh (SJust newKey)
       expectBlsKeys [newKey]
 
-    disableInConformanceIt "a key is released when its holder switches to a fresh one" $ do
+    it "a key is released when its holder switches to a fresh one" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       newKey <- freshBlsKey
@@ -642,7 +640,7 @@ spec = describe "POOL" $ do
       -- ... but only a single one
       expectBlsKeyTakenByNewPool key
 
-    disableInConformanceIt "a key is released when its holder drops it" $ do
+    it "a key is released when its holder drops it" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       reregisterBlsPool kh SNothing
@@ -670,7 +668,7 @@ spec = describe "POOL" $ do
       expectActiveBlsKey other (SJust key)
       expectBlsKeys [key]
 
-    disableInConformanceIt "retiring with a pending future key releases both keys" $ do
+    it "retiring with a pending future key releases both keys" $ do
       key <- freshBlsKey
       kh <- registerBlsPool (SJust key)
       newKey <- freshBlsKey
@@ -752,7 +750,7 @@ spec = describe "POOL" $ do
             , ("to drop the BLS key", SJust <$> freshBlsKey, pure SNothing)
             ]
       forM_ blsKeyChanges $ \(title, mkOldBlsKey, mkNewBlsKey) ->
-        disableInConformanceIt title $ do
+        it title $ do
           pps <- registerPoolWithOwners =<< mkOldBlsKey
           newBlsKey <- mkNewBlsKey
           let rotated = pps {sppBlsKey = newBlsKey}

@@ -163,8 +163,7 @@ spec = describe "ENTITIES" $ do
       doesNotDrainAfterSubTx False
       doesNotDrainAfterSubTx True
 
-    -- TODO: Change back to `it` once the spec includes https://github.com/IntersectMBO/formal-ledger-specifications/pull/1395.
-    disableInConformanceIt "Top withdraws zero, leaving the balance left by the sub-transaction" $ do
+    it "Top withdraws zero, leaving the balance left by the sub-transaction" $ do
       let withdrawsZeroAfterSubTx legacyMode = do
             (acct, balance, kh) <- setupAccountAddressWith =<< genAccountBalance
             subAmount <- Coin <$> choose (0, unCoin balance `div` 2)
@@ -616,8 +615,7 @@ spec = describe "ENTITIES" $ do
       depositAmount <- succ <$> arbitrary
       drainsInLegacyMode depositAmount
 
-  -- TODO: Change back to `it` once the spec includes https://github.com/IntersectMBO/formal-ledger-specifications/pull/1395.
-  disableInConformanceIt
+  it
     "A direct deposit does not invalidate a pending zero withdrawal, in legacy mode"
     $ do
       account <- registerStakeCredential . KeyHashObj =<< freshKeyHash
