@@ -5,7 +5,7 @@ module Cardano.Ledger.Plutus.Preprocessor.Source.V4 where
 
 import Language.Haskell.TH
 import qualified PlutusLedgerApi.Data.V4 as PV4D
-import PlutusTx (fromBuiltinData, unsafeFromBuiltinData)
+import PlutusTx (UnsafeFromData, fromBuiltinData, toBuiltinData, unsafeFromBuiltinData)
 import qualified PlutusTx.Builtins as P
 import qualified PlutusTx.Data.AssocMap as PAMD
 import qualified PlutusTx.Data.List as PLD
@@ -381,5 +381,65 @@ mintBurnSameTxScriptQ =
                           PV4D.mintValueBurned (PV4D.ttisBurns ttis)
                  in mintedValues P.== burnedValues
               PV4D.GuardingScript _ix Nothing -> False
+              _ -> False
+    |]
+
+-- | Request-for-quote (RFQ) guard for a partially filled market maker quote.
+-- The quote is the datum `[owner, asset, price, max, fee]` this guard links to
+-- in `requiredTopLevelGuards`, keyed by the sub-tx `TxId` in `topTxInfoDatums`.
+-- The tx settles exactly one quote, so every output paid to `owner` counts for
+-- it. `fee` is the optional `(account, rate)` of the venue that forwarded the
+-- quote, paid by direct deposit.
+partialFillRfqScriptQ :: Q [Dec]
+partialFillRfqScriptQ =
+  [d|
+    partialFillRfqScript :: P.BuiltinData -> P.BuiltinUnit
+    partialFillRfqScript scriptContextData =
+      P.check $
+        case unsafeFromBuiltinData scriptContextData of
+          PV4D.ScriptContext _txInfo (PV4D.Redeemer _redeemer) scriptInfo _ownHash ->
+            case scriptInfo of
+              PV4D.GuardingScript _ix (Just topTxInfo) ->
+                let ttis = PV4D.topTxInfoSimplified topTxInfo
+                    lovelaceOf value = PV4D.valueOf value PV4D.adaSymbol PV4D.adaToken
+                    sumOver :: UnsafeFromData a => (a -> Integer) -> PLD.List a -> Integer
+                    sumOver f = PLD.foldr (\x acc -> f x P.+ acc) 0
+                 in -- One quote only: with two, a single output to a market maker quoting both
+                    -- would count as payment for each (double satisfaction)
+                    case PAMD.toSOPList (PV4D.topTxInfoDatums topTxInfo) of
+                      [(quoteTxId, PV4D.Datum quoteDatum)] ->
+                        case unsafeFromBuiltinData quoteDatum of
+                          [owner, assetData, priceData, maxTakenData, feeData] ->
+                            let quoteAsset = unsafeFromBuiltinData assetData :: PV4D.AssetClass
+                                -- Smallest units of `asset` per ADA
+                                price = unsafeFromBuiltinData priceData :: Integer
+                                maxTaken = unsafeFromBuiltinData maxTakenData :: Integer
+                                ownerOutputs =
+                                  PLD.filter (\txOut -> toBuiltinData (PV4D.txOutAddress txOut) P.== owner) (PV4D.ttisOutputs ttis)
+
+                                -- Lovelace in the inputs of the quote's sub-tx
+                                quoteSubTxLovelace =
+                                  case PLD.find (\subTx -> PV4D.txInfoId subTx P.== quoteTxId) (PV4D.topTxInfoSubTransactions topTxInfo) of
+                                    Just subTx -> sumOver (lovelaceOf . PV4D.txOutValue . PV4D.txInInfoResolved) (PV4D.txInfoInputs subTx)
+                                    Nothing -> 0
+
+                                -- Outputs to the owner carry both the payment and the unused ADA
+                                taken = quoteSubTxLovelace P.- sumOver (lovelaceOf . PV4D.txOutValue) ownerOutputs
+                                -- Rounded up, in favour of the market maker
+                                owed = (taken P.* price P.+ 999_999) `P.divide` 1_000_000
+                                paid = sumOver (\txOut -> PV4D.assetClassValueOf (PV4D.txOutValue txOut) quoteAsset) ownerOutputs
+                                -- `rate` is in basis points, rounded up in favour of the venue
+                                isVenuePaid =
+                                  case unsafeFromBuiltinData feeData :: Maybe (PV4D.Credential, Integer) of
+                                    Just (account, rate) ->
+                                      let depositedTo =
+                                            case PAMD.lookup account (PV4D.ttisDirectDeposits ttis) of
+                                              Just (PV4D.Lovelace deposit) -> deposit
+                                              Nothing -> 0
+                                       in depositedTo P.>= (taken P.* rate P.+ 9_999) `P.divide` 10_000
+                                    Nothing -> True
+                             in taken P.<= maxTaken P.&& paid P.>= owed P.&& isVenuePaid
+                          _ -> False
+                      _ -> False
               _ -> False
     |]

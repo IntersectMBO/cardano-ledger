@@ -11,11 +11,13 @@ module Test.Cardano.Ledger.Dijkstra.Imp.UtxosSpec (spec) where
 
 import Cardano.Ledger.Address (
   AccountAddress,
+  Addr (..),
   DirectDeposits (..),
   Withdrawals (..),
   accountAddressCredentialL,
  )
-import Cardano.Ledger.Allegra.Scripts (invalidBeforeL)
+import Cardano.Ledger.Allegra.Scripts (invalidBeforeL, invalidHereAfterL)
+import Cardano.Ledger.Alonzo.Plutus.TxInfo (transAssetName, transPolicyID)
 import Cardano.Ledger.Alonzo.Scripts (eraLanguages)
 import Cardano.Ledger.Alonzo.TxWits (unRedeemersL)
 import Cardano.Ledger.BaseTypes (
@@ -41,6 +43,7 @@ import Cardano.Ledger.Dijkstra.Core (
   MaryEraTxBody (..),
   Tx,
   TxLevel (..),
+  TxOut,
   ppKeyDepositL,
   ppMaxTxExUnitsL,
   pattern DelegTxCert,
@@ -54,6 +57,7 @@ import Cardano.Ledger.Dijkstra.Rules (
   EntitiesPredFailure (..),
  )
 import Cardano.Ledger.Dijkstra.Scripts (AccountBalanceInterval (..), AccountBalanceIntervals (..))
+import Cardano.Ledger.Dijkstra.TxInfo (transTxOutV4)
 import Cardano.Ledger.Dijkstra.UTxO (dijkstraConsumed)
 import Cardano.Ledger.Keys (KeyHash, KeyRole (..))
 import Cardano.Ledger.Mary.Value (AssetName, MaryValue (..), MultiAsset (..), PolicyID (..))
@@ -64,26 +68,28 @@ import Cardano.Ledger.Plutus (
   PlutusLanguage,
   SLanguage,
   hashPlutusScript,
+  transCred,
   transScriptHash,
   withSLanguage,
  )
-import Cardano.Ledger.Plutus.TxInfo (transKeyHash)
+import Cardano.Ledger.Plutus.TxInfo (TxOutSource (..), transKeyHash)
 import Cardano.Ledger.Shelley.LedgerState (nesELL)
 import Cardano.Ledger.Shelley.UTxO (produced)
 import Cardano.Ledger.Slot (SlotNo)
 import Cardano.Ledger.Tools (ensureMinCoinTxOut)
 import Cardano.Ledger.TxIn (TxIn)
-import Cardano.Ledger.Val ((<->))
+import Cardano.Ledger.Val (inject, (<->))
 import Control.Monad ((>=>))
 import Control.Monad.State (gets)
-import Data.Foldable (fold)
+import Data.Foldable (fold, toList)
 import qualified Data.Map.NonEmpty as NEM
 import qualified Data.Map.Strict as Map
 import qualified Data.OSet.Strict as OSet
+import Data.Ratio ((%))
 import qualified Data.Sequence.Strict as SSeq
 import qualified Data.Set as Set
 import qualified Data.Set.NonEmpty as NES
-import Lens.Micro ((%~), (&), (.~), (^.))
+import Lens.Micro ((%~), (&), (.~), (<&>), (^.))
 import qualified PlutusLedgerApi.Common as P
 import qualified PlutusLedgerApi.V4 as PV4
 import Test.Cardano.Ledger.Common (SpecWith, describe, forM_, it)
@@ -112,6 +118,7 @@ import Test.Cardano.Ledger.Dijkstra.ImpTest (
   rederiveAddrTxWits,
   registerPool,
   registerStakeCredential,
+  sendCoinTo,
   submitFailingTx,
   submitFailingTxM,
   submitPhase2Invalid_,
@@ -125,6 +132,7 @@ import Test.Cardano.Ledger.Plutus.Examples (
   alwaysSucceedsNoDatum,
   inputSpendingGuard,
   mintBurnSameTxScript,
+  partialFillRfqScript,
   partialWithdrawalVestingScript,
   purposeIsWellformedNoDatum,
  )
@@ -274,6 +282,8 @@ spec = describe "UTXOS" $ do
         statelessVestingAccountSpec slang
 
         mintBurnSameTxSpec slang
+
+        partialFillRfqSpec slang
 
 data VestingAccount = VestingAccount
   { vaBeneficiary :: KeyHash Guard
@@ -665,3 +675,330 @@ mintBurnSameTxSpec slang = do
       mkTopTxWithSubTxs subTxs
         & bodyTxL . guardsTxBodyL .~ [guardCred]
         & witsTxL . rdmrsTxWitsL . unRedeemersL %~ Map.insert (GuardingPurpose (AsIx 0)) unitRedeemer
+
+-- | The terms of a quote, as the market maker signs them. 'mkQuoteDatum' turns
+-- them into the datum `[owner, asset, price, max, fee]` of the market maker's
+-- sub-tx, `asset` being USDM in every quote.
+data QuoteTerms = QuoteTerms
+  { qtOwner :: Addr
+  -- ^ Full address of the market maker, payment credential and staking part.
+  -- Outputs count only if sent to exactly this address, so the user cannot
+  -- choose the staking part of the market maker's funds
+  , qtPrice :: Integer
+  -- ^ Smallest units of USDM per ADA. USDM has 6 decimals, so 2 ADA per USDM
+  -- (0.5 USDM per ADA) is 500_000
+  , qtMax :: Coin
+  -- ^ Most ADA the user can take. The market maker's UTxO can hold more, and
+  -- **must** for a full fill since the output returning the unused ADA needs at
+  -- least minAda lovelace in the utxo value.
+  , qtFee :: Maybe (AccountAddress, Integer)
+  -- ^ Fee terms of the venue that forwarded the request: its reward account,
+  -- and its rate in basis points (1 basis point is 0.01%, so 30 is 0.3%).
+  -- 'Nothing' for a direct quote
+  }
+
+-- | A signed quote: its terms, the ADA in the market maker's UTxO that the
+-- sub-tx spends, and the sub-tx.
+data Quote era = Quote
+  { qTerms :: QuoteTerms
+  , qUtxoAda :: Coin
+  , qSubTx :: Tx SubTx era
+  }
+
+-- Real world example: a market maker (a professional trader keeping an
+-- inventory of tokens) quotes a price to a user: "up to 2000 ADA at 2 ADA per
+-- USDM, valid 30 s". The fill size (how much ADA the user takes, paying for it
+-- in USDM; a full fill takes `max`, a partial fill less) is chosen by the user
+-- after the market maker signs, so the market maker cannot fix the tx outputs
+-- in advance.
+--
+-- What the test scenario shows: a sub-tx signer (the market maker) sets
+-- conditions on a transaction (a top-tx specifically) it did not build, through
+-- `requiredTopLevelGuards`. A script in the sub-tx could not check them, since
+-- it cannot see the user's outputs (which are the top-tx or in another sub-tx).
+-- The market maker's funds stay at its key address: nothing is locked in a
+-- script beforehand, the quote is a short-lived sub-tx it signs off-chain.
+--
+-- Venues: users often request quotes through a venue, a web service that
+-- forwards the request to market makers and charges a fee for it. The market
+-- maker answers with a quote specifying that venue's fee terms. A user asking the
+-- market maker directly gets a direct quote, with no fee. The fee terms are
+-- part of what the market maker signs, so the user cannot drop them.
+--
+-- Example: the market maker's UTxO holds 2500 ADA, `max` is 2000 ADA, the price
+-- is 2 ADA per USDM and the venue fee is 0.3%. The user decides to take 1000
+-- ADA:
+--   * sub-tx (signed by the market maker):
+--     * spends the 2500 ADA UTxO, no outputs;
+--     * `requiredTopLevelGuards` maps the RFQ guard to the quote's terms, as a
+--       datum;
+--   * top-level tx (signed by the user):
+--     * spends 500 USDM, plus ADA for the venue fee and the tx fee;
+--     * output to the market maker: 500 USDM, and the 1500 ADA left of the
+--       2500 ADA UTxO once the user has taken 1000 ADA;
+--     * output: 1000 ADA to the user;
+--     * direct deposit: 3 ADA (0.3% of 1000 ADA) to the venue's reward account.
+--
+-- How it works:
+--   * RFQ guard: one neutral, publicly known script shared by every market
+--     maker and venue.
+--   * Market maker signs a sub-tx: spends its ADA UTxO, no outputs, short
+--     validity interval. `requiredTopLevelGuards` maps the RFQ guard to the
+--     datum `[owner, asset, price, max, fee]`, built from 'QuoteTerms' by
+--     'mkQuoteDatum' (see 'QuoteTerms' for each field). `asset` is the policy
+--     ID and asset name of the token the user pays in, USDM in this example.
+--     The datum is not on a transaction output: the guard sees it in
+--     `topTxInfoDatums`, keyed by the sub-tx `TxId`, which the guard uses to find
+--     the sub-tx's inputs (the ADA the user takes from).
+--   * User's top-level tx: carries the market maker's signed sub-tx among its
+--     sub-transactions, lists the guard in `guardsTxBodyL`, pays the market
+--     maker in `asset`, returns the unused ADA to the market maker, pays the
+--     venue fee, and pays the tx fee.
+--   * One quote per tx: the guard rejects a tx carrying more than one quote.
+--     Otherwise one output to a market maker quoting twice in the same tx
+--     would count as payment for both quotes (double satisfaction).
+--   * ADA taken: the ADA in the inputs of the quote's sub-tx, minus the ADA in
+--     the outputs to the owner.
+--   * Amounts: ADA taken is counted in Lovelace, and `price` in the smallest
+--     units of `asset`. The payment owed is `⌈ADA taken × price / 1_000_000⌉`
+--     units of `asset`, and the venue fee is `⌈ADA taken × rate / 10_000⌉`
+--     Lovelace. Both round up, in favour of the market maker and the venue.
+--   * Guard runs once with `TopTxInfo`: checks that `topTxInfoDatums` holds
+--     exactly one quote, that ADA taken ≤ `max`, that the outputs to the owner
+--     pay enough `asset` for the ADA taken, and that the direct deposits to the
+--     venue's account (`ttisDirectDeposits`) cover the venue fee, if any.
+--   * Venue fee: paid by direct deposit into the venue's reward account: no
+--     output, so no min-ADA (the fee on a small fill can be below min-ADA). The
+--     venue's reward account must be registered, since the ledger rejects
+--     direct deposits to unregistered accounts.
+--
+-- Extending to several quotes in one tx, e.g. to fill a large order from
+-- several market makers: the guard still runs once, over every quote's datum in
+-- `topTxInfoDatums`, but needs more checks:
+--   * tags: each output names the quote it settles, e.g. with an inline datum
+--     holding the `TxId` of the quote's sub-tx (unique, and the key of the
+--     quote's datum), so that one output cannot pay for two quotes from the
+--     same market maker;
+--   * venue fees summed per venue account: one deposit must cover the fees of
+--     every quote naming that venue, not just the largest;
+--   * negative fees rejected: anyone can sign a quote, so the user could add one
+--     of their own naming the same venue, with a negative `rate`, or with
+--     negative ADA taken (its outputs to its owner holding more ADA than its
+--     sub-tx spends). Its negative fee, summed with the others for that venue,
+--     would cancel the fees owed for the genuine quotes.
+partialFillRfqSpec ::
+  forall era l.
+  (DijkstraEraImp era, PlutusLanguage l) =>
+  SLanguage l ->
+  SpecWith (ImpInit (LedgerSpec era))
+partialFillRfqSpec slang = do
+  describe "partialFillRfq" $ do
+    describe "nominal scenarios" $ do
+      it "direct quote, full fill: the ADA taken is exactly max" $ do
+        quote <- mkQuote Nothing quoteMax quoteUtxoAda
+        let adaTaken = qtMax $ qTerms quote
+        prepareFill [(quote, adaTaken)]
+          >>= submitTxAnn_ "User takes the whole quote"
+      it "direct quote, partial fill: the unused ADA is returned to the market maker" $ do
+        quote <- mkQuote Nothing quoteMax quoteUtxoAda
+        -- Below max, so the fill is partial; any amount of Lovelace, so the
+        -- payment owed is usually rounded up
+        adaTaken <- chooseAdaTaken quote <&> (<-> Coin 1)
+        prepareFill [(quote, adaTaken)]
+          >>= submitTxAnn_ "User takes part of the quote"
+      it "quote forwarded by a venue: the venue fee is deposited into its account" $ do
+        venueAccount <- freshRegisteredVenueAccount
+        quote <- mkQuote (Just (venueAccount, venueRateBps)) quoteMax quoteUtxoAda
+        adaTaken <- chooseAdaTaken quote
+        prepareFill [(quote, adaTaken)]
+          >>= submitTxAnn_ "User takes the quote and pays the venue fee"
+        getAccountBalance venueAccount
+          `shouldReturn` Map.findWithDefault mempty venueAccount (venueFeeOwed (qTerms quote) adaTaken)
+    describe "negative scenarios" $ do
+      it "payment one unit of USDM short: guard fails" $ do
+        quote <- mkQuote Nothing quoteMax quoteUtxoAda
+        adaTaken <- chooseAdaTaken quote
+        fillTx <- prepareFill [(quote, adaTaken)]
+        -- Move one unit of USDM from the market maker's output to the user's
+        let oneUsdm = MaryValue mempty (mkUsdmAsset 1)
+        submitPhase2Invalid_ $
+          fillTx
+            & adjustTxOutAt marketMakerOutputIx (valueTxOutL %~ (<-> oneUsdm))
+            & adjustTxOutAt userOutputIx (valueTxOutL %~ (<> oneUsdm))
+      it "ADA taken one Lovelace above max, fully paid for: guard fails" $ do
+        quote <- mkQuote Nothing quoteMax quoteUtxoAda
+        prepareFill [(quote, qtMax (qTerms quote) <> Coin 1)] >>= submitPhase2Invalid_
+      it "output to the market maker's payment credential with a different staking part: guard fails" $ do
+        quote <- mkQuote Nothing quoteMax quoteUtxoAda
+        adaTaken <- chooseAdaTaken quote
+        fillTx <- prepareFill [(quote, adaTaken)]
+        otherStakingKeyHash <- freshKeyHash @Staking
+        let otherStakingAddr =
+              case qtOwner (qTerms quote) of
+                Addr network payment _ -> Addr network payment (StakeRefBase (KeyHashObj otherStakingKeyHash))
+                AddrBootstrap _ -> error "Market maker address is a bootstrap address"
+        -- The market maker's output no longer counts: the whole UTxO counts as
+        -- taken, above max and unpaid
+        submitPhase2Invalid_ $
+          fillTx & adjustTxOutAt marketMakerOutputIx (addrTxOutL .~ otherStakingAddr)
+      it "venue deposit one Lovelace short of the fee: guard fails" $ do
+        venueAccount <- freshRegisteredVenueAccount
+        quote <- mkQuote (Just (venueAccount, venueRateBps)) quoteMax quoteUtxoAda
+        adaTaken <- chooseAdaTaken quote
+        fillTx <- prepareFill [(quote, adaTaken)]
+        submitPhase2Invalid_ $
+          fillTx
+            & bodyTxL . directDepositsTxBodyL
+              .~ DirectDeposits (venueFeeOwed (qTerms quote) adaTaken <&> (<-> Coin 1))
+      it "two quotes in one tx, each fully paid for: guard fails" $ do
+        quote1 <- mkQuote Nothing quoteMax quoteUtxoAda
+        -- A smaller quote from a second market maker, with the same 500 ADA headroom
+        quote2 <- mkQuote Nothing (Coin 1_000_000_000) (Coin 1_500_000_000)
+        adaTaken1 <- chooseAdaTaken quote1
+        adaTaken2 <- chooseAdaTaken quote2
+        -- Different market makers, so no output counts twice: the guard rejects
+        -- the tx only because `topTxInfoDatums` holds two quotes
+        prepareFill [(quote1, adaTaken1), (quote2, adaTaken2)] >>= submitPhase2Invalid_
+  where
+    rfqGuard = ScriptHashObj $ hashPlutusScript $ partialFillRfqScript slang
+
+    -- 2000 ADA: the most ADA the user may take from a quote
+    quoteMax = Coin 2_000_000_000
+
+    -- The market maker's UTxO holds 500 ADA more than `quoteMax`, so even a
+    -- full fill leaves the market maker's output enough ADA for its min-ADA
+    quoteUtxoAda = quoteMax <> Coin 500_000_000
+
+    -- Basis points: 0.3% of the ADA taken
+    venueRateBps = 30
+
+    -- Price in the smallest units of USDM per ADA: 0.5 USDM per ADA, i.e. 2 ADA
+    -- per USDM (USDM has 6 decimals)
+    usdmPerAda = 500_000
+
+    -- Output layout of a single-fill `mkFillTx`
+    marketMakerOutputIx, userOutputIx :: Int
+    marketMakerOutputIx = 0
+    userOutputIx = 1
+
+    -- Every quote is in USDM.
+    usdmPolicy = PolicyID $ hashPlutusScript $ alwaysSucceedsNoDatum slang
+    usdmAssetName = "USDM"
+
+    mkUsdmAsset :: Integer -> MultiAsset
+    mkUsdmAsset = MultiAsset . Map.singleton usdmPolicy . Map.singleton usdmAssetName
+
+    -- `mkQuote venueFeeTerms maxTaken utxoAda`: the market maker funds a UTxO
+    -- with `utxoAda` and signs a quote of up to `maxTaken` at 2 ADA per USDM,
+    -- with the fee terms of the venue that forwarded it (if any), in a sub-tx
+    -- spending that UTxO
+    mkQuote :: Maybe (AccountAddress, Integer) -> Coin -> Coin -> ImpTestM era (Quote era)
+    mkQuote venueFeeTerms maxTaken utxoAda = do
+      marketMakerAddr <- mkAddr <$> freshKeyHash @Payment <*> freshKeyHash @Staking
+      marketMakerTxIn <- sendCoinTo marketMakerAddr utxoAda
+      currentSlot <- gets (^. impCurSlotNoG)
+      let terms =
+            QuoteTerms
+              { qtOwner = marketMakerAddr
+              , qtPrice = usdmPerAda
+              , qtMax = maxTaken
+              , qtFee = venueFeeTerms
+              }
+      pure
+        Quote
+          { qTerms = terms
+          , qUtxoAda = utxoAda
+          , qSubTx =
+              mkBasicTx mkBasicTxBody
+                & bodyTxL . inputsTxBodyL .~ [marketMakerTxIn]
+                & bodyTxL . requiredTopLevelGuardsTxBodyL .~ Map.singleton rfqGuard (SJust (mkQuoteDatum terms))
+                -- Quotes are short-lived
+                & bodyTxL . vldtTxBodyL . invalidHereAfterL .~ SJust (currentSlot + 30)
+          }
+
+    -- `[owner, asset, price, max, fee]`, with `fee` as the guard sees the
+    -- venue's account
+    mkQuoteDatum :: QuoteTerms -> Data era
+    mkQuoteDatum QuoteTerms {qtOwner, qtPrice, qtMax, qtFee} =
+      Data $
+        P.List
+          [ PV4.toData $ transOwnerAddr qtOwner
+          , PV4.toData $ PV4.AssetClass (transPolicyID usdmPolicy, transAssetName usdmAssetName)
+          , PV4.toData qtPrice
+          , PV4.toData $ unCoin qtMax
+          , PV4.toData $ fmap (\(venue, rate) -> (transCred (venue ^. accountAddressCredentialL), rate)) qtFee
+          ]
+
+    -- The owner as the guard sees it in the address of an output
+    transOwnerAddr :: Addr -> PV4.Address
+    transOwnerAddr addr =
+      case transTxOutV4 @era (TxOutFromOutput minBound) (mkBasicTxOut addr mempty) of
+        Right txOut -> PV4.txOutAddress txOut
+        Left err -> error $ "Untranslatable market maker address: " <> show err
+
+    -- Mirrors the guard: units of USDM owed for `taken`,
+    -- `⌈taken × price / 1_000_000⌉` (`price` is per ADA, `taken` in Lovelace)
+    usdmOwed :: QuoteTerms -> Coin -> Integer
+    usdmOwed QuoteTerms {qtPrice} (Coin taken) = ceiling ((taken * qtPrice) % 1_000_000)
+
+    -- Mirrors the guard: venue fee owed for the ADA `taken`, if the quote names a
+    -- venue: `⌈taken × rate / 10_000⌉` Lovelace (`rate` is in basis points)
+    venueFeeOwed :: QuoteTerms -> Coin -> Map.Map AccountAddress Coin
+    venueFeeOwed QuoteTerms {qtFee} (Coin taken) =
+      foldMap (\(venue, rate) -> Map.singleton venue $ Coin $ ceiling ((taken * rate) % 10_000)) qtFee
+
+    -- A fresh user is minted exactly the USDM owed for all fills, and builds
+    -- the tx taking them. Left unsubmitted, so that negative scenarios can
+    -- tamper with it first
+    prepareFill :: [(Quote era, Coin)] -> ImpTestM era (Tx TopTx era)
+    prepareFill fills = do
+      userAddr <- freshKeyAddrNoPtr_
+      usdmTxIn <- mintUsdmTo userAddr $ sum [usdmOwed (qTerms quote) taken | (quote, taken) <- fills]
+      pure $ mkFillTx fills userAddr [usdmTxIn]
+
+    -- The user's top-level tx taking the given amount from each quote, paid
+    -- with `userTxIns`. The guard accepts a single fill only: several fills are
+    -- for the negative scenario. Outputs: one market maker output per fill, in
+    -- order, then the user's output with the ADA taken. The fixup appends a fee
+    -- input and a change output after these
+    mkFillTx :: [(Quote era, Coin)] -> Addr -> [TxIn] -> Tx TopTx era
+    mkFillTx fills userAddr userTxIns =
+      mkTopTxWithSubTxs (fmap (qSubTx . fst) fills)
+        & bodyTxL . inputsTxBodyL .~ Set.fromList userTxIns
+        & bodyTxL . outputsTxBodyL
+          .~ SSeq.fromList
+            (fmap mkMarketMakerTxOut fills <> [mkBasicTxOut userAddr $ inject $ foldMap snd fills])
+        & bodyTxL . directDepositsTxBodyL
+          .~ DirectDeposits (Map.unionsWith (<>) [venueFeeOwed (qTerms quote) taken | (quote, taken) <- fills])
+        & bodyTxL . guardsTxBodyL .~ [rfqGuard]
+
+    -- The output to the market maker, paying what is owed for `taken` and
+    -- returning the unused ADA.
+    mkMarketMakerTxOut :: (Quote era, Coin) -> TxOut era
+    mkMarketMakerTxOut (Quote {qTerms, qUtxoAda}, taken) =
+      mkBasicTxOut (qtOwner qTerms) $ MaryValue (qUtxoAda <-> taken) (mkUsdmAsset $ usdmOwed qTerms taken)
+
+    mintUsdmTo :: Addr -> Integer -> ImpTestM era TxIn
+    mintUsdmTo addr amount = do
+      let asset = mkUsdmAsset amount
+      tx <-
+        submitTxAnn "Mint USDM" $
+          mkBasicTx mkBasicTxBody
+            & bodyTxL . mintTxBodyL .~ asset
+            & bodyTxL . outputsTxBodyL .~ [mkBasicTxOut addr (MaryValue mempty asset)]
+      pure $ txInAt 0 tx
+
+    -- Lets negative scenarios tamper with the output at index `ix` of the tx
+    -- (see `mkFillTx` for the layout).
+    adjustTxOutAt :: Int -> (TxOut era -> TxOut era) -> Tx TopTx era -> Tx TopTx era
+    adjustTxOutAt ix f =
+      bodyTxL . outputsTxBodyL
+        %~ SSeq.fromList . zipWith (\i txOut -> if i == ix then f txOut else txOut) [0 ..] . toList
+
+    -- The ledger rejects direct deposits to unregistered accounts
+    freshRegisteredVenueAccount :: ImpTestM era AccountAddress
+    freshRegisteredVenueAccount = registerStakeCredential . KeyHashObj =<< freshKeyHash
+
+    -- Any amount of ADA the quote allows, from 1 ADA up to its max
+    chooseAdaTaken :: Quote era -> ImpTestM era Coin
+    chooseAdaTaken quote = Coin <$> choose (1_000_000, unCoin (qtMax (qTerms quote)))

@@ -542,6 +542,9 @@ plutusTestScripts lang =
       ++ [ mkScriptTestEntry (mintBurnSameTxScript lang) $ PlutusArgs (P.Constr 0 []) Nothing
          | plutusLanguage lang >= PlutusV4
          ]
+      ++ [ mkScriptTestEntry (partialFillRfqScript lang) $ PlutusArgs (P.Constr 0 []) Nothing
+         | plutusLanguage lang >= PlutusV4
+         ]
 
 malformedPlutus :: Plutus l
 malformedPlutus = Plutus (PlutusBinary (byteArrayFromShortByteString "invalid"))
