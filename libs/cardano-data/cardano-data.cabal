@@ -112,6 +112,7 @@ test-suite cardano-data-tests
     -Wunused-packages
     -threaded
     -rtsopts
+    -with-rtsopts=-N
 
   build-depends:
     QuickCheck,

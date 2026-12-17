@@ -74,6 +74,7 @@
 
 ### `testlib`
 
+* Change `ledgerTestMain` and `ledgerTestMainWith` to run spec items in parallel
 * Add a `ToExpr` instance for `LeiosVerificationKey pp`
 * Add `partialWithdrawalVestingScript` PlutusV4 withdrawing script to `Test.Cardano.Ledger.Plutus.Examples`
 * Add `applyPlutusParams` to `Test.Cardano.Ledger.Plutus`

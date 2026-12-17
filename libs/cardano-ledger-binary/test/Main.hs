@@ -15,7 +15,8 @@ import Test.Hspec
 
 spec :: Spec
 spec = do
-  describe "Vintage Test Suite" $ do
+  -- Hedgehog's console output relies on global state, so its runs must not overlap
+  describe "Vintage Test Suite" . sequential $ do
     it "RoundTrip" $ Vintage.RoundTrip.tests `shouldReturn` True
     it "Serialization" $ Vintage.Serialization.tests `shouldReturn` True
     it "Drop" $ Vintage.Drop.tests `shouldReturn` True
@@ -33,4 +34,4 @@ main :: IO ()
 main = do
   hSetBuffering stdout LineBuffering
   hSetEncoding stdout utf8
-  hspec spec
+  hspec $ parallel spec

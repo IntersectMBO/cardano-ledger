@@ -83,6 +83,7 @@ test-suite tests
     -Wunused-packages
     -threaded
     -rtsopts
+    -with-rtsopts=-N
 
   build-depends:
     QuickCheck,

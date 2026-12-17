@@ -156,6 +156,7 @@ test-suite cardano-ledger-api-test
     -Wunused-packages
     -rtsopts
     -threaded
+    -with-rtsopts=-N
 
   build-depends:
     aeson,

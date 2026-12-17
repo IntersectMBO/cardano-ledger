@@ -83,7 +83,9 @@ test-suite cardano-ledger-alonzo-test
     -Wpartial-fields
     -Wredundant-constraints
     -Wunused-packages
+    -threaded
     -rtsopts
+    -with-rtsopts=-N
 
   build-depends:
     aeson >=2,
