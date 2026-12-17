@@ -153,7 +153,7 @@ spec = describe "ENTITIES" $ do
                 legacyTx <- switchTxToLegacyMode tx
                 submitFailingTx
                   legacyTx
-                  [ injectFailure . WithdrawalAmountsInexactInLegacyMode @era $
+                  [ injectFailure . WithdrawalPositiveNonDrainingAmountsInLegacyMode @era $
                       NEM.singleton acct $
                         Mismatch topAmount remainder
                   ]
@@ -204,7 +204,7 @@ spec = describe "ENTITIES" $ do
       legacyTx <- switchTxToLegacyMode =<< freshTx
       submitFailingTx
         legacyTx
-        [ injectFailure . WithdrawalAmountsInexactInLegacyMode @era $
+        [ injectFailure . WithdrawalPositiveNonDrainingAmountsInLegacyMode @era $
             NEM.singleton account1 $
               Mismatch lessThanBalance1 balance1
         ]
@@ -237,7 +237,7 @@ spec = describe "ENTITIES" $ do
       legacyTx <- switchTxToLegacyMode tx
       submitFailingTx
         legacyTx
-        [ injectFailure . WithdrawalAmountsInexactInLegacyMode @era $
+        [ injectFailure . WithdrawalPositiveNonDrainingAmountsInLegacyMode @era $
             NEM.singleton account $
               Mismatch topAmount (balance <-> subAmount)
         ]
@@ -311,7 +311,7 @@ spec = describe "ENTITIES" $ do
       legacyTopTxOverdraws <- switchTxToLegacyMode topTxOverdraws
       submitFailingTx
         legacyTopTxOverdraws
-        [ injectFailure . WithdrawalAmountsInexactInLegacyMode @era $
+        [ injectFailure . WithdrawalPositiveNonDrainingAmountsInLegacyMode @era $
             NEM.singleton account $
               Mismatch moreThanBalance (balance <-> atMostBalance)
         ]
@@ -326,7 +326,7 @@ spec = describe "ENTITIES" $ do
                 legacyTx <- switchTxToLegacyMode tx
                 submitFailingTx
                   legacyTx
-                  [ injectFailure . WithdrawalAmountsInexactInLegacyMode @era $
+                  [ injectFailure . WithdrawalPositiveNonDrainingAmountsInLegacyMode @era $
                       NEM.singleton acct $
                         Mismatch moreThanBalance balance
                   ]

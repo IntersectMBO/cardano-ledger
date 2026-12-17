@@ -327,7 +327,7 @@ entitiesToSubEntitiesPredFailure = \case
   CertsFailure _ -> impossible "CertsFailure"
   WithdrawalAccountsMissing _ -> impossible "WithdrawalAccountsMissing"
   WithdrawalAccountsMissingFromOriginal _ -> impossible "WithdrawalAccountsMissingFromOriginal"
-  WithdrawalAmountsInexactInLegacyMode _ -> impossible "WithdrawalAmountsInexactInLegacyMode"
+  WithdrawalPositiveNonDrainingAmountsInLegacyMode _ -> impossible "WithdrawalPositiveNonDrainingAmountsInLegacyMode"
   WithdrawalAmountsExceedingOriginalBalance _ -> impossible "WithdrawalAmountsExceedingOriginalBalance"
   WrongNetworkInAccountBalanceIntervals net addrs -> SubWrongNetworkInAccountBalanceIntervals net addrs
   MissingAccountsInAccountBalanceIntervals x -> SubMissingAccountsInAccountBalanceIntervals x

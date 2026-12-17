@@ -113,7 +113,7 @@ data EntitiesPredFailure era
       (NonEmptySet AccountAddress)
   | WithdrawalAccountsMissing Withdrawals
   | WithdrawalAccountsMissingFromOriginal Withdrawals
-  | WithdrawalAmountsInexactInLegacyMode (NonEmptyMap AccountAddress (Mismatch RelEQ Coin))
+  | WithdrawalPositiveNonDrainingAmountsInLegacyMode (NonEmptyMap AccountAddress (Mismatch RelEQ Coin))
   | WithdrawalAmountsExceedingOriginalBalance (NonEmptyMap AccountAddress (Mismatch RelLTEQ Coin))
   | DirectDepositAddressesWithWrongNetwork
       -- | Expected network id
@@ -157,7 +157,7 @@ instance
       WithdrawalAddressesWithWrongNetwork x y -> Sum (WithdrawalAddressesWithWrongNetwork @era) 1 !> To x !> To y
       WithdrawalAccountsMissing x -> Sum (WithdrawalAccountsMissing @era) 2 !> To x
       WithdrawalAccountsMissingFromOriginal x -> Sum (WithdrawalAccountsMissingFromOriginal @era) 3 !> To x
-      WithdrawalAmountsInexactInLegacyMode x -> Sum (WithdrawalAmountsInexactInLegacyMode @era) 4 !> To x
+      WithdrawalPositiveNonDrainingAmountsInLegacyMode x -> Sum (WithdrawalPositiveNonDrainingAmountsInLegacyMode @era) 4 !> To x
       WithdrawalAmountsExceedingOriginalBalance x -> Sum (WithdrawalAmountsExceedingOriginalBalance @era) 5 !> To x
       DirectDepositAddressesWithWrongNetwork x y -> Sum (DirectDepositAddressesWithWrongNetwork @era) 6 !> To x !> To y
       DirectDepositAccountsMissing x -> Sum (DirectDepositAccountsMissing @era) 7 !> To x
@@ -179,7 +179,7 @@ instance
     1 -> SumD WithdrawalAddressesWithWrongNetwork <! From <! From
     2 -> SumD WithdrawalAccountsMissing <! From
     3 -> SumD WithdrawalAccountsMissingFromOriginal <! From
-    4 -> SumD WithdrawalAmountsInexactInLegacyMode <! From
+    4 -> SumD WithdrawalPositiveNonDrainingAmountsInLegacyMode <! From
     5 -> SumD WithdrawalAmountsExceedingOriginalBalance <! From
     6 -> SumD DirectDepositAddressesWithWrongNetwork <! From <! From
     7 -> SumD DirectDepositAccountsMissing <! From
@@ -406,7 +406,7 @@ validateWithdrawalsAgainstCurrentAccounts stAnnTx network accounts = do
   for_ (nonZeroWithdrawalsThatDoNotDrainAccounts topTxWithdrawals network accounts) $
     \(Withdrawals missingAccounts, nonDraining) ->
       failureOnNonEmptyMap missingAccounts (WithdrawalAccountsMissing . Withdrawals . NEM.toMap)
-        *> when legacyMode (failureOnNonEmptyMap nonDraining WithdrawalAmountsInexactInLegacyMode)
+        *> when legacyMode (failureOnNonEmptyMap nonDraining WithdrawalPositiveNonDrainingAmountsInLegacyMode)
 
 conwayToDijkstraEntitiesPredFailure ::
   forall era. Conway.ConwayLedgerPredFailure era -> EntitiesPredFailure era

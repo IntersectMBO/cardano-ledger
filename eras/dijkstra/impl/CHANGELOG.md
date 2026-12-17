@@ -2,6 +2,7 @@
 
 ## 0.6.0.0
 
+* Rename `WithdrawalAmountsInexactInLegacyMode` -> `WithdrawalPositiveNonDrainingAmountsInLegacyMode`
 * Add `nonZeroWithdrawalsThatDoNotDrainAccounts`
 * Allow a top-level withdrawal of zero in legacy mode, whatever the account balance ([CIP-0159](https://github.com/cardano-foundation/CIPs/pull/1367))
 * Add `dsattLedgerTxInfo` and `dsastLedgerTxInfo` fields to `DijkstraStAnnTx`
