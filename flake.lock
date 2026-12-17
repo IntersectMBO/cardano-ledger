@@ -222,11 +222,11 @@
     "formal-ledger-specifications": {
       "flake": false,
       "locked": {
-        "lastModified": 1797229937,
-        "narHash": "sha256-IlKzSkXlxcrqOayvViOhaOye0UndtzSscC5f+2sD86c=",
+        "lastModified": 1797588479,
+        "narHash": "sha256-0INbPNZpv9StXBtlmSZo3kRJl0tAm3EIRC0P7RD1ioA=",
         "owner": "IntersectMBO",
         "repo": "formal-ledger-specifications",
-        "rev": "f00e6d39e5ff61652998930b1907c9e192792824",
+        "rev": "5ae5e9eb6c3a0eae9f7b27847cddd23ac5eacf54",
         "type": "github"
       },
       "original": {
