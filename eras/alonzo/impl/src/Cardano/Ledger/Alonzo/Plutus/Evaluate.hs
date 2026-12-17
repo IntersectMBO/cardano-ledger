@@ -24,9 +24,9 @@ module Cardano.Ledger.Alonzo.Plutus.Evaluate (
   -- | Functions in this section are provided for testing and downstream users like cardano-api
   evalPlutusScriptsWithLogs,
   TransactionScriptFailure (..),
-  evalTxExUnits,
+  evalStAnnTxExUnits,
   RedeemerReport,
-  evalTxExUnitsWithLogs,
+  evalStAnnTxExUnitsWithLogs,
   RedeemerReportWithLogs,
 ) where
 
@@ -59,7 +59,6 @@ import Cardano.Ledger.Plutus.Evaluate (
 import Cardano.Ledger.Plutus.ExUnits
 import Cardano.Ledger.Plutus.Language (Language (..), plutusLanguage)
 import Cardano.Ledger.Plutus.TxInfo (exBudgetToExUnits)
-import Cardano.Ledger.Shelley.API.Mempool (ApplyTx (mkStAnnTx))
 import Cardano.Ledger.State (EraUTxO (..), ScriptsProvided (..), UTxO (..))
 import Cardano.Ledger.TxIn (TxIn)
 import Cardano.Slotting.EpochInfo (EpochInfo)
@@ -203,7 +202,7 @@ evalPlutusScriptsWithLogs (plutusWithContext : rest) =
           ]
    in Debug.traceEvent endMsg res <> evalPlutusScriptsWithLogs rest
 
--- | Script failures that can be returned by 'evalTxExUnitsWithLogs'.
+-- | Script failures that can be returned by 'evalStAnnTxExUnitsWithLogs'.
 data TransactionScriptFailure era
   = -- | A redeemer was supplied which points to a script hash which
     -- we cannot connect to a Plutus script.
@@ -277,75 +276,70 @@ type RedeemerReportWithLogs era =
 --  a given transaction. If a redeemer is invalid, a failure is returned instead.
 --
 --  The execution budgets in the supplied transaction are completely ignored.
---  The results of 'evalTxExUnitsWithLogs' are intended to replace them.
-evalTxExUnits ::
-  forall era.
+--  The results of 'evalStAnnTxExUnitsWithLogs' are intended to replace them.
+--
+--  See 'evalStAnnTxExUnitsWithLogs' for how the transaction level affects the report.
+evalStAnnTxExUnits ::
+  forall l era.
   ( AlonzoEraTx era
-  , ApplyTx era
   , AlonzoEraUTxO era
   , EraPlutusContext era
   , ScriptsNeeded era ~ AlonzoScriptsNeeded era
   ) =>
-  PParams era ->
-  -- | The transaction.
-  Tx TopTx era ->
-  -- | The current UTxO set (or the relevant portion for the transaction).
-  UTxO era ->
-  -- | The epoch info, used to translate slots to POSIX time for plutus.
-  EpochInfo (Either Text) ->
-  -- | The start time of the given block chain.
-  SystemStart ->
+  StAnnTx l era ->
+  -- | `ppMaxTxExUnits`
+  ExUnits ->
+  -- | `ppCostModels`
+  CostModels ->
   -- | We return a map from redeemer pointers to either a failure or a
   --  sufficient execution budget.
   RedeemerReport era
-evalTxExUnits pp tx utxo epochInfo systemStart =
-  Map.map (fmap snd) $ evalTxExUnitsWithLogs pp tx utxo epochInfo systemStart
+evalStAnnTxExUnits stAnnTx maxBudget costModels =
+  Map.map (fmap snd) $ evalStAnnTxExUnitsWithLogs stAnnTx maxBudget costModels
 
 -- | Evaluate the execution budgets needed for all the redeemers in
 --  a given transaction.
 --
 --  The execution budgets in the supplied transaction are completely ignored.
---  The results of 'evalTxExUnitsWithLogs' are intended to replace them.
+--  The results of 'evalStAnnTxExUnitsWithLogs' are intended to replace them.
 --
---  Only the redeemers of the top-level transaction are evaluated. Sub-transactions only
---  contribute to the context of the top-level scripts, for example the guards.
-evalTxExUnitsWithLogs ::
-  forall era.
+--  This works for a transaction at either level. Only the redeemers of the given
+--  transaction are evaluated, in its own context. For a top-level transaction this means
+--  that the report only covers the top-level redeemers: sub-transactions only contribute
+--  to the context of the top-level scripts, for example the guards. The redeemers of a
+--  Dijkstra sub-transaction are evaluated by passing that sub-transaction instead.
+--
+--  Changing the execution units of a sub-transaction changes its id, so sub-transactions
+--  must be finalised before the top-level transaction is estimated.
+evalStAnnTxExUnitsWithLogs ::
+  forall l era.
   ( AlonzoEraTx era
-  , ApplyTx era
   , AlonzoEraUTxO era
   , EraPlutusContext era
   , ScriptsNeeded era ~ AlonzoScriptsNeeded era
   ) =>
-  PParams era ->
-  -- | The transaction.
-  Tx TopTx era ->
-  -- | The current UTxO set (or the relevant portion for the transaction).
-  UTxO era ->
-  -- | The epoch info, used to translate slots to POSIX time for plutus.
-  EpochInfo (Either Text) ->
-  -- | The start time of the given block chain.
-  SystemStart ->
+  StAnnTx l era ->
+  -- | `ppMaxTxExUnits`
+  ExUnits ->
+  -- | `ppCostModels`
+  CostModels ->
   -- | We return a map from redeemer pointers to either a failure or a sufficient
   --  execution budget with logs of the script.  Otherwise, we return a 'TranslationError'
   --  manifesting from failed attempts to construct a valid execution context for the
   --  given transaction.
   --
-  --  Unlike `evalTxExUnits`, this function also returns evaluation logs, useful for
+  --  Unlike `evalStAnnTxExUnits`, this function also returns evaluation logs, useful for
   --  debugging.
   RedeemerReportWithLogs era
-evalTxExUnitsWithLogs pp tx utxo epochInfo systemStart = Map.mapWithKey findAndCount rdmrs
+evalStAnnTxExUnitsWithLogs stAnnTx maxBudget costModelsArg = Map.mapWithKey findAndCount rdmrs
   where
-    stAnnTx = mkStAnnTx epochInfo systemStart pp utxo mempty tx
     keyedByPurpose (plutusPurpose, _) = hoistPlutusPurpose toAsIx plutusPurpose
     purposeToScriptHash = fromElems keyedByPurpose scriptsNeeded
     ledgerTxInfo = ledgerTxInfoStAnnTx stAnnTx
     txInfoResult = mkTxInfoResult ledgerTxInfo
-    maxBudget = pp ^. ppMaxTxExUnitsL
-    wits = tx ^. witsTxL
-    rdmrs = wits ^. rdmrsTxWitsL . unRedeemersL
-    protVer = pp ^. ppProtocolVersionL
-    costModels = costModelsValid $ pp ^. ppCostModelsL
+    rdmrs = stAnnTx ^. txStAnnTxG . witsTxL . rdmrsTxWitsL . unRedeemersL
+    protVer = ltiProtVer ledgerTxInfo
+    costModels = costModelsValid costModelsArg
     ScriptsProvided scriptsProvided = scriptsProvidedStAnnTx stAnnTx
     AlonzoScriptsNeeded scriptsNeeded = scriptsNeededStAnnTx stAnnTx
     findAndCount pointer (redeemerData, exUnits) = do

@@ -18,7 +18,6 @@ import Cardano.Ledger.Alonzo.Plutus.Context (LedgerLevelTxInfo (..), toPlutusTxI
 import Cardano.Ledger.Alonzo.Plutus.Evaluate (
   CollectError (NoCostModel),
   TransactionScriptFailure (RedeemerPointsToUnknownScriptHash),
-  evalTxExUnits,
  )
 import Cardano.Ledger.Alonzo.Rules (
   AlonzoUtxosPredFailure (..),
@@ -121,12 +120,7 @@ spec = describe "UTXOS" $ do
           it "Calculate ExUnits" $ do
             let
               overrideExUnits tx = do
-                pp <- getsNES $ nesEsL . curPParamsEpochStateL
-                utxo <- getUTxO
-                Globals {epochInfo, systemStart} <- use impGlobalsL
-                purposeUnits <-
-                  either (fail . show) pure . sequence $
-                    evalTxExUnits pp tx utxo epochInfo systemStart
+                purposeUnits <- either (fail . show) pure . sequence =<< impEvalTxExUnits tx
                 pure $ tx & witsTxL . rdmrsTxWitsL . unRedeemersL %~ spliceUnits purposeUnits
               spliceUnits =
                 Map.merge
@@ -158,10 +152,7 @@ spec = describe "UTXOS" $ do
                   & witsTxL . rdmrsTxWitsL . unRedeemersL %~ Map.insert badPurpose du
             logToExpr txBorked
 
-            pp <- getsNES $ nesEsL . curPParamsEpochStateL
-            utxo <- getUTxO
-            Globals {epochInfo, systemStart} <- use impGlobalsL
-            let report = evalTxExUnits pp txBorked utxo epochInfo systemStart
+            report <- impEvalTxExUnits txBorked
             logToExpr report
 
             Map.filter isLeft report

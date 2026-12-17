@@ -15,13 +15,11 @@ import Cardano.Base.Typeable (Typeable)
 import Cardano.Ledger.Alonzo.Plutus.Context (CollectError (..))
 import Cardano.Ledger.Alonzo.Plutus.Evaluate (
   TransactionScriptFailure (ContextError, RedeemerPointsToUnknownScriptHash),
-  evalTxExUnits,
  )
 import qualified Cardano.Ledger.Alonzo.Rules as Alonzo
 import Cardano.Ledger.Alonzo.Scripts (eraLanguages)
 import Cardano.Ledger.Alonzo.TxWits (hashDataTxWitsL, unRedeemersL)
 import Cardano.Ledger.BaseTypes (
-  Globals (..),
   Inject (..),
   Mismatch (..),
   StrictMaybe (..),
@@ -60,7 +58,6 @@ import qualified Data.OMap.Strict as OMap
 import qualified Data.Set as Set
 import qualified Data.Set.NonEmpty as NES
 import Lens.Micro
-import Lens.Micro.Mtl (use)
 import qualified PlutusLedgerApi.Common as P
 import Test.Cardano.Ledger.Alonzo.Arbitrary (alwaysSucceeds)
 import Test.Cardano.Ledger.Core.Utils (txInAt)
@@ -576,10 +573,7 @@ spec = describe "UTXOW" $ do
                     %~ Map.insert badPurpose (redeemerData, ExUnits 5000 5000)
           logToExpr txBorked
 
-          pp <- getsNES $ nesEsL . curPParamsEpochStateL
-          utxo <- getUTxO
-          Globals {epochInfo, systemStart} <- use impGlobalsL
-          let report = evalTxExUnits pp txBorked utxo epochInfo systemStart
+          report <- impEvalTxExUnits txBorked
           logToExpr report
           -- PlutusV4+ script purposes embed their script hash, so translating the dangling
           -- redeemer also fails the context of the valid one
@@ -591,12 +585,7 @@ spec = describe "UTXOW" $ do
         it "Calculate ExUnits for a top-level guard required by a sub-transaction" $ do
           datum <- arbitrary @(Data era)
           let overrideExUnits tx = do
-                pp <- getsNES $ nesEsL . curPParamsEpochStateL
-                utxo <- getUTxO
-                Globals {epochInfo, systemStart} <- use impGlobalsL
-                purposeUnits <-
-                  either (fail . show) pure . sequence $
-                    evalTxExUnits pp tx utxo epochInfo systemStart
+                purposeUnits <- either (fail . show) pure . sequence =<< impEvalTxExUnits tx
                 pure $ tx & witsTxL . rdmrsTxWitsL . unRedeemersL %~ spliceUnits purposeUnits
               spliceUnits =
                 Map.merge
