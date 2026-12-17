@@ -30,6 +30,7 @@ module Cardano.Ledger.Dijkstra.TxInfo (
   transProposal,
   transVotingProcedures,
   transTxInInfoV4,
+  transTxInV4,
   transTxOutV4,
   transWithdrawals,
   transDirectDeposits,

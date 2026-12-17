@@ -294,4 +294,39 @@ allTestScripts =
            , "Fails when guarding inside a sub-tx, on malformed arguments or for any other purpose"
            ]
     )
+  ,
+    ( "treasuryPayeeGuardScript"
+    , \case
+        PlutusV4 -> Just V4.treasuryPayeeGuardScriptBytes
+        _ -> Nothing
+    , "Payee guard of a multisig treasury with payee budgets"
+        :| [ "Expects a parameter to be applied before use: the CurrencySymbol of the registry NFT"
+           , "The registry is the UTxO holding that NFT, with inline datum (treasuryAddress, budgets)"
+           , "In every piece listing it, the value taken from the treasury (inputs with its payment"
+           , "credential, withdrawals from its account) only goes back to treasuryAddress or, as Lovelace,"
+           , "to payees (each output counted once), and the treasury's account and DRep are not deregistered"
+           , "Inside a sub-tx, payees and treasuryAddress come from its own (treasuryAddress, payees) datum"
+           , "in requiredTopLevelGuards"
+           , "At the top level, payees are the keys of budgets; every sub-tx datum names treasuryAddress"
+           , "and payees of budgets only; the registry is not spent by a sub-tx; if any payee is paid by a"
+           , "piece taking from the treasury, the registry is spent; and if it is spent, some piece takes"
+           , "from the treasury and the top-level tx recreates it as the only output holding the NFT, at"
+           , "the same address, with the same tokens, at least the same Lovelace, no reference script and"
+           , "exactly the datum (treasuryAddress, budgets), each budget lowered by its payments and none"
+           , "negative"
+           , "Fails on malformed arguments or for any other purpose"
+           ]
+    )
+  ,
+    ( "oneShotNftPolicyScript"
+    , \case
+        PlutusV4 -> Just V4.oneShotNftPolicyScriptBytes
+        _ -> Nothing
+    , "One-shot minting policy for a unique token"
+        :| [ "Expects a parameter to be applied before use: the TxOutRef of the seed UTxO"
+           , "When minting, succeeds only if the (sub-)tx spends the seed UTxO and mints exactly one token"
+           , "of a single asset name under its own policy, burning none"
+           , "Fails on malformed arguments or for any other purpose"
+           ]
+    )
   ]

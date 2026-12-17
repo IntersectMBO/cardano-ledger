@@ -443,3 +443,198 @@ partialFillRfqScriptQ =
                       _ -> False
               _ -> False
     |]
+
+-- | Payee guard of a multisig treasury with payee budgets. Parameterized by the
+-- policy ID of the registry NFT. The registry is the UTxO holding that NFT, with
+-- the inline datum `(treasuryAddress, budgets)`, where `budgets` maps each
+-- approved payee's address to its remaining budget in Lovelace.
+--
+-- It runs in every piece (sub-tx or top-level tx) that lists it, and checks
+-- that the value the piece takes from the treasury only stays in the treasury
+-- or goes to payees, as Lovelace. A piece takes from the treasury the value of
+-- its inputs locked by the treasury's payment credential and its withdrawals
+-- from the treasury's account. It must not deregister the treasury's account
+-- or DRep either, since their refunds would escape that check.
+--
+-- In a sub-tx, the registry may change before the batch is submitted, so the
+-- sub-tx gets `(treasuryAddress, payees)` from its own datum in
+-- `requiredTopLevelGuards`, which it must set for this guard so that the
+-- top-level run checks that datum against the registry.
+--
+-- At the top level, it finds the registry among the inputs or reference inputs
+-- and:
+--
+-- * checks the top-level tx's own piece, with the payees of `budgets`;
+-- * checks that the datum of every sub-tx requiring it names the same treasury
+--   and only payees of `budgets`;
+-- * sums the Lovelace paid to each payee by the pieces taking from the
+--   treasury. If anything is paid, the registry must be spent;
+-- * only the top-level tx may spend the registry. If it does, some piece must
+--   take from the treasury, so that only the multisig can contend for the
+--   registry, and the top-level tx must recreate it at the same address, with
+--   the same tokens, at least the same Lovelace, no reference script, and the
+--   datum `(treasuryAddress, budgets)` with each budget lowered by exactly what
+--   was paid, none negative.
+treasuryPayeeGuardScriptQ :: Q [Dec]
+treasuryPayeeGuardScriptQ =
+  [d|
+    treasuryPayeeGuardScript :: P.BuiltinData -> P.BuiltinData -> P.BuiltinUnit
+    treasuryPayeeGuardScript registryPolicyIdData scriptContextData =
+      P.check $
+        case unsafeFromBuiltinData scriptContextData of
+          PV4D.ScriptContext txInfo (PV4D.Redeemer _redeemer) scriptInfo ownHash ->
+            let registryPolicyId = unsafeFromBuiltinData registryPolicyIdData :: PV4D.CurrencySymbol
+                lovelaceOf value = PV4D.valueOf value PV4D.adaSymbol PV4D.adaToken
+                sumValues :: PLD.List PV4D.TxOut -> PV4D.Value
+                sumValues = PLD.foldr (\txOut acc -> PV4D.txOutValue txOut P.<> acc) P.mempty
+                outputsAt address piece =
+                  PLD.filter (\txOut -> PV4D.txOutAddress txOut P.== address) (PV4D.txInfoOutputs piece)
+                holdsRegistryNft txOut = PV4D.currencySymbolValueOf (PV4D.txOutValue txOut) registryPolicyId P.> 0
+                isRegistry txInInfo = holdsRegistryNft (PV4D.txInInfoResolved txInInfo)
+                spendsRegistry piece = PLD.any isRegistry (PV4D.txInfoInputs piece)
+
+                -- The value `piece` takes from the treasury at `treasuryAddress`: its inputs with
+                -- the treasury's payment credential, whatever their staking part, plus its
+                -- withdrawals from the treasury's account. That account is the staking part of
+                -- `treasuryAddress`, expected to be the treasury script itself: withdrawals from,
+                -- or deregistration of, any other account are not checked
+                treasuryIn treasuryAddress piece =
+                  let treasuryCredential = PV4D.addressCredential treasuryAddress
+                      isTreasuryLocked txOut = PV4D.addressCredential (PV4D.txOutAddress txOut) P.== treasuryCredential
+                      treasuryInputs = PLD.filter isTreasuryLocked (PLD.map PV4D.txInInfoResolved (PV4D.txInfoInputs piece))
+                      treasuryWithdrawal =
+                        case PV4D.addressStakingAccountId treasuryAddress of
+                          Just (PV4D.AccountId accountCredential) ->
+                            case PAMD.lookup accountCredential (PV4D.txInfoWithdrawals piece) of
+                              Just withdrawal -> withdrawal
+                              Nothing -> PV4D.Lovelace 0
+                          Nothing -> PV4D.Lovelace 0
+                   in sumValues treasuryInputs P.<> PV4D.lovelaceValue treasuryWithdrawal
+
+                -- Lovelace `piece` pays to `payee`
+                paidInPiece piece payee = lovelaceOf (sumValues (outputsAt payee piece))
+
+                -- The check every piece listing the guard runs on itself. Each output
+                -- counts once, even if `payees` lists its address twice
+                pieceCheck treasuryAddress payees piece =
+                  let paidToPayees =
+                        lovelaceOf $
+                          sumValues $
+                            PLD.filter (\txOut -> PLD.elem (PV4D.txOutAddress txOut) payees) (PV4D.txInfoOutputs piece)
+                      treasuryOut = sumValues (outputsAt treasuryAddress piece)
+                      isTreasuryDeregistration txCert =
+                        case txCert of
+                          PV4D.TxCertUnRegAccount accountId _ ->
+                            Just accountId P.== PV4D.addressStakingAccountId treasuryAddress
+                          PV4D.TxCertUnRegDRep (PV4D.DRepCredential drepCredential) _ ->
+                            drepCredential P.== PV4D.addressCredential treasuryAddress
+                          _ -> False
+                   in PV4D.leq
+                        (treasuryIn treasuryAddress piece)
+                        (treasuryOut P.<> PV4D.lovelaceValue (PV4D.Lovelace paidToPayees))
+                        P.&& P.not (PLD.any isTreasuryDeregistration (PV4D.txInfoTxCerts piece))
+
+                -- The top-level run, given the registry input and the content of its datum
+                topLevelCheck topTxInfo registry treasuryAddress budgets =
+                  let subTxs = PV4D.topTxInfoSubTransactions topTxInfo
+                      payees = PAMD.keys budgets
+                      isSubTxDatumValid (_subTxId, PV4D.Datum subTxDatum) =
+                        case unsafeFromBuiltinData subTxDatum :: (PV4D.Address, PLD.List PV4D.Address) of
+                          (subTxTreasuryAddress, subTxPayees) ->
+                            let namesTreasury = subTxTreasuryAddress P.== treasuryAddress
+                                onlyPayees = PLD.all (\payee -> PAMD.member payee budgets) subTxPayees
+                             in namesTreasury P.&& onlyPayees
+                      -- The top-level tx and its sub-txs
+                      pieces = PLD.cons txInfo subTxs
+                      piecesTakingFromTreasury = PLD.filter (\piece -> P.not (PV4D.isZero (treasuryIn treasuryAddress piece))) pieces
+                      -- Lovelace `payee` is paid across the batch
+                      paidInBatch payee = PLD.foldr (\piece acc -> paidInPiece piece payee P.+ acc) 0 piecesTakingFromTreasury
+                      loweredBudgets = PL.map (\(payee, budget) -> (payee, budget P.- paidInBatch payee)) (PAMD.toSOPList budgets)
+                      isRecreatedAs newRegistry =
+                        case newRegistry of
+                          PV4D.TxOut newAddress newValue (PV4D.OutputDatum (PV4D.Datum newRegistryDatum)) Nothing ->
+                            let oldValue = PV4D.txOutValue registry
+                                addedLovelace = lovelaceOf newValue P.- lovelaceOf oldValue
+                                isTopLevelOutput = PLD.elem newRegistry (PV4D.txInfoOutputs txInfo)
+                                sameAddress = newAddress P.== PV4D.txOutAddress registry
+                                onlyLovelaceAdded =
+                                  let expectedValue = oldValue P.<> PV4D.lovelaceValue (PV4D.Lovelace addedLovelace)
+                                   in addedLovelace P.>= 0 P.&& newValue P.== expectedValue
+                                -- The whole datum, so that nothing else in it can change. This also keeps
+                                -- the order of the keys of `budgets`, which the tx builder must preserve
+                                budgetsLowered =
+                                  newRegistryDatum
+                                    P.== toBuiltinData (treasuryAddress, PAMD.unsafeFromSOPList loweredBudgets)
+                                    P.&& PL.all (\(_, budget) -> budget P.>= 0) loweredBudgets
+                             in isTopLevelOutput P.&& sameAddress P.&& onlyLovelaceAdded P.&& budgetsLowered
+                          _ -> False
+                      -- Required to spend the registry: otherwise anyone could spend it and contend
+                      -- with the operator
+                      takesFromTreasury = P.not (PLD.null piecesTakingFromTreasury)
+                      -- Required to only reference the registry
+                      nothingPaid = P.not (PLD.any (\payee -> paidInBatch payee P.> 0) payees)
+                      isRegistryRecreated =
+                        case PLD.uniqueElement
+                          (PLD.filter holdsRegistryNft (PV4D.ttisOutputs (PV4D.topTxInfoSimplified topTxInfo))) of
+                          Just newRegistry -> isRecreatedAs newRegistry
+                          Nothing -> False
+                   in pieceCheck treasuryAddress payees txInfo
+                        P.&& PL.all isSubTxDatumValid (PAMD.toSOPList (PV4D.topTxInfoDatums topTxInfo))
+                        P.&& P.not (PLD.any spendsRegistry subTxs)
+                        P.&& ( if spendsRegistry txInfo
+                                 then takesFromTreasury P.&& isRegistryRecreated
+                                 else nothingPaid
+                             )
+             in case scriptInfo of
+                  PV4D.GuardingScript _ix Nothing ->
+                    case PAMD.lookup (PV4D.ScriptCredential ownHash) (PV4D.txInfoRequiredTopLevelGuards txInfo) of
+                      Just (Just (PV4D.Datum subTxDatum)) ->
+                        case unsafeFromBuiltinData subTxDatum :: (PV4D.Address, PLD.List PV4D.Address) of
+                          (treasuryAddress, payees) -> pieceCheck treasuryAddress payees txInfo
+                      _ -> False
+                  PV4D.GuardingScript _ix (Just topTxInfo) ->
+                    let registryInput =
+                          case PLD.find isRegistry (PV4D.txInfoInputs txInfo) of
+                            Just spent -> Just spent
+                            Nothing -> PLD.find isRegistry (PV4D.txInfoReferenceInputs txInfo)
+                     in case registryInput of
+                          Just txInInfo ->
+                            let registry = PV4D.txInInfoResolved txInInfo
+                             in case PV4D.txOutDatum registry of
+                                  PV4D.OutputDatum (PV4D.Datum registryDatum) ->
+                                    case unsafeFromBuiltinData registryDatum :: (PV4D.Address, PAMD.Map PV4D.Address Integer) of
+                                      (treasuryAddress, budgets) -> topLevelCheck topTxInfo registry treasuryAddress budgets
+                                  _ -> False
+                          Nothing -> False
+                  _ -> False
+    |]
+
+-- | One-shot minting policy, parameterized by a seed `TxOutRef`: the token it
+-- mints is unique, since the seed UTxO can only be spent once.
+--
+-- Succeeds only in a (sub-)tx that spends the seed UTxO and mints exactly one
+-- token of a single asset name under its own policy. It never allows burning,
+-- so nobody can destroy the token.
+oneShotNftPolicyScriptQ :: Q [Dec]
+oneShotNftPolicyScriptQ =
+  [d|
+    oneShotNftPolicyScript :: P.BuiltinData -> P.BuiltinData -> P.BuiltinUnit
+    oneShotNftPolicyScript seedTxOutRefData scriptContextData =
+      P.check $
+        case unsafeFromBuiltinData scriptContextData of
+          PV4D.ScriptContext txInfo (PV4D.Redeemer _redeemer) scriptInfo _ownHash ->
+            let seedTxOutRef = unsafeFromBuiltinData seedTxOutRefData :: PV4D.TxOutRef
+                spendsSeed =
+                  PLD.any (\txInInfo -> PV4D.txInInfoOutRef txInInfo P.== seedTxOutRef) (PV4D.txInfoInputs txInfo)
+                ownTokens cs =
+                  PL.filter (\(cs', _, _) -> cs' P.== cs) . PV4D.flattenValue
+             in case scriptInfo of
+                  PV4D.MintingScript cs ->
+                    spendsSeed
+                      P.&& ( case ownTokens cs (PV4D.mintValueMinted (PV4D.txInfoMint txInfo)) of
+                               [(_, _, 1)] -> True
+                               _ -> False
+                           )
+                      P.&& PL.null (ownTokens cs (PV4D.mintValueBurned (PV4D.txInfoMint txInfo)))
+                  _ -> False
+    |]

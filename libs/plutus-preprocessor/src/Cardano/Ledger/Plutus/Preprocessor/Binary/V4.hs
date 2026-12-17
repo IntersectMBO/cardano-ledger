@@ -34,6 +34,8 @@ $inputSpendingGuardQ
 $partialWithdrawalVestingScriptQ
 $mintBurnSameTxScriptQ
 $partialFillRfqScriptQ
+$treasuryPayeeGuardScriptQ
+$oneShotNftPolicyScriptQ
 
 -- ================================================================
 -- Compile and serialize the real functions as Plutus scripts.
@@ -151,4 +153,16 @@ partialFillRfqScriptBytes :: (Q [Dec], PlutusBinary)
 partialFillRfqScriptBytes =
   ( partialFillRfqScriptQ
   , compiledCodeToPlutusBinary $$(P.compile [||partialFillRfqScript||])
+  )
+
+treasuryPayeeGuardScriptBytes :: (Q [Dec], PlutusBinary)
+treasuryPayeeGuardScriptBytes =
+  ( treasuryPayeeGuardScriptQ
+  , compiledCodeToPlutusBinary $$(P.compile [||treasuryPayeeGuardScript||])
+  )
+
+oneShotNftPolicyScriptBytes :: (Q [Dec], PlutusBinary)
+oneShotNftPolicyScriptBytes =
+  ( oneShotNftPolicyScriptQ
+  , compiledCodeToPlutusBinary $$(P.compile [||oneShotNftPolicyScript||])
   )

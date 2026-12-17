@@ -23,6 +23,8 @@ module Test.Cardano.Ledger.Plutus.Examples (
   partialWithdrawalVestingScript,
   mintBurnSameTxScript,
   partialFillRfqScript,
+  treasuryPayeeGuardScript,
+  oneShotNftPolicyScript,
 ) where
 
 import Cardano.Base.Bytes (byteArrayFromByteString)
@@ -1529,4 +1531,254 @@ partialFillRfqScript =
       , "014c004006444400726400844526eb000e452003229001914c00401a6eac0120053300e75c6032002804014a02"
       , "2900194004c00cc03800528010375400499319802a49035054350049a930c8c0040048a4006450038009bae900"
       , "2910013200522001266008008002c000646002002452003228018014cc01001000580001"
+      ]
+
+-- | Payee guard of a multisig treasury with payee budgets
+-- Expects a parameter to be applied before use: the CurrencySymbol of the registry NFT
+-- The registry is the UTxO holding that NFT, with inline datum (treasuryAddress, budgets)
+-- In every piece listing it, the value taken from the treasury (inputs with its payment
+-- credential, withdrawals from its account) only goes back to treasuryAddress or, as Lovelace,
+-- to payees (each output counted once), and the treasury's account and DRep are not deregistered
+-- Inside a sub-tx, payees and treasuryAddress come from its own (treasuryAddress, payees) datum
+-- in requiredTopLevelGuards
+-- At the top level, payees are the keys of budgets; every sub-tx datum names treasuryAddress
+-- and payees of budgets only; the registry is not spent by a sub-tx; if any payee is paid by a
+-- piece taking from the treasury, the registry is spent; and if it is spent, some piece takes
+-- from the treasury and the top-level tx recreates it as the only output holding the NFT, at
+-- the same address, with the same tokens, at least the same Lovelace, no reference script and
+-- exactly the datum (treasuryAddress, budgets), each budget lowered by its payments and none
+-- negative
+-- Fails on malformed arguments or for any other purpose
+treasuryPayeeGuardScript :: SLanguage l -> Plutus l
+treasuryPayeeGuardScript =
+  decodeHexPlutus . mconcat . \case
+    SPlutusV1 -> error "Script not available in PlutusV1"
+    SPlutusV2 -> error "Script not available in PlutusV2"
+    SPlutusV3 -> error "Script not available in PlutusV3"
+    -- ScriptHash "0cd3efef170b2fd01b7bb36c884b69445bcbcd9c0e44f505a880abb4"
+    -- Preprocessed PlutusV4 Script:
+    -- @@@
+    -- treasuryPayeeGuardScript_0 :: PlutusTx.Builtins.Internal.BuiltinData ->
+    --                               PlutusTx.Builtins.Internal.BuiltinData ->
+    --                               PlutusTx.Builtins.Internal.BuiltinUnit
+    -- treasuryPayeeGuardScript_0 registryPolicyIdData_1 scriptContextData_2 = PlutusTx.Prelude.check GHC.Base.$ (case PlutusTx.IsData.Class.unsafeFromBuiltinData scriptContextData_2 of
+    --                                                                                                            {PlutusLedgerApi.V4.Data.Contexts.ScriptContext txInfo_3
+    --                                                                                                                                                            (PlutusLedgerApi.V1.Scripts.Redeemer _redeemer_4)
+    --                                                                                                                                                            scriptInfo_5
+    --                                                                                                                                                            ownHash_6 -> let {registryPolicyId_7 = PlutusTx.IsData.Class.unsafeFromBuiltinData registryPolicyIdData_1 :: PlutusLedgerApi.V1.Data.Value.CurrencySymbol;
+    --                                                                                                                                                                              lovelaceOf_8 value_9 = PlutusLedgerApi.V1.Data.Value.valueOf value_9 PlutusLedgerApi.V1.Data.Value.adaSymbol PlutusLedgerApi.V1.Data.Value.adaToken;
+    --                                                                                                                                                                              sumValues_10 :: PlutusTx.Data.List.List PlutusLedgerApi.V4.Data.Tx.TxOut ->
+    --                                                                                                                                                                                              PlutusLedgerApi.V1.Data.Value.Value;
+    --                                                                                                                                                                              sumValues_10 = PlutusTx.Data.List.foldr (\txOut_11 acc_12 -> PlutusLedgerApi.V4.Data.Tx.txOutValue txOut_11 PlutusTx.Semigroup.<> acc_12) PlutusTx.Monoid.mempty;
+    --                                                                                                                                                                              outputsAt_13 address_14 piece_15 = PlutusTx.Data.List.filter (\txOut_16 -> PlutusLedgerApi.V4.Data.Tx.txOutAddress txOut_16 PlutusTx.Eq.Class.== address_14) (PlutusLedgerApi.V4.Data.Contexts.txInfoOutputs piece_15);
+    --                                                                                                                                                                              holdsRegistryNft_17 txOut_18 = PlutusLedgerApi.V1.Data.Value.currencySymbolValueOf (PlutusLedgerApi.V4.Data.Tx.txOutValue txOut_18) registryPolicyId_7 PlutusTx.Ord.Class.> 0;
+    --                                                                                                                                                                              isRegistry_19 txInInfo_20 = holdsRegistryNft_17 (PlutusLedgerApi.V4.Data.Contexts.txInInfoResolved txInInfo_20);
+    --                                                                                                                                                                              spendsRegistry_21 piece_22 = PlutusTx.Data.List.any isRegistry_19 (PlutusLedgerApi.V4.Data.Contexts.txInfoInputs piece_22);
+    --                                                                                                                                                                              treasuryIn_23 treasuryAddress_24 piece_25 = let {treasuryCredential_26 = PlutusLedgerApi.V4.Data.Address.addressCredential treasuryAddress_24;
+    --                                                                                                                                                                                                                               isTreasuryLocked_27 txOut_28 = PlutusLedgerApi.V4.Data.Address.addressCredential (PlutusLedgerApi.V4.Data.Tx.txOutAddress txOut_28) PlutusTx.Eq.Class.== treasuryCredential_26;
+    --                                                                                                                                                                                                                               treasuryInputs_29 = PlutusTx.Data.List.filter isTreasuryLocked_27 (PlutusTx.Data.List.map PlutusLedgerApi.V4.Data.Contexts.txInInfoResolved (PlutusLedgerApi.V4.Data.Contexts.txInfoInputs piece_25));
+    --                                                                                                                                                                                                                               treasuryWithdrawal_30 = case PlutusLedgerApi.V4.Data.Address.addressStakingAccountId treasuryAddress_24 of
+    --                                                                                                                                                                                                                                                       {GHC.Maybe.Just (PlutusLedgerApi.V4.Data.Address.AccountId accountCredential_31) -> case PlutusTx.Data.AssocMap.lookup accountCredential_31 (PlutusLedgerApi.V4.Data.Contexts.txInfoWithdrawals piece_25) of
+    --                                                                                                                                                                                                                                                                                                                                           {GHC.Maybe.Just withdrawal_32 -> withdrawal_32;
+    --                                                                                                                                                                                                                                                                                                                                            GHC.Maybe.Nothing -> PlutusLedgerApi.V1.Data.Value.Lovelace 0};
+    --                                                                                                                                                                                                                                                        GHC.Maybe.Nothing -> PlutusLedgerApi.V1.Data.Value.Lovelace 0}}
+    --                                                                                                                                                                                                                           in sumValues_10 treasuryInputs_29 PlutusTx.Semigroup.<> PlutusLedgerApi.V1.Data.Value.lovelaceValue treasuryWithdrawal_30;
+    --                                                                                                                                                                              paidInPiece_33 piece_34 payee_35 = lovelaceOf_8 (sumValues_10 (outputsAt_13 payee_35 piece_34));
+    --                                                                                                                                                                              pieceCheck_36 treasuryAddress_37 payees_38 piece_39 = let {paidToPayees_40 = lovelaceOf_8 GHC.Base.$ (sumValues_10 GHC.Base.$ PlutusTx.Data.List.filter (\txOut_41 -> PlutusTx.Data.List.elem (PlutusLedgerApi.V4.Data.Tx.txOutAddress txOut_41) payees_38) (PlutusLedgerApi.V4.Data.Contexts.txInfoOutputs piece_39));
+    --                                                                                                                                                                                                                                         treasuryOut_42 = sumValues_10 (outputsAt_13 treasuryAddress_37 piece_39);
+    --                                                                                                                                                                                                                                         isTreasuryDeregistration_43 txCert_44 = case txCert_44 of
+    --                                                                                                                                                                                                                                                                                 {PlutusLedgerApi.V4.Data.Contexts.TxCertUnRegAccount accountId_45
+    --                                                                                                                                                                                                                                                                                                                                      _ -> GHC.Maybe.Just accountId_45 PlutusTx.Eq.Class.== PlutusLedgerApi.V4.Data.Address.addressStakingAccountId treasuryAddress_37;
+    --                                                                                                                                                                                                                                                                                  PlutusLedgerApi.V4.Data.Contexts.TxCertUnRegDRep (PlutusLedgerApi.V3.Data.Contexts.DRepCredential drepCredential_46)
+    --                                                                                                                                                                                                                                                                                                                                   _ -> drepCredential_46 PlutusTx.Eq.Class.== PlutusLedgerApi.V4.Data.Address.addressCredential treasuryAddress_37;
+    --                                                                                                                                                                                                                                                                                  _ -> GHC.Types.False}}
+    --                                                                                                                                                                                                                                     in PlutusLedgerApi.V1.Data.Value.leq (treasuryIn_23 treasuryAddress_37 piece_39) (treasuryOut_42 PlutusTx.Semigroup.<> PlutusLedgerApi.V1.Data.Value.lovelaceValue (PlutusLedgerApi.V1.Data.Value.Lovelace paidToPayees_40)) PlutusTx.Bool.&& PlutusTx.Bool.not (PlutusTx.Data.List.any isTreasuryDeregistration_43 (PlutusLedgerApi.V4.Data.Contexts.txInfoTxCerts piece_39));
+    --                                                                                                                                                                              topLevelCheck_47 topTxInfo_48 registry_49 treasuryAddress_50 budgets_51 = let {subTxs_52 = PlutusLedgerApi.V4.Data.Contexts.topTxInfoSubTransactions topTxInfo_48;
+    --                                                                                                                                                                                                                                                             payees_53 = PlutusTx.Data.AssocMap.keys budgets_51;
+    --                                                                                                                                                                                                                                                             isSubTxDatumValid_54 (_subTxId_55,
+    --                                                                                                                                                                                                                                                                                   PlutusLedgerApi.V1.Scripts.Datum subTxDatum_56) = case PlutusTx.IsData.Class.unsafeFromBuiltinData subTxDatum_56 :: (PlutusLedgerApi.V4.Data.Address.Address,
+    --                                                                                                                                                                                                                                                                                                                                                                                                        PlutusTx.Data.List.List PlutusLedgerApi.V4.Data.Address.Address) of
+    --                                                                                                                                                                                                                                                                                                                                     {(subTxTreasuryAddress_57,
+    --                                                                                                                                                                                                                                                                                                                                       subTxPayees_58) -> let {namesTreasury_59 = subTxTreasuryAddress_57 PlutusTx.Eq.Class.== treasuryAddress_50;
+    --                                                                                                                                                                                                                                                                                                                                                               onlyPayees_60 = PlutusTx.Data.List.all (\payee_61 -> PlutusTx.Data.AssocMap.member payee_61 budgets_51) subTxPayees_58}
+    --                                                                                                                                                                                                                                                                                                                                                           in namesTreasury_59 PlutusTx.Bool.&& onlyPayees_60};
+    --                                                                                                                                                                                                                                                             pieces_62 = PlutusTx.Data.List.cons txInfo_3 subTxs_52;
+    --                                                                                                                                                                                                                                                             piecesTakingFromTreasury_63 = PlutusTx.Data.List.filter (\piece_64 -> PlutusTx.Bool.not (PlutusLedgerApi.V1.Data.Value.isZero (treasuryIn_23 treasuryAddress_50 piece_64))) pieces_62;
+    --                                                                                                                                                                                                                                                             paidInBatch_65 payee_66 = PlutusTx.Data.List.foldr (\piece_67 acc_68 -> paidInPiece_33 piece_67 payee_66 PlutusTx.Numeric.+ acc_68) 0 piecesTakingFromTreasury_63;
+    --                                                                                                                                                                                                                                                             loweredBudgets_69 = PlutusTx.List.map (\(payee_70,
+    --                                                                                                                                                                                                                                                                                                      budget_71) -> (payee_70,
+    --                                                                                                                                                                                                                                                                                                                     budget_71 PlutusTx.Numeric.- paidInBatch_65 payee_70)) (PlutusTx.Data.AssocMap.toSOPList budgets_51);
+    --                                                                                                                                                                                                                                                             isRecreatedAs_72 newRegistry_73 = case newRegistry_73 of
+    --                                                                                                                                                                                                                                                                                               {PlutusLedgerApi.V4.Data.Tx.TxOut newAddress_74
+    --                                                                                                                                                                                                                                                                                                                                 newValue_75
+    --                                                                                                                                                                                                                                                                                                                                 (PlutusLedgerApi.V2.Data.Tx.OutputDatum (PlutusLedgerApi.V1.Scripts.Datum newRegistryDatum_76))
+    --                                                                                                                                                                                                                                                                                                                                 (GHC.Maybe.Nothing) -> let {oldValue_77 = PlutusLedgerApi.V4.Data.Tx.txOutValue registry_49;
+    --                                                                                                                                                                                                                                                                                                                                                             addedLovelace_78 = lovelaceOf_8 newValue_75 PlutusTx.Numeric.- lovelaceOf_8 oldValue_77;
+    --                                                                                                                                                                                                                                                                                                                                                             isTopLevelOutput_79 = PlutusTx.Data.List.elem newRegistry_73 (PlutusLedgerApi.V4.Data.Contexts.txInfoOutputs txInfo_3);
+    --                                                                                                                                                                                                                                                                                                                                                             sameAddress_80 = newAddress_74 PlutusTx.Eq.Class.== PlutusLedgerApi.V4.Data.Tx.txOutAddress registry_49;
+    --                                                                                                                                                                                                                                                                                                                                                             onlyLovelaceAdded_81 = let expectedValue_82 = oldValue_77 PlutusTx.Semigroup.<> PlutusLedgerApi.V1.Data.Value.lovelaceValue (PlutusLedgerApi.V1.Data.Value.Lovelace addedLovelace_78)
+    --                                                                                                                                                                                                                                                                                                                                                                                     in (addedLovelace_78 PlutusTx.Ord.Class.>= 0) PlutusTx.Bool.&& (newValue_75 PlutusTx.Eq.Class.== expectedValue_82);
+    --                                                                                                                                                                                                                                                                                                                                                             budgetsLowered_83 = (newRegistryDatum_76 PlutusTx.Eq.Class.== PlutusTx.IsData.Class.toBuiltinData (treasuryAddress_50,
+    --                                                                                                                                                                                                                                                                                                                                                                                                                                                                PlutusTx.Data.AssocMap.unsafeFromSOPList loweredBudgets_69)) PlutusTx.Bool.&& PlutusTx.List.all (\(_,
+    --                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   budget_84) -> budget_84 PlutusTx.Ord.Class.>= 0) loweredBudgets_69}
+    --                                                                                                                                                                                                                                                                                                                                                         in isTopLevelOutput_79 PlutusTx.Bool.&& (sameAddress_80 PlutusTx.Bool.&& (onlyLovelaceAdded_81 PlutusTx.Bool.&& budgetsLowered_83));
+    --                                                                                                                                                                                                                                                                                                _ -> GHC.Types.False};
+    --                                                                                                                                                                                                                                                             takesFromTreasury_85 = PlutusTx.Bool.not (PlutusTx.Data.List.null piecesTakingFromTreasury_63);
+    --                                                                                                                                                                                                                                                             nothingPaid_86 = PlutusTx.Bool.not (PlutusTx.Data.List.any (\payee_87 -> paidInBatch_65 payee_87 PlutusTx.Ord.Class.> 0) payees_53);
+    --                                                                                                                                                                                                                                                             isRegistryRecreated_88 = case PlutusTx.Data.List.uniqueElement (PlutusTx.Data.List.filter holdsRegistryNft_17 (PlutusLedgerApi.V4.Data.Contexts.ttisOutputs (PlutusLedgerApi.V4.Data.Contexts.topTxInfoSimplified topTxInfo_48))) of
+    --                                                                                                                                                                                                                                                                                      {GHC.Maybe.Just newRegistry_89 -> isRecreatedAs_72 newRegistry_89;
+    --                                                                                                                                                                                                                                                                                       GHC.Maybe.Nothing -> GHC.Types.False}}
+    --                                                                                                                                                                                                                                                         in pieceCheck_36 treasuryAddress_50 payees_53 txInfo_3 PlutusTx.Bool.&& (PlutusTx.List.all isSubTxDatumValid_54 (PlutusTx.Data.AssocMap.toSOPList (PlutusLedgerApi.V4.Data.Contexts.topTxInfoDatums topTxInfo_48)) PlutusTx.Bool.&& (PlutusTx.Bool.not (PlutusTx.Data.List.any spendsRegistry_21 subTxs_52) PlutusTx.Bool.&& (if spendsRegistry_21 txInfo_3
+    --                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        then takesFromTreasury_85 PlutusTx.Bool.&& isRegistryRecreated_88
+    --                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        else nothingPaid_86)))}
+    --                                                                                                                                                                          in case scriptInfo_5 of
+    --                                                                                                                                                                             {PlutusLedgerApi.V4.Data.Contexts.GuardingScript _ix_90
+    --                                                                                                                                                                                                                              (GHC.Maybe.Nothing) -> case PlutusTx.Data.AssocMap.lookup (PlutusLedgerApi.V1.Data.Credential.ScriptCredential ownHash_6) (PlutusLedgerApi.V4.Data.Contexts.txInfoRequiredTopLevelGuards txInfo_3) of
+    --                                                                                                                                                                                                                                                     {GHC.Maybe.Just (GHC.Maybe.Just (PlutusLedgerApi.V1.Scripts.Datum subTxDatum_91)) -> case PlutusTx.IsData.Class.unsafeFromBuiltinData subTxDatum_91 :: (PlutusLedgerApi.V4.Data.Address.Address,
+    --                                                                                                                                                                                                                                                                                                                                                                                                             PlutusTx.Data.List.List PlutusLedgerApi.V4.Data.Address.Address) of
+    --                                                                                                                                                                                                                                                                                                                                          {(treasuryAddress_92,
+    --                                                                                                                                                                                                                                                                                                                                            payees_93) -> pieceCheck_36 treasuryAddress_92 payees_93 txInfo_3};
+    --                                                                                                                                                                                                                                                      _ -> GHC.Types.False};
+    --                                                                                                                                                                              PlutusLedgerApi.V4.Data.Contexts.GuardingScript _ix_94
+    --                                                                                                                                                                                                                              (GHC.Maybe.Just topTxInfo_95) -> let registryInput_96 = case PlutusTx.Data.List.find isRegistry_19 (PlutusLedgerApi.V4.Data.Contexts.txInfoInputs txInfo_3) of
+    --                                                                                                                                                                                                                                                                                      {GHC.Maybe.Just spent_97 -> GHC.Maybe.Just spent_97;
+    --                                                                                                                                                                                                                                                                                       GHC.Maybe.Nothing -> PlutusTx.Data.List.find isRegistry_19 (PlutusLedgerApi.V4.Data.Contexts.txInfoReferenceInputs txInfo_3)}
+    --                                                                                                                                                                                                                                                                in case registryInput_96 of
+    --                                                                                                                                                                                                                                                                   {GHC.Maybe.Just txInInfo_98 -> let registry_99 = PlutusLedgerApi.V4.Data.Contexts.txInInfoResolved txInInfo_98
+    --                                                                                                                                                                                                                                                                                                   in case PlutusLedgerApi.V4.Data.Tx.txOutDatum registry_99 of
+    --                                                                                                                                                                                                                                                                                                      {PlutusLedgerApi.V2.Data.Tx.OutputDatum (PlutusLedgerApi.V1.Scripts.Datum registryDatum_100) -> case PlutusTx.IsData.Class.unsafeFromBuiltinData registryDatum_100 :: (PlutusLedgerApi.V4.Data.Address.Address,
+    --                                                                                                                                                                                                                                                                                                                                                                                                                                                                             PlutusTx.Data.AssocMap.Map PlutusLedgerApi.V4.Data.Address.Address
+    --                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        GHC.Num.Integer.Integer) of
+    --                                                                                                                                                                                                                                                                                                                                                                                                      {(treasuryAddress_101,
+    --                                                                                                                                                                                                                                                                                                                                                                                                        budgets_102) -> topLevelCheck_47 topTxInfo_95 registry_99 treasuryAddress_101 budgets_102};
+    --                                                                                                                                                                                                                                                                                                       _ -> GHC.Types.False};
+    --                                                                                                                                                                                                                                                                    GHC.Maybe.Nothing -> GHC.Types.False};
+    --                                                                                                                                                                              _ -> GHC.Types.False}})
+    -- @@@
+    SPlutusV4 ->
+      [ "590cda0102009800aba3aba0aba1ab9c48888c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c8c"
+      , "8c8c8c8c8c8c8c8c8c8c8c8c8c8c88a64dd6000c8a4006452003223293370e90064800c880094a19900191000a"
+      , "4526603a4002606c003232329998009000c0066032018812a5001001660024003001cc00403244444444444444"
+      , "4444402126407c81292329800cc004006444400526407d29900194800c8a0020053756607e0022446464646464"
+      , "646533001009800c06101c5284ca4cc0c4a400645320032900191400400a6eb0c13000448a4cdd7801007d284c"
+      , "0200044c005d7480066600244440064c819a943330012001802d402102e64c014067330012001919b8848000c0"
+      , "1c0060048172946941930485007ccccc0048006400300fc9bac33001222200126914800c8a4006452003229001"
+      , "914800c8a4006452003229001914800c8a4006452003229001914800c8a4006452003229001911bac01c000020"
+      , "5091400600200500130024a40064526096003801600200430024a6002003222298008014a400a4943330012001"
+      , "8034c0c407d03552864cdd780298178095284c8ca64cdc4a40000034a1980094c005d6c8cdc3a4000003375600"
+      , "2821a45300123370e90001bad0019119b87375a0046eb40066eac00a6eac00500e401b3001330482375600246e"
+      , "ac00646e980065200329800bad822c8cdc02400000300140b122980099825bad75b04694800c8cdc0240000032"
+      , "2337000040032337009000000b300175b75b046823400a002823902d4a6002eb608b2337009000000c00502c33"
+      , "00123756003237560032374c0032374c0030029816800a08840a880614a13293375e00866e9520003305001333"
+      , "050374c6098609a00297ae0a509981d14800c88cdc4a40000020011919800800cc0048006eb602481e08a40070"
+      , "0091400e400a4500100299b8100130140022660080080020cdc0981f002981f00098138090925040d524a0815a"
+      , "9414a05280606601e30400073230010012290019149981f8010055284cc0100100054a22323223222330030020"
+      , "01323001001222390029111c8024888c8ca4cdd78014802c880099300f900891000a660032601f200b220014cc"
+      , "1480152f5bded8c14bd6f7b6300013300100b803c02500b32660192011220014802c880054a19800805c01e008"
+      , "805832300100122239001911194980a800e4cdd7c80248800801132980080440060088040cc16001001b266025"
+      , "201d22001000d286600202300d99a816803001a02233001007803400d0072400e44002925024d200d2200248c0"
+      , "240189348e400a444601400b24a249893191800800914800ca4c0164006440029250919802002000a944646002"
+      , "002452003293004900191000a4942466008008002a5114c0048006015302200140a85300120019119b80303435"
+      , "01c33024003002001a40015002406c3300120019000c8c8ca4cc004004cc06801800e946940452003293004375"
+      , "7200322001492848cc0100100054a23303475a466e1d2000001998200092800a04219800804488880124c81612"
+      , "4a08128c0a8006940460046052002466e21200093302f37526eb8034c04c006460686eac006900033300120019"
+      , "80e9000ccdd2a40046606e6ea4dd7181b00225eb8330010099111111111111111111003c9901c202894800ca64"
+      , "00652003228008014dd6181d8008914c00400a00300d4044a5052801baa00213263302c491035054350049a930"
+      , "c8cc0040044800488488e400a44466a6600e00e2400200466064006009200224c4452603f30012375600323756"
+      , "0032374c0032374c00333004003001cc004cc0988dd580091bab00191ba600194800ca6002eb60472337009000"
+      , "000c00500a48a600266052eb5d6c092520032337009000000c88cdc0001000c8cdc024000002cc005d6dd6c092"
+      , "049002800a04a402d29800bad811c8cdc0240000030014028994c0048dd5800c8dd5800c8dd3000c8dd3000cc0"
+      , "04cc03801000a6018603c6003300120019000ca600240033011001802202e9809001201e408ca00a8041022528"
+      , "666002400323293370e90014800c8800993370e90064800c880094a19900191000a4466ebc00a4dd6003c88008"
+      , "664006440029149806803c8cdd7801800d28037540039800800c88888888888888888880364c8091014528d280"
+      , "453001330242375600246eac00646e980065200329800bad810c8cdc024000003001402122980099813bad75b0"
+      , "2294800c8cdc02400000322337000040032337009000000b300175b75b022811400a00281190094a6002eb6043"
+      , "2337009000000c0050083300123756003237560032374c0032374c0033500398009000c8006466ebe4dd618070"
+      , "00c8800926eb000e44004980c9805000a0189804c98038014a66002400375b001cc00400a44444444444444444"
+      , "44019264044804a4003480014800081010060cc0048006453001330232375600246eac00646e98006520032980"
+      , "0bad81048cdc024000003001401d229800998133ad75b02194800c8cdc02400000322337000040032337009000"
+      , "000b300175b75b021810c00a00281110084a6002eb60412337009000000c005007330012375600323756003237"
+      , "4c0032374c0033004002800a03e40154bd6f7b6302002223222330030020013230010012229001911980318038"
+      , "014c004016009001401500214c0040064444007264028444646002002452003223302c33761200522002180318"
+      , "029803c801488004660080080034bd6f7b6300a4dd6000c88cc0348004c098004444526603a600800400328009"
+      , "802000b00211981199bb04c1014000374c6604666ec13001014000375000297adef6c604bd6f7b63014c004006"
+      , "444444444444444444402326401c45300120019000c8cdd79802800801cc018005003111191180100099180080"
+      , "0914800c88ca4c0180066600a00a0053233028300800200133005005002180380152f5c029800800c88880124c"
+      , "801088a4dd6001c8a40064520032298008034dd5802400a66018eb8c094005008029800800c888888888888888"
+      , "888803e4c801088a4dd6001c8a4006452003229001914800c8a4006452003229001914800c8a40064520032290"
+      , "01914800c8a4006452003229001914800c8a400644653001375c04b30010239bac0219bac01f9bac01d9bab01b"
+      , "9bac0199bab0179bab0159bab013808cdd6007cdd5806cdd5805cdd5804cdd5803cdd6002cc00400e6eb4c1080"
+      , "0902718143ad000008a400650013003301c0014a004223223002001323001001229001914980298030014cc010"
+      , "0100069454a02232230020013230010012322900191499baf00400299802802800d28a940600600444465266e1"
+      , "d200490019100126004934c00cc06a4006440021baa00323223002001323001001229001a5191498028015284c"
+      , "c010010004223223002001323001001229001911949803000ccc01401400b0010010c01800b002111911801000"
+      , "991800800914800c8a00700130069002910012600b200522001266008008002c00044526eb000e452003229001"
+      , "914c004dd60034dd58024dd58014c06c0050080323001001229001911980b180280119802002000d2f5c029375"
+      , "8003223013001191800800914800ca4cdc7a4500375d20032200248cc0100100064600a6eae400a44002520001"
+      , "91800800914800ca4cdc7a4500375d20032200248cc01001000646eb6400a440025200019180080091914800ca"
+      , "6600246eac00646eac007200322001201694cc005d6c8cdc4a4000003001401924a100448a4c0326002eb6eb60"
+      , "11008801400500949284015299800bad919b89001480020028032494200852888cc00800800488c8c0040048a4"
+      , "006526008600b200322001492848cc0100100054a223750002444446464464646600200200c452003223232933"
+      , "01000100891980d99bb00029800807403700330100039807800900b198038038024cc068cdd8000cc004036019"
+      , "8029807801100a19803003001a400e44004900291000a00630020013230010012290019119194998070008044c"
+      , "c05ccdd8000cc00402a0138009805c802488004401c0050024801c88008660080080034bd6f7b630088a400646"
+      , "6e9520023301430030014bd70488cdd2a40086602a600a0046602a600800297ae0919ba548000cc050c0100052"
+      , "f5c0232230020013230010012290019499baf00490019100124660080080032800c80148800460042322300200"
+      , "13230010012290019499baf004900191001246600800800324a2a5019180080091914800ca66002eb6eb720032"
+      , "2001200a9499b8948000006494200891499b890020019250802a5266e240052000925080214a22330020020012"
+      , "22900194014c010c028005280098019805000a520032280198030014c014c030004191800800914800c88cdc01"
+      , "bad9002910008cc01001000690000c8c0040048a4006446601320052200219802002000d2f5c03230010012290"
+      , "01a5eb7bdb18244660112005223376000400233004004001191800800914800e00122801c80148a00200537500"
+      , "024cc01001000401"
+      ]
+
+-- | One-shot minting policy for a unique token
+-- Expects a parameter to be applied before use: the TxOutRef of the seed UTxO
+-- When minting, succeeds only if the (sub-)tx spends the seed UTxO and mints exactly one token
+-- of a single asset name under its own policy, burning none
+-- Fails on malformed arguments or for any other purpose
+oneShotNftPolicyScript :: SLanguage l -> Plutus l
+oneShotNftPolicyScript =
+  decodeHexPlutus . mconcat . \case
+    SPlutusV1 -> error "Script not available in PlutusV1"
+    SPlutusV2 -> error "Script not available in PlutusV2"
+    SPlutusV3 -> error "Script not available in PlutusV3"
+    -- ScriptHash "a2cd732f10e7980f3fb66ba973557f23db9f86af6228d4f1033b9493"
+    -- Preprocessed PlutusV4 Script:
+    -- @@@
+    -- oneShotNftPolicyScript_0 :: PlutusTx.Builtins.Internal.BuiltinData ->
+    --                             PlutusTx.Builtins.Internal.BuiltinData ->
+    --                             PlutusTx.Builtins.Internal.BuiltinUnit
+    -- oneShotNftPolicyScript_0 seedTxOutRefData_1 scriptContextData_2 = PlutusTx.Prelude.check GHC.Base.$ (case PlutusTx.IsData.Class.unsafeFromBuiltinData scriptContextData_2 of
+    --                                                                                                      {PlutusLedgerApi.V4.Data.Contexts.ScriptContext txInfo_3
+    --                                                                                                                                                      (PlutusLedgerApi.V1.Scripts.Redeemer _redeemer_4)
+    --                                                                                                                                                      scriptInfo_5
+    --                                                                                                                                                      _ownHash_6 -> let {seedTxOutRef_7 = PlutusTx.IsData.Class.unsafeFromBuiltinData seedTxOutRefData_1 :: PlutusLedgerApi.V4.Data.Tx.TxOutRef;
+    --                                                                                                                                                                         spendsSeed_8 = PlutusTx.Data.List.any (\txInInfo_9 -> PlutusLedgerApi.V4.Data.Contexts.txInInfoOutRef txInInfo_9 PlutusTx.Eq.Class.== seedTxOutRef_7) (PlutusLedgerApi.V4.Data.Contexts.txInfoInputs txInfo_3);
+    --                                                                                                                                                                         ownTokens_10 cs_11 = PlutusTx.List.filter (\(cs'_12,
+    --                                                                                                                                                                                                                      _,
+    --                                                                                                                                                                                                                      _) -> cs'_12 PlutusTx.Eq.Class.== cs_11) GHC.Base.. PlutusLedgerApi.V1.Data.Value.flattenValue}
+    --                                                                                                                                                                     in case scriptInfo_5 of
+    --                                                                                                                                                                        {PlutusLedgerApi.V4.Data.Contexts.MintingScript cs_13 -> spendsSeed_8 PlutusTx.Bool.&& ((case ownTokens_10 cs_13 (PlutusLedgerApi.V3.Data.MintValue.mintValueMinted (PlutusLedgerApi.V4.Data.Contexts.txInfoMint txInfo_3)) of
+    --                                                                                                                                                                                                                                                                 {[(_,
+    --                                                                                                                                                                                                                                                                    _,
+    --                                                                                                                                                                                                                                                                    1)] -> GHC.Types.True;
+    --                                                                                                                                                                                                                                                                  _ -> GHC.Types.False}) PlutusTx.Bool.&& PlutusTx.List.null (ownTokens_10 cs_13 (PlutusLedgerApi.V3.Data.MintValue.mintValueBurned (PlutusLedgerApi.V4.Data.Contexts.txInfoMint txInfo_3))));
+    --                                                                                                                                                                         _ -> GHC.Types.False}})
+    -- @@@
+    SPlutusV4 ->
+      [ "5902720102009800aba3aba0aba1ab9c48888c8c8c88c8c8a64dd6000c8a4006452003223293370e90004800c8"
+      , "80094a1329300a33001222222222222222222201126a5099194c9801198069499b8848000007002c004004001a"
+      , "50914801488a4cdc3a40040034a19004a51912500a50c9801198069194800e005800c800c00a66e05200000206"
+      , "6e200052000001a51912500cc0088888888888888888888038988c8cc004004cc03e001300175d237560030024"
+      , "040452003800488ca6400e44466e3c00cdd7180d4805c88004800e0060070010cc010010004229375801322900"
+      , "1914800c8a4006452003229001914800c8a4006452003229001914800c8a4006452003229001914800c8a40064"
+      , "5200322900191194c004dd7012cc00408e6eb00866eb007e6eb00766eac06e6eb00666eac05e6eac0566eac04e"
+      , "023375801f375601b37560173756013375600f375800b30010039bad3037002409c5200328009bad30380014a0"
+      , "04000006ea80084c98cc021241035054350049a930c8c0040048a400645266ebe4dd600148800800d330040040"
+      , "01a51528088ca600246eac00646e980064652601a003800800b0024c005d6c8dd4000c01200280120048008888"
+      , "c8c0040048a4006526008600d200322001488cc044cdd84801c88008600e0046600a00a00323300400400152f5"
+      , "bded8c0323001001222900180148a400a44653001008800c0110084c00400a00d9800baebad800a01040241119"
+      , "11801000991800800914800c8a00700130069002910012600b200522001266008008002c000646002002444520"
+      , "0300291480148a4cdc3a40000039800804401f003800803c00a002803200680433001008803c01a006804001"
       ]

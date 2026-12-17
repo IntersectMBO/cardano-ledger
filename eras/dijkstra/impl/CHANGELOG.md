@@ -26,6 +26,7 @@
   - Record a BLS key that a re-registration adds as registered in the epoch after the boundary that activates it, which is when it first enters the mark snapshot
 * Add `neededTxInsForEndorserBlock`
 * Add `dijkstraAllTxIdsTx`
+* Export `transTxInV4` from `Cardano.Ledger.Dijkstra.TxInfo`
 * Add `EraEndorserBlockReBuilder` class and `DijkstraEra` instance
 * Add `EbReBuilderState`, `EbReBuilderResult`, `EbReBuilderInitError`, `EbReBuilderError` and `EbReBuilderFinalizerError`
 * Add `reBuildFullEndorserBlock` and `FullEbReBuilderError`
