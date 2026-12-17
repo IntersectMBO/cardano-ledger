@@ -405,10 +405,8 @@ validateWithdrawalsAgainstCurrentAccounts stAnnTx network accounts = do
   -- In legacy mode, they must be zero or drain the account.
   for_ (nonZeroWithdrawalsThatDoNotDrainAccounts topTxWithdrawals network accounts) $
     \(Withdrawals missingAccounts, nonDraining) ->
-      failWithdrawalsMap missingAccounts WithdrawalAccountsMissing
+      failureOnNonEmptyMap missingAccounts (WithdrawalAccountsMissing . Withdrawals . NEM.toMap)
         *> when legacyMode (failureOnNonEmptyMap nonDraining WithdrawalAmountsInexactInLegacyMode)
-  where
-    failWithdrawalsMap m mkFailure = failureOnNonEmptyMap m (mkFailure . Withdrawals . NEM.toMap)
 
 conwayToDijkstraEntitiesPredFailure ::
   forall era. Conway.ConwayLedgerPredFailure era -> EntitiesPredFailure era
