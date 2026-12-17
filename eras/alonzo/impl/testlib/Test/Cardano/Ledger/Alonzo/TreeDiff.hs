@@ -155,7 +155,7 @@ instance
   ) =>
   ToExpr (AlonzoStAnnTx TopTx era)
   where
-  toExpr stAnnTx@(AlonzoStAnnTx _ _ _ _ _ _ _ _ _) =
+  toExpr stAnnTx@(AlonzoStAnnTx _ _ _ _ _ _ _ _ _ _) =
     let AlonzoStAnnTx {..} = stAnnTx
      in Rec "AlonzoStAnnTx" $
           OMap.fromList
@@ -168,6 +168,7 @@ instance
             , ("asatPlutusLanguagesUsed", toExpr asatPlutusLanguagesUsed)
             , ("asatPlutusScriptsWithContext", toExpr asatPlutusScriptsWithContext)
             , ("asatUTxO", toExpr asatUTxO)
+            , ("asatLedgerTxInfo", App "<LedgerTxInfo>" [])
             ]
 
 instance ToExpr (SupportedPlutusRunnable era) where

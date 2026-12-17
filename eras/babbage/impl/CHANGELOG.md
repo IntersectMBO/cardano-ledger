@@ -2,6 +2,7 @@
 
 ## 1.16.0.0
 
+* Add `Eq` and `Show` instances for `TxInfoResult BabbageEra`
 * Add `NFData` for `TransitionConfig BabbageEra`
 * Add `getTxOutsReferenceScripts`
 * Remove `feesOK`

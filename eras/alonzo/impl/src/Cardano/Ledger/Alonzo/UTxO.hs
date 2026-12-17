@@ -42,6 +42,9 @@ module Cardano.Ledger.Alonzo.UTxO (
   -- * Plutus languages used
   plutusLanguagesUsedAlonzoStAnnTx,
 
+  -- * Ledger TxInfo
+  ledgerTxInfoAlonzoStAnnTx,
+
   -- * Datums needed
   getInputDataHashesTxBody,
 
@@ -55,6 +58,7 @@ import Cardano.Ledger.Alonzo.Era (AlonzoEra)
 import Cardano.Ledger.Alonzo.Plutus.Context (
   CollectError,
   EraPlutusContext,
+  LedgerTxInfo,
   SupportedPlutusRunnable (..),
   mkSupportedPlutusRunnable,
  )
@@ -187,6 +191,10 @@ class EraUTxO era => AlonzoEraUTxO era where
   -- Derived from the transaction alone, so it never goes stale.
   exUnitsStAnnTx :: StAnnTx TopTx era -> ExUnits
 
+  -- | All the information from the ledger that is necessary for constructing the Plutus `TxInfo`
+  -- of this transaction.
+  ledgerTxInfoStAnnTx :: StAnnTx l era -> LedgerTxInfo l era
+
 instance AlonzoEraUTxO AlonzoEra where
   getSupplementalDataHashes _ = getAlonzoSupplementalDataHashes
 
@@ -203,6 +211,8 @@ instance AlonzoEraUTxO AlonzoEra where
   refScriptsSizeStAnnTx = refScriptsSizeAlonzoStAnnTx
 
   exUnitsStAnnTx = exUnitsAlonzoStAnnTx
+
+  ledgerTxInfoStAnnTx = ledgerTxInfoAlonzoStAnnTx
 
 scriptsProvidedAlonzoStAnnTx ::
   ( EraTxLevel era
@@ -242,6 +252,9 @@ plutusLanguagesUsedAlonzoStAnnTx ::
 plutusLanguagesUsedAlonzoStAnnTx stAnnTx =
   withTopTxLevelOnly stAnnTx $
     \AlonzoStAnnTx {asatPlutusLanguagesUsed} -> asatPlutusLanguagesUsed
+
+ledgerTxInfoAlonzoStAnnTx :: AlonzoStAnnTx l era -> LedgerTxInfo l era
+ledgerTxInfoAlonzoStAnnTx AlonzoStAnnTx {asatLedgerTxInfo} = asatLedgerTxInfo
 
 getAlonzoSupplementalDataHashes ::
   (EraTxBody era, AlonzoEraTxOut era) =>

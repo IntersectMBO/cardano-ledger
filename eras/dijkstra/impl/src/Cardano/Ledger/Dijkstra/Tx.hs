@@ -39,6 +39,7 @@ module Cardano.Ledger.Dijkstra.Tx (
 import Cardano.Ledger.Allegra.TxBody (AllegraEraTxBody (..), StrictMaybe)
 import Cardano.Ledger.Alonzo.Plutus.Context (
   CollectError,
+  LedgerTxInfo,
   SupportedPlutusRunnable,
   TxInfoResult,
  )
@@ -599,6 +600,7 @@ data DijkstraStAnnTx l era where
     , dsattPlutusScriptsWithContext :: Either (NonEmpty (CollectError era)) [PlutusWithContext]
     , dsattSubTransactions :: [DijkstraStAnnTx SubTx era]
     , dsattUTxO :: UTxO era
+    , dsattLedgerTxInfo :: LedgerTxInfo TopTx era
     } ->
     DijkstraStAnnTx TopTx era
   DijkstraStAnnSubTx ::
@@ -610,6 +612,7 @@ data DijkstraStAnnTx l era where
     , dsastPlutusLanguagesUsed :: Set Language
     , dsastPlutusRunnableCache :: Map.Map ScriptHash (SupportedPlutusRunnable era)
     , dsastPlutusScriptsWithContext :: Either (NonEmpty (CollectError era)) [PlutusWithContext]
+    , dsastLedgerTxInfo :: LedgerTxInfo SubTx era
     } ->
     DijkstraStAnnTx SubTx era
 

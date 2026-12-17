@@ -2,6 +2,7 @@
 
 ## 1.25.0.0
 
+* Add `Eq` and `Show` instances for `TxInfoResult ConwayEra`
 * Add `NFData` for `TransitionConfig ConwayEra`
 * Add `InjectRuleFailure "LEDGERS" ConwayLedgersPredFailure era` constraint to `alonzoToConwayBbodyPredFailure`
 * Move the block-level `ExUnits` and reference script size checks from `BBODY` to `LEDGERS`

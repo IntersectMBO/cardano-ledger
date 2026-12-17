@@ -130,6 +130,55 @@ data LedgerTxInfo level era where
 instance (HasEraTxLevel Tx era, EraTxLevel era) => HasEraTxLevel LedgerTxInfo era where
   toSTxLevel = toSTxLevel . ltiTx
 
+deriving instance Eq (TxInfoResult era) => Eq (LedgerLevelTxInfo level era)
+
+deriving instance Show (TxInfoResult era) => Show (LedgerLevelTxInfo level era)
+
+-- | `ltiEpochInfo` is not compared, since `EpochInfo` consists of functions.
+instance
+  ( AlonzoEraScript era
+  , Eq (Tx level era)
+  , Eq (UTxO era)
+  , Eq (TxInfoResult era)
+  ) =>
+  Eq (LedgerTxInfo level era)
+  where
+  lti1 == lti2 =
+    ltiProtVer lti1 == ltiProtVer lti2
+      && ltiSystemStart lti1 == ltiSystemStart lti2
+      && ltiUTxO lti1 == ltiUTxO lti2
+      && ltiTx lti1 == ltiTx lti2
+      && ltiScriptsUsed lti1 == ltiScriptsUsed lti2
+      && ltiScriptHashesUsed lti1 == ltiScriptHashesUsed lti2
+      && ltiLevelTxInfo lti1 == ltiLevelTxInfo lti2
+
+-- | `ltiEpochInfo` is not shown, since `EpochInfo` consists of functions.
+instance
+  ( AlonzoEraScript era
+  , Show (Tx level era)
+  , Show (UTxO era)
+  , Show (TxInfoResult era)
+  ) =>
+  Show (LedgerTxInfo level era)
+  where
+  showsPrec d lti =
+    showParen (d >= 11) $
+      showString "LedgerTxInfo {ltiProtVer = "
+        . shows (ltiProtVer lti)
+        . showString ", ltiSystemStart = "
+        . shows (ltiSystemStart lti)
+        . showString ", ltiUTxO = "
+        . shows (ltiUTxO lti)
+        . showString ", ltiTx = "
+        . shows (ltiTx lti)
+        . showString ", ltiScriptsUsed = "
+        . shows (ltiScriptsUsed lti)
+        . showString ", ltiScriptHashesUsed = "
+        . shows (ltiScriptHashesUsed lti)
+        . showString ", ltiLevelTxInfo = "
+        . shows (ltiLevelTxInfo lti)
+        . showString "}"
+
 toScriptHashByPurpose ::
   Ord (PlutusPurpose AsIx era) =>
   [(PlutusPurpose AsIxItem era, SupportedPlutusRunnable era)] ->
@@ -194,6 +243,12 @@ newtype PlutusTxInfoResult l era
   = PlutusTxInfoResult
   { unPlutusTxInfoResult :: Either (ContextError era) (PlutusTxInfo l)
   }
+
+deriving instance
+  (Eq (ContextError era), Eq (PlutusTxInfo l)) => Eq (PlutusTxInfoResult l era)
+
+deriving instance
+  (Show (ContextError era), Show (PlutusTxInfo l)) => Show (PlutusTxInfoResult l era)
 
 -- | Given the prepared `PlutusTxInfoResult` and the purpose this function allows constructing the `PlutusTxInfo`, while memoizing the computation from  `PlutusTxInfoResult` for its subsequent uses.
 mkPlutusTxInfoFromResult ::

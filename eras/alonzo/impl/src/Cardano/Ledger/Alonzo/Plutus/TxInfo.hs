@@ -206,6 +206,7 @@ instance EraPlutusContext AlonzoEra where
   type ContextError AlonzoEra = AlonzoContextError AlonzoEra
   newtype TxInfoResult AlonzoEra
     = AlonzoTxInfoResult (PlutusTxInfoResult 'PlutusV1 AlonzoEra)
+    deriving (Eq, Show)
 
   mkSupportedLanguage = \case
     PlutusV1 -> Just $ SupportedLanguage SPlutusV1

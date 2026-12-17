@@ -170,4 +170,5 @@ mkAlonzoStAnnTx ei sysStart pp utxo stAnnTxCache refScriptsSize tx =
       , asatPlutusScriptsWithContext =
           scriptsWithContextFromLedgerTxInfo ledgerTxInfo (pp ^. ppCostModelsL)
       , asatUTxO = utxo
+      , asatLedgerTxInfo = ledgerTxInfo
       }

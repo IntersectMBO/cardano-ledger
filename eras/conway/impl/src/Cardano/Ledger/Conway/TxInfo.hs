@@ -162,6 +162,7 @@ instance EraPlutusContext ConwayEra where
         (PlutusTxInfoResult 'PlutusV1 ConwayEra)
         (PlutusTxInfoResult 'PlutusV2 ConwayEra)
         (PlutusTxInfoResult 'PlutusV3 ConwayEra)
+    deriving (Eq, Show)
 
   mkSupportedLanguage = \case
     PlutusV1 -> Just $ SupportedLanguage SPlutusV1
