@@ -45,8 +45,11 @@ module Cardano.Ledger.State.SnapShots (
   ssActiveStakeL,
   msSnapShotL,
   ssSnapShotL,
-  ssLeiosCommitteeL,
   gsSnapShotL,
+  msStakePoolDistrL,
+  ssStakePoolDistrL,
+  msLeiosCommitteeL,
+  ssLeiosCommitteeL,
 ) where
 
 import Cardano.Ledger.BaseTypes (
@@ -724,11 +727,20 @@ msSnapShotL =
 ssSnapShotL :: Lens' SetSnapShot SnapShot
 ssSnapShotL = lens ssSnapShot (\ss u -> ss {ssSnapShot = u})
 
-ssLeiosCommitteeL :: Lens' SetSnapShot LeiosCommittee
-ssLeiosCommitteeL = lens ssLeiosCommittee (\ss u -> ss {ssLeiosCommittee = u})
-
 gsSnapShotL :: Lens' GoSnapShot SnapShot
 gsSnapShotL = lens gsSnapShot (\gs u -> gs {gsSnapShot = u})
+
+msStakePoolDistrL :: Lens' MarkSnapShot PoolDistr
+msStakePoolDistrL = lens msStakePoolDistr (\ms u -> ms {msStakePoolDistr = u})
+
+ssStakePoolDistrL :: Lens' SetSnapShot PoolDistr
+ssStakePoolDistrL = lens ssStakePoolDistr (\ss u -> ss {ssStakePoolDistr = u})
+
+msLeiosCommitteeL :: Lens' MarkSnapShot LeiosCommittee
+msLeiosCommitteeL = lens msLeiosCommittee (\ms u -> ms {msLeiosCommittee = u})
+
+ssLeiosCommitteeL :: Lens' SetSnapShot LeiosCommittee
+ssLeiosCommitteeL = lens ssLeiosCommittee (\ss u -> ss {ssLeiosCommittee = u})
 
 -- SnapShot
 
