@@ -126,7 +126,7 @@ library
     cardano-crypto-leios ^>=0.4,
     cardano-crypto-wrapper,
     cardano-data >=1.4,
-    cardano-ledger-binary ^>=1.10.2,
+    cardano-ledger-binary ^>=1.11,
     cardano-ledger-byron,
     cardano-ledger-core:internal,
     cardano-slotting,

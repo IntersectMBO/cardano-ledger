@@ -410,6 +410,7 @@ instance
   , Bounded a
   , Integral a
   , DecCBOR a
+  , Show a
   , Typeable b
   , Typeable a
   , Typeable (BoundedRatio b a)
