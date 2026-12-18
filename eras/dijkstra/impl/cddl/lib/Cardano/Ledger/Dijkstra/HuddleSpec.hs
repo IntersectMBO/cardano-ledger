@@ -1423,11 +1423,14 @@ instance HuddleRule "cost_models" DijkstraEra where
       [str| The format for cost_models is flexible enough to allow adding
           | Plutus built-ins and language versions in the future.
           |
-          | Plutus v1: only 166 integers are used, but more are accepted (and ignored)
-          | Plutus v2: only 175 integers are used, but more are accepted (and ignored)
-          | Plutus v3: only 223 integers are used, but more are accepted (and ignored)
-          | Plutus v4: TBD integers are used (NEW)
+          | Each plutus version expects the following number of integers:
+          | Plutus v1: 166
+          | Plutus v2: 175
+          | Plutus v3: 223
+          | Plutus v4: 369
           |
+          | Any additional elements will also be accepted by the decoder, but
+          | they will be ignored.
           | Any 8-bit unsigned number can be used as a key.
           |]
       $ pname
