@@ -7,9 +7,13 @@ let
     name = "doctest";
     version = "0.24.3";
     inherit (config) compiler-nix-name;
+    # ghc-paths >= 0.1.0.13 uses build-type: Hooks and needs Cabal >= 3.16,
+    # which haskell.nix's setup builder can't handle when GHC's bundled Cabal is older.
+    cabalProjectLocal = ''
+      constraints: ghc-paths < 0.1.0.13
+    '';
     modules = [{
       packages = {
-        # This enables doctest to find ghc etc. via environment variables
         ghc-paths.patches = nixpkgs.haskellPackages.ghc-paths.patches;
       };
     }];
