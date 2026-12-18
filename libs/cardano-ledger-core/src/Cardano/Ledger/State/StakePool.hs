@@ -137,7 +137,6 @@ import Cardano.Ledger.Binary (
   ifDecoderVersionAtLeast,
   natVersion,
   peekTokenType,
-  rawDecodeFixedSized,
   rawEncodeFixedSized,
   withCurrentEncodingVersion,
  )
@@ -157,7 +156,7 @@ import Cardano.Ledger.Keys (KeyHash (..), KeyRole (..), KeyRoleVRF (StakePoolVRF
 import Cardano.Ledger.Orphans ()
 import Control.Applicative ((<|>))
 import Control.DeepSeq (NFData)
-import Control.Monad (unless, (<=<))
+import Control.Monad (unless)
 import Control.Monad.Trans (lift)
 import Data.Aeson (FromJSON (..), ToJSON (..), Value, (.!=), (.:), (.:?), (.=))
 import qualified Data.Aeson as Aeson
@@ -177,7 +176,6 @@ import Data.Word (Word8)
 import GHC.Generics (Generic)
 import Lens.Micro
 import NoThunks.Class (NoThunks (..))
-import Type.Reflection (Typeable, typeRep)
 
 -- | State representation of a stake pool. This type contains all the same
 -- information as 'PoolParams' except for the pool ID, which is stored
@@ -552,28 +550,12 @@ hashLeiosVerificationKey = BlsVerKeyHash . hashVerKeyDSIGN . unLeiosVerification
 verifyBlsKey :: BlsKey -> Either String (LeiosVerificationKey ProvenPossession)
 verifyBlsKey (BlsKey vk pop) = verifyLeiosPossessionProof vk pop
 
-instance ToJSON (LeiosVerificationKey pp) where
-  toJSON = toJSON . Text.decodeLatin1 . B16.encode . rawEncodeFixedSized
-
-instance ToJSON LeiosProofOfPossession where
-  toJSON = toJSON . Text.decodeLatin1 . B16.encode . rawEncodeFixedSized
-
 instance ToJSON BlsKey where
   toJSON blsKey =
     Aeson.object
       [ "blsPubKey" .= blsPubKey blsKey
       , "blsPossessionProof" .= blsPossessionProof blsKey
       ]
-
-instance Typeable pp => FromJSON (LeiosVerificationKey pp) where
-  parseJSON =
-    Aeson.withText ("LeiosVerificationKey " <> show (typeRep @pp)) $
-      rawDecodeFixedSized <=< either fail pure . B16.decode . Text.encodeUtf8
-
-instance FromJSON LeiosProofOfPossession where
-  parseJSON =
-    Aeson.withText "LeiosProofOfPossession" $
-      rawDecodeFixedSized <=< either fail pure . B16.decode . Text.encodeUtf8
 
 instance FromJSON BlsKey where
   parseJSON = Aeson.withObject "BlsKey" $ \obj -> do
