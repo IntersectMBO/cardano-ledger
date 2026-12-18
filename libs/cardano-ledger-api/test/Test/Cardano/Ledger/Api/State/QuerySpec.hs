@@ -11,6 +11,7 @@
 module Test.Cardano.Ledger.Api.State.QuerySpec (spec) where
 
 import Cardano.Ledger.Api.Era
+import Cardano.Ledger.Api.Scripts (AlonzoEraScript)
 import Cardano.Ledger.Api.State.Query
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Binary (DecCBOR, EncCBOR)
@@ -106,6 +107,7 @@ eraLedgerStateQueryGoldenSpec qname xs = describe qname $ do
 latestErasSpec ::
   forall era.
   ( ConwayEraGov era
+  , AlonzoEraScript era
   , Default (StashedAVVMAddresses era)
   , GovState era ~ ConwayGovState era
   , ConwayEraCertState era

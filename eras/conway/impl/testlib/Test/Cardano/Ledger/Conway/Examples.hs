@@ -52,7 +52,6 @@ import Cardano.Ledger.Conway.TxCert
 import Cardano.Ledger.Credential (Credential (..))
 import Cardano.Ledger.DRep (DRep (..))
 import Cardano.Ledger.Mary.Value (MaryValue (..))
-import Cardano.Ledger.Plutus.CostModels (CostModelsUpdate (..), mkCostModels, updateCostModels)
 import Cardano.Ledger.Plutus.Data (
   Data (..),
   Datum (..),
@@ -89,7 +88,7 @@ import Test.Cardano.Ledger.Core.KeyPair (mkAddr)
 import Test.Cardano.Ledger.Core.Rational (IsRatio (..))
 import Test.Cardano.Ledger.Core.Utils (mkDummySafeHash)
 import Test.Cardano.Ledger.Mary.Examples (exampleMultiAssetValue)
-import Test.Cardano.Ledger.Plutus (alwaysSucceedsPlutus, testingCostModels, zeroTestingCostModelV3)
+import Test.Cardano.Ledger.Plutus (alwaysSucceedsPlutus)
 import Test.Cardano.Ledger.Shelley.Examples (
   LedgerExamples (..),
   addShelleyBasedTopTxExampleFee,
@@ -270,7 +269,8 @@ exampleProposalProcedure =
     , pProcAnchor = exampleAnchor
     }
 
-exampleProposalProcedureParameterChange :: ConwayEraPParams era => ProposalProcedure era
+exampleProposalProcedureParameterChange ::
+  (ConwayEraPParams era, AlonzoEraScript era) => ProposalProcedure era
 exampleProposalProcedureParameterChange =
   ProposalProcedure
     { pProcDeposit = Coin 1000000000
@@ -345,13 +345,9 @@ exampleProposalProcedureNewConstitution =
     , pProcAnchor = exampleAnchor
     }
 
-exampleConwayOnwardsEraPParams :: forall era. ConwayEraPParams era => PParams era
+exampleConwayOnwardsEraPParams :: (ConwayEraPParams era, AlonzoEraScript era) => PParams era
 exampleConwayOnwardsEraPParams =
   exampleBabbageOnwardsEraPParams
-    & ppCostModelsL
-      .~ updateCostModels
-        (testingCostModels [PlutusV1, PlutusV2])
-        (CostModelsUpdate (mkCostModels (Map.singleton PlutusV3 zeroTestingCostModelV3)))
     -- conway
     & ppPoolVotingThresholdsL
       .~ PoolVotingThresholds
@@ -382,16 +378,10 @@ exampleConwayOnwardsEraPParams =
     & ppDRepActivityL .~ EpochInterval 20
     & ppMinFeeRefScriptCostPerByteL .~ 15 %! 1
 
-exampleConwayOnwardsEraPParamsUpdate :: forall era. ConwayEraPParams era => PParamsUpdate era
+exampleConwayOnwardsEraPParamsUpdate ::
+  (ConwayEraPParams era, AlonzoEraScript era) => PParamsUpdate era
 exampleConwayOnwardsEraPParamsUpdate =
   exampleBabbageOnwardsEraPParamsUpdate
-    & ppuCostModelsL
-      .~ SJust
-        ( updateCostModels
-            (testingCostModels [PlutusV1, PlutusV2])
-            (CostModelsUpdate (mkCostModels (Map.singleton PlutusV3 zeroTestingCostModelV3)))
-        )
-    -- conway
     & ppuPoolVotingThresholdsL
       .~ SJust
         PoolVotingThresholds

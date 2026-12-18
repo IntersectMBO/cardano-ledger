@@ -57,7 +57,7 @@ import Test.Cardano.Ledger.Alonzo.Examples (
  )
 import Test.Cardano.Ledger.Core.KeyPair (mkAddr)
 import Test.Cardano.Ledger.Mary.Examples (exampleMultiAssetValue)
-import Test.Cardano.Ledger.Plutus (alwaysSucceedsPlutus, testingCostModels)
+import Test.Cardano.Ledger.Plutus (alwaysSucceedsPlutus)
 import Test.Cardano.Ledger.Shelley.Examples (
   LedgerExamples (..),
   addShelleyBasedTopTxExampleFee,
@@ -204,21 +204,20 @@ exampleCollateralOutput =
     (mkAddr examplePayKey exampleStakeKey)
     (MaryValue (Coin 8675309) mempty)
 
-exampleBabbageOnwardsEraPParams :: BabbageEraPParams era => PParams era
+exampleBabbageOnwardsEraPParams :: (BabbageEraPParams era, AlonzoEraScript era) => PParams era
 exampleBabbageOnwardsEraPParams =
   exampleAlonzoOnwardsEraPParams
-    & ppCostModelsL .~ testingCostModels [PlutusV1, PlutusV2]
     & ppCoinsPerUTxOByteL .~ CoinPerByte (CompactCoin 4_310)
 
-exampleBabbageOnwardsEraPParamsUpdate :: BabbageEraPParams era => PParamsUpdate era
+exampleBabbageOnwardsEraPParamsUpdate ::
+  (BabbageEraPParams era, AlonzoEraScript era) => PParamsUpdate era
 exampleBabbageOnwardsEraPParamsUpdate =
   exampleAlonzoOnwardsEraPParamsUpdate
-    & ppuCostModelsL .~ SJust (testingCostModels [PlutusV1, PlutusV2])
     & ppuCoinsPerUTxOByteL .~ SJust (CoinPerByte (CompactCoin 4_310))
 
 exampleBabbagePParamsUpdate ::
   forall era.
-  (BabbageEraPParams era, AtMostEra "Babbage" era) =>
+  (BabbageEraPParams era, AlonzoEraScript era, AtMostEra "Babbage" era) =>
   PParamsUpdate era
 exampleBabbagePParamsUpdate =
   exampleBabbageOnwardsEraPParamsUpdate
