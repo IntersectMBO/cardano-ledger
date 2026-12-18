@@ -35,6 +35,7 @@ module Test.Cardano.Ledger.Api.State.Query.Examples (
 ) where
 
 import Cardano.Base.IP (toIPv4, toIPv6)
+import Cardano.Crypto.Hash (Blake2b_224, hashFromByteStringM, hashSize)
 import Cardano.Crypto.Leios (
   LeiosVerificationKey,
   ProvenPossession,
@@ -84,7 +85,7 @@ import Cardano.Ledger.Core (AccountAddress (..), AccountId (..), Era, eraProtVer
 import Cardano.Ledger.Credential (Credential (..))
 import Cardano.Ledger.DRep (DRep (..), DRepState (..))
 import Cardano.Ledger.Hashes (SafeHash)
-import Cardano.Ledger.Keys (KeyHash, KeyRole (..), VRFVerKeyHash (..))
+import Cardano.Ledger.Keys (KeyHash (..), KeyRole (..), VRFVerKeyHash (..))
 import Cardano.Ledger.State (
   BlsKey (..),
   ChainAccountState (..),
@@ -95,11 +96,14 @@ import Cardano.Ledger.State (
   StakePoolRelay (..),
  )
 import Cardano.Ledger.TxIn (TxId (..))
+import Control.Monad.Trans.Fail.String (errorFail)
+import qualified Data.ByteString as BS
 import Data.Default (def)
 import Data.Functor ((<&>))
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromJust)
+import Data.Proxy (Proxy (..))
 import Data.Ratio ((%))
 import Data.Sequence (Seq)
 import qualified Data.Sequence as Seq
@@ -773,6 +777,8 @@ queryLeiosCommitteeExamples =
   where
     -- one seat with a voting key and one without
     exampleLeiosCommittee =
-      [ QueryResultLeiosSeat (3 % 8) (SJust exampleLeiosVerificationKey)
-      , QueryResultLeiosSeat (1 % 4) SNothing
+      [ QueryResultLeiosSeat (3 % 8) (SJust exampleLeiosVerificationKey) (fakePoolId 1)
+      , QueryResultLeiosSeat (1 % 4) SNothing (fakePoolId 2)
       ]
+    fakePoolId = errorFail . fmap KeyHash . hashFromByteStringM . BS.replicate size
+    size = fromIntegral @Word @Int . hashSize $ Proxy @Blake2b_224

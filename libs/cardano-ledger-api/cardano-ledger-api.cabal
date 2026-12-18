@@ -71,6 +71,7 @@ library
     base >=4.18 && <5,
     base16-bytestring,
     bytestring,
+    cardano-crypto-class,
     cardano-crypto-leios >=0.4,
     cardano-data,
     cardano-ledger-allegra ^>=1.11,
@@ -112,9 +113,11 @@ library testlib
     -Wunused-packages
 
   build-depends:
+    FailT,
     base,
     bytestring,
     cardano-base,
+    cardano-crypto-class,
     cardano-crypto-leios,
     cardano-ledger-api,
     cardano-ledger-binary:{cardano-ledger-binary, testlib},

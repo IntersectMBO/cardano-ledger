@@ -36,7 +36,6 @@ import Cardano.Ledger.BaseTypes (
   StrictMaybe (..),
   ToKeyValuePairs (..),
   addEpochInterval,
-  strictMaybeToMaybe,
  )
 import Cardano.Ledger.Binary (
   DecCBOR (..),
@@ -128,7 +127,7 @@ leiosCommitteeToJSON =
 leiosSeatToJSON :: LeiosSeat -> Value
 leiosSeatToJSON (LeiosSeat weight vkey) =
   object
-    [ "seatVKey" .= fmap vkeyToHex (strictMaybeToMaybe vkey)
+    [ "seatVKey" .= fmap vkeyToHex vkey
     , "seatWeight" .= weight
     ]
   where
