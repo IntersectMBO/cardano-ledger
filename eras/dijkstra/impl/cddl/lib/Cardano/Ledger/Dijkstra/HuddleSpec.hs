@@ -46,10 +46,12 @@ import Cardano.Ledger.Dijkstra (DijkstraEra)
 import Cardano.Ledger.Huddle.Gen (
   CBORGen,
   MonadGen (choose, liftGen),
-  Name (..),
   RuleTerm (..),
   TermValidator,
+  annotate,
   commitSuchThat,
+  elements,
+  faultyBool,
   genNBytes,
   genRule,
   oneof,
@@ -73,7 +75,7 @@ import Data.ByteString qualified as BS
 import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (traverse_)
 import Data.Function ((&))
-import Data.Maybe (mapMaybe)
+import Data.Maybe (fromJust, mapMaybe, maybeToList)
 import Data.Proxy (Proxy (..))
 import Data.Set qualified as Set
 import Data.String (fromString)
@@ -159,13 +161,19 @@ subTransactionsRule ::
   forall era.
   ( HuddleRule "sub_transaction" era
   , HuddleRule1 "nonempty_oset" era
+  , HuddleRule "transaction_witness_set" era
+  , HuddleRule "auxiliary_data" era
   ) =>
   Proxy "sub_transactions" ->
   Proxy era ->
   Rule
 subTransactionsRule pname p =
-  withCBORGen generate
-    . withValidator validator
+  comment
+    [str| All the subtransactions in the oset must have unique transaction body
+        | hashes.
+        |]
+    $ withCBORGen generate
+    $ withValidator validator
     $ pname =.= huddleRule1 @"nonempty_oset" p (huddleRule @"sub_transaction" p)
   where
     -- The Haskell representation is @OMap TxId (Tx SubTx era)@: dedup is by
@@ -182,7 +190,7 @@ subTransactionsRule pname p =
           let bodies = mapMaybe bodyOf elems
           unless (length bodies == length (nubOrd bodies)) $
             fail "duplicate sub_transaction bodies"
-          traverse_ (validateFromName (Name "sub_transaction")) elems
+          traverse_ (validateFromName "sub_transaction") elems
       case term of
         TTagged 258 x -> validateInner x
         x -> validateInner x
@@ -196,15 +204,28 @@ subTransactionsRule pname p =
     uniqueByBody :: Int -> CBORGen Term -> CBORGen [Term]
     uniqueByBody n gen = loop [] n
       where
-        triesPerElement = 20 :: Int
-        loop acc 0 = pure acc
-        loop acc k = attempt triesPerElement acc k
-        attempt 0 acc _ = pure acc
-        attempt tries acc k = do
-          tx <- gen
-          case bodyOf tx of
-            Just b | b `notElem` mapMaybe bodyOf acc -> loop (tx : acc) (k - 1)
-            _ -> attempt (tries - 1) acc k
+        loop acc k
+          | k <= 0 = pure acc
+          | otherwise = do
+              genUniqueBodies <-
+                annotate "unique" $
+                  if null acc
+                    then pure True
+                    else faultyBool True
+              tx <-
+                if genUniqueBodies
+                  then gen `commitSuchThat` (`notElem` mapMaybe bodyOf acc)
+                  else do
+                    txWitSet <- genRule @"transaction_witness_set" @era
+                    mAuxData <-
+                      oneof
+                        [ pure Nothing
+                        , Just <$> genRule @"auxiliary_data" @era
+                        ]
+                    body <- elements $ fromJust . bodyOf <$> acc
+                    twiddleArray $ body : txWitSet : maybeToList mAuxData
+              loop (tx : acc) (k - 1)
+
         bodyOf (TList (b : _)) = Just b
         bodyOf (TListI (b : _)) = Just b
         bodyOf _ = Nothing
