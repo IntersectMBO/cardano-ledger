@@ -136,6 +136,7 @@ test-suite cardano-ledger-api-test
   other-modules:
     Paths_cardano_ledger_api
     Test.Cardano.Ledger.Api.LeiosSpec
+    Test.Cardano.Ledger.Api.Scripts.ExUnits.ImpSpec
     Test.Cardano.Ledger.Api.State.Imp.QuerySpec
     Test.Cardano.Ledger.Api.State.QuerySpec
     Test.Cardano.Ledger.Api.Tx

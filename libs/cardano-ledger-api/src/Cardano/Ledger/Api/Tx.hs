@@ -74,6 +74,8 @@ module Cardano.Ledger.Api.Tx (
   evalTxExUnitsWithLogs,
   evalStAnnTxExUnitsWithLogs,
   RedeemerReportWithLogs,
+  evalSubTxExUnits,
+  evalSubTxExUnitsWithLogs,
   TransactionScriptFailure (..),
 
   -- * Mempool
@@ -105,6 +107,8 @@ import Cardano.Ledger.Api.Scripts.ExUnits (
   TransactionScriptFailure (..),
   evalStAnnTxExUnits,
   evalStAnnTxExUnitsWithLogs,
+  evalSubTxExUnits,
+  evalSubTxExUnitsWithLogs,
   evalTxExUnits,
   evalTxExUnitsWithLogs,
  )
