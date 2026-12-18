@@ -108,6 +108,7 @@ module Cardano.Ledger.Api.State.Query (
   getNextEpochCommitteeMembers,
 ) where
 
+import Cardano.Crypto.Hash (Blake2b_224, hashFromByteStringM, hashSize)
 import Cardano.Ledger.Api.State.Query.Account as Account
 import Cardano.Ledger.Api.State.Query.Governance as Governance
 import Cardano.Ledger.BaseTypes (
@@ -156,13 +157,16 @@ import qualified Cardano.Ledger.Shelley.API.Wallet as Wallet
 import Cardano.Ledger.Shelley.LedgerState
 import Control.DeepSeq
 import Control.Monad (guard)
+import Control.Monad.Trans.Fail.String (errorFail)
 import Data.Aeson (ToJSON (..), object, pairs, (.=))
 import qualified Data.Aeson as Aeson
+import qualified Data.ByteString as BS
 import qualified Data.ByteString.Base16 as B16
 import Data.Foldable (fold, foldMap')
 import Data.Map (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe, isJust)
+import Data.Proxy (Proxy (..))
 import Data.Sequence (Seq (..))
 import qualified Data.Sequence as Seq
 import Data.Sequence.Strict (StrictSeq (..))
@@ -1025,6 +1029,7 @@ queryNonMyopicMemberRewards g st s =
 data QueryResultLeiosSeat = QueryResultLeiosSeat
   { qrlsWeight :: !Rational
   , qrlsVKey :: !(StrictMaybe (LeiosVerificationKey ProvenPossession))
+  , qrlsPoolId :: !(KeyHash StakePool)
   }
   deriving (Show, Eq, Generic)
   deriving (ToJSON) via KeyValuePairs QueryResultLeiosSeat
@@ -1032,19 +1037,21 @@ data QueryResultLeiosSeat = QueryResultLeiosSeat
 instance NFData QueryResultLeiosSeat
 
 instance EncCBOR QueryResultLeiosSeat where
-  encCBOR (QueryResultLeiosSeat weight vKey) =
-    encodeListLen 2
+  encCBOR (QueryResultLeiosSeat weight vKey poolId) =
+    encodeListLen 3
       <> encCBOR weight
       <> encCBOR vKey
+      <> encCBOR poolId
 
 instance DecCBOR QueryResultLeiosSeat where
   decCBOR =
-    decodeRecordNamed "QueryResultLeiosSeat" (const 2) $
-      QueryResultLeiosSeat <$> decCBOR <*> decCBOR
+    decodeRecordNamed "QueryResultLeiosSeat" (const 3) $
+      QueryResultLeiosSeat <$> decCBOR <*> decCBOR <*> decCBOR
 
 instance ToKeyValuePairs QueryResultLeiosSeat where
-  toKeyValuePairs (QueryResultLeiosSeat weight vKey) =
-    [ "vKey" .= (vkeyToHex <$> vKey)
+  toKeyValuePairs (QueryResultLeiosSeat weight vKey poolId) =
+    [ "poolId" .= poolId
+    , "vKey" .= (vkeyToHex <$> vKey)
     , "weight" .= weight
     ]
     where
@@ -1055,7 +1062,11 @@ toQueryResultLeiosSeat LeiosSeat {..} =
   QueryResultLeiosSeat
     { qrlsWeight = seatWeight
     , qrlsVKey = seatVKey
+    , qrlsPoolId = fakePoolId 0
     }
+  where
+    fakePoolId = errorFail . fmap KeyHash . hashFromByteStringM . BS.replicate size
+    size = fromIntegral @Word @Int . hashSize $ Proxy @Blake2b_224
 
 data QueryResultLeiosCommittee = QueryResultLeiosCommittee
   { qrlcCurrentLeiosCommittee :: ![QueryResultLeiosSeat]
