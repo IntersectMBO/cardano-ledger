@@ -1,6 +1,7 @@
 {-# LANGUAGE AllowAmbiguousTypes #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE NumericUnderscores #-}
+{-# LANGUAGE OverloadedLists #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE TypeApplications #-}
@@ -753,8 +754,8 @@ queryStakeSnapshotsExamples =
 queryLeiosCommitteeExamples :: [QueryResultLeiosCommittee]
 queryLeiosCommitteeExamples =
   [ QueryResultLeiosCommittee
-      { qrlcCurrentLeiosCommittee = []
-      , qrlcFutureLeiosCommittee = SJust []
+      { qrlcCurrentLeiosCommittee = mempty
+      , qrlcFutureLeiosCommittee = SJust mempty
       }
   , QueryResultLeiosCommittee
       { qrlcCurrentLeiosCommittee = exampleLeiosCommittee

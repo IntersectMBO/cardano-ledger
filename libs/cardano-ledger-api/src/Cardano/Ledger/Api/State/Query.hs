@@ -11,6 +11,7 @@
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE UndecidableInstances #-}
+{-# LANGUAGE ViewPatterns #-}
 {-# OPTIONS_GHC -Wno-deprecations #-}
 
 module Cardano.Ledger.Api.State.Query (
@@ -109,7 +110,6 @@ module Cardano.Ledger.Api.State.Query (
   getNextEpochCommitteeMembers,
 ) where
 
-import Cardano.Crypto.Hash (Blake2b_224, hashFromByteStringM, hashSize)
 import Cardano.Ledger.Api.State.Query.Account as Account
 import Cardano.Ledger.Api.State.Query.Governance as Governance
 import Cardano.Ledger.BaseTypes (
@@ -158,16 +158,14 @@ import qualified Cardano.Ledger.Shelley.API.Wallet as Wallet
 import Cardano.Ledger.Shelley.LedgerState
 import Control.DeepSeq
 import Control.Monad (guard)
-import Control.Monad.Trans.Fail.String (errorFail)
 import Data.Aeson (ToJSON (..), object, pairs, (.=))
 import qualified Data.Aeson as Aeson
-import qualified Data.ByteString as BS
 import qualified Data.ByteString.Base16 as B16
 import Data.Foldable (fold, foldMap')
 import Data.Map (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe, isJust)
-import Data.Proxy (Proxy (..))
+import Data.Ord (Down (..))
 import Data.Sequence (Seq (..))
 import qualified Data.Sequence as Seq
 import Data.Sequence.Strict (StrictSeq (..))
@@ -175,6 +173,10 @@ import Data.Set (Set)
 import qualified Data.Set as Set
 import qualified Data.Text.Encoding as Text
 import qualified Data.VMap as VMap
+import Data.Vector (Vector)
+import qualified Data.Vector as V
+import qualified Data.Vector.Algorithms.Intro as Intro
+import qualified Data.Vector.Strict as VS
 import GHC.Generics (Generic)
 import Lens.Micro
 
@@ -915,7 +917,7 @@ data QueryResultIndividualPoolStake = QueryResultIndividualPoolStake
   { qripsStake :: !Rational
   , qripsTotalStake :: !(CompactForm Coin)
   , qripsVrf :: !(VRFVerKeyHash StakePoolVRF)
-  , qripsBls :: !(StrictMaybe (LeiosVerificationKey ProvenPossession))
+  , qripsBls :: !(StrictMaybe QueryResultBlsKeyState)
   }
   deriving (Eq, Show, Generic)
   deriving (ToJSON) via KeyValuePairs QueryResultIndividualPoolStake
@@ -933,7 +935,7 @@ toQueryResultIndividualPoolStake ips =
     (individualPoolStake ips)
     (individualTotalPoolStake ips)
     (individualPoolStakeVrf ips)
-    (bksKey <$> individualPoolStakeBls ips)
+    (toQueryResultBlsKeyState <$> individualPoolStakeBls ips)
 
 toQueryResultPoolDistr :: PoolDistr -> QueryResultPoolDistr
 toQueryResultPoolDistr pd =
@@ -1060,21 +1062,18 @@ instance ToKeyValuePairs QueryResultLeiosSeat where
     where
       vkeyToHex = Text.decodeLatin1 . B16.encode . rawEncodeFixedSized
 
-toQueryResultLeiosSeat :: LeiosSeat -> QueryResultLeiosSeat
-toQueryResultLeiosSeat LeiosSeat {..} =
+toQueryResultLeiosSeat :: LeiosSeat -> KeyHash StakePool -> QueryResultLeiosSeat
+toQueryResultLeiosSeat LeiosSeat {..} poolId =
   QueryResultLeiosSeat
     { qrlsWeight = seatWeight
     , qrlsVKey = seatVKey
-    , qrlsPoolId = fakePoolId 0
+    , qrlsPoolId = poolId
     }
-  where
-    fakePoolId = errorFail . fmap KeyHash . hashFromByteStringM . BS.replicate size
-    size = fromIntegral @Word @Int . hashSize $ Proxy @Blake2b_224
 
 data QueryResultLeiosCommittee = QueryResultLeiosCommittee
-  { qrlcCurrentLeiosCommittee :: ![QueryResultLeiosSeat]
+  { qrlcCurrentLeiosCommittee :: !(Vector QueryResultLeiosSeat)
   -- ^ Committee voting on Leios endorser blocks in the current epoch, from the "Set" snapshot.
-  , qrlcFutureLeiosCommittee :: !(StrictMaybe [QueryResultLeiosSeat])
+  , qrlcFutureLeiosCommittee :: !(StrictMaybe (Vector QueryResultLeiosSeat))
   -- ^ Committee from the "Mark" snapshot that will be used for Leios voting next epoch.
   -- It is marked as Maybe, because with full utilization of LedgerHD an answer for this field
   -- will not be available until somewhere in the middle of the epoch.
@@ -1104,11 +1103,28 @@ instance DecCBOR QueryResultLeiosCommittee where
 queryLeiosCommittee :: NewEpochState era -> QueryResultLeiosCommittee
 queryLeiosCommittee nes =
   QueryResultLeiosCommittee
-    { qrlcCurrentLeiosCommittee = toQueryResultLeiosSeat <$> currentSeats
-    , qrlcFutureLeiosCommittee = SJust $ toQueryResultLeiosSeat <$> futureSeats
+    { qrlcCurrentLeiosCommittee = toQueryResultLeiosSeats currentCommittee currentDistr
+    , qrlcFutureLeiosCommittee = SJust $ toQueryResultLeiosSeats futureCommittee futureDistr
     }
   where
     snapShots = nes ^. nesEsL . esSnapshotsL
-    currentSeats = snapShots ^.. ssStakeSetL . ssLeiosCommitteeL . lcSeatsL
-    futureSeats = snapShots ^.. ssStakeMarkL . to msLeiosCommittee . lcSeatsL
-    lcSeatsL = to leiosCommitteeSeats . traversed
+    ss = snapShots ^. ssStakeSetL
+    ms = snapShots ^. ssStakeMarkL
+    currentCommittee = ss ^. ssLeiosCommitteeL
+    currentDistr = ss ^. ssStakePoolDistrL
+    futureCommittee = ms ^. msLeiosCommitteeL
+    futureDistr = ms ^. msStakePoolDistrL
+
+toQueryResultLeiosSeats :: LeiosCommittee -> PoolDistr -> Vector QueryResultLeiosSeat
+toQueryResultLeiosSeats (leiosCommitteeSeats -> seats) (unPoolDistr -> distr) =
+  let
+    poolStakes = V.fromListN (Map.size distr) . map toSortablePoolStake $ Map.toList distr
+    toSortablePoolStake (poolId, IndividualPoolStake {..}) =
+      (Down . unCompactCoin $ individualTotalPoolStake, poolId)
+    size = VS.length seats
+    -- Only the top @size@ need to be in order, so partial-sort them in place
+    -- and leave the rest untouched instead of ordering the whole vector.
+    topStakes = V.take size $ V.modify (`Intro.partialSort` size) poolStakes
+    seatIds = VS.fromLazy $ snd <$> topStakes
+   in
+    VS.toLazy $ VS.zipWith toQueryResultLeiosSeat seats seatIds
