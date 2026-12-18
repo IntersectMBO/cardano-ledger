@@ -96,6 +96,7 @@ import Data.Either (isRight)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map.NonEmpty (NonEmptyMap)
 import qualified Data.Map.Strict as Map
+import Data.Set (Set)
 import Data.Set.NonEmpty (NonEmptySet)
 import Data.Word (Word16, Word32)
 import GHC.Generics (Generic)
@@ -108,6 +109,10 @@ data UtxoEnv era = UtxoEnv
   , uePState :: PState era
   , ueOriginalCertState :: CertState era
   , ueOriginalUtxo :: UTxO era
+  , ueNativeScriptFailures :: Set ScriptHash
+  -- ^ The top-level transaction's needed native scripts that fail, evaluated by LEDGER
+  -- together with those of every other level. Lazy, so that only the native-script check
+  -- in UTXOW forces it.
   }
 
 -- | Predicate failure for the Dijkstra Era
@@ -348,7 +353,7 @@ dijkstraUtxoTransition ::
   ) =>
   TransitionRule (EraRule "UTXO" era)
 dijkstraUtxoTransition = do
-  TRC (UtxoEnv slot pp postSubsPState originalCertState originalUtxo, utxos, stAnnTx) <-
+  TRC (UtxoEnv slot pp postSubsPState originalCertState originalUtxo _, utxos, stAnnTx) <-
     judgmentContext
   let tx = stAnnTx ^. txStAnnTxG
   let originalPState = originalCertState ^. certPStateL

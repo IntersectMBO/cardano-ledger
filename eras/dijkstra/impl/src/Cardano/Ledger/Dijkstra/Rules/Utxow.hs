@@ -239,7 +239,8 @@ dijkstraUtxowTransition ::
   ) =>
   TransitionRule (EraRule "UTXOW" era)
 dijkstraUtxowTransition = do
-  TRC (UtxoEnv slot pp pState originalCertState originalUtxo, u, stAnnTx) <- judgmentContext
+  TRC (env@(UtxoEnv _ pp pState _ originalUtxo nativeScriptFailures), u, stAnnTx) <-
+    judgmentContext
   let tx = stAnnTx ^. txStAnnTxG
       scriptsProvided = scriptsProvidedStAnnTx stAnnTx
 
@@ -262,8 +263,9 @@ dijkstraUtxowTransition = do
             : (scriptsHashesNeededStAnnTx <$> subStAnnTxs)
 
   {- ∀s ∈ (txscripts txw utxo neededHashes ) ∩ Scriptph1 , validateScript s tx -}
-  -- Per-level: phase-1 script validation is per-tx (script execution)
-  runTest $ Babbage.validateFailedBabbageScripts tx scriptsProvided topScriptHashesNeeded
+  -- Per-level: phase-1 script validation is per-tx (script execution). LEDGER evaluates the
+  -- native scripts of every level together, and passes this level's failures down.
+  runTest $ failureOnNonEmptySet nativeScriptFailures Shelley.ScriptWitnessNotValidatingUTXOW
 
   {- neededHashes − dom(refScripts tx utxo) = dom(txwitscripts txw) -}
   -- Aggregated: missing/extraneous scripts across all levels.
@@ -334,8 +336,7 @@ dijkstraUtxowTransition = do
   runTest $ validateGuardDatums scriptsProvided txBody
 
   -- Pass through to UTXO sub-rule, carrying the original UTxO
-  trans @(EraRule "UTXO" era) $
-    TRC (UtxoEnv slot pp pState originalCertState originalUtxo, u, stAnnTx)
+  trans @(EraRule "UTXO" era) $ TRC (env, u, stAnnTx)
 
 instance
   forall era.

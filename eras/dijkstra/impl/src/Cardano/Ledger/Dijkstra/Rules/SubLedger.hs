@@ -52,6 +52,7 @@ import Cardano.Ledger.Dijkstra.Era (
   SUBUTXO,
   SUBUTXOW,
  )
+import Cardano.Ledger.Dijkstra.NativeScripts (LevelKey (..), NativeScriptFailures, failuresAt)
 import Cardano.Ledger.Dijkstra.Rules.Gov (DijkstraGovPredFailure (..))
 import Cardano.Ledger.Dijkstra.Rules.SubCerts (
   DijkstraSubCertsPredFailure (..),
@@ -104,6 +105,9 @@ data SubLedgerEnv era = SubLedgerEnv
   , sleOriginalUtxo :: UTxO era
   , sleOriginalAccounts :: Accounts era
   , sleTopTxIsPhase2Valid :: IsPhase2Valid
+  , sleNativeScriptFailures :: NativeScriptFailures
+  -- ^ The failing native scripts of every level, evaluated by LEDGER. Lazy, so that only
+  -- the native-script check in SUBUTXOW forces it.
   }
 
 data DijkstraSubLedgerPredFailure era
@@ -247,7 +251,15 @@ dijkstraSubLedgersTransition ::
   TransitionRule (EraRule "SUBLEDGER" era)
 dijkstraSubLedgersTransition = do
   TRC
-    ( SubLedgerEnv slot mbCurEpochNo pp chainAccountState originalUtxo originalAccounts topIsPhase2Valid
+    ( SubLedgerEnv
+        slot
+        mbCurEpochNo
+        pp
+        chainAccountState
+        originalUtxo
+        originalAccounts
+        topIsPhase2Valid
+        nativeScriptFailures
       , LedgerState utxoState certState lastEbAnnouncement
       , stAnnTx
       ) <-
@@ -307,7 +319,13 @@ dijkstraSubLedgersTransition = do
   utxoStateAfterSubUtxow <-
     trans @(EraRule "SUBUTXOW" era) $
       TRC
-        ( SubUtxoEnv slot pp certState originalUtxo topIsPhase2Valid
+        ( SubUtxoEnv
+            slot
+            pp
+            certState
+            originalUtxo
+            topIsPhase2Valid
+            (failuresAt (SubLevel (txIdTx tx)) nativeScriptFailures)
         , utxoStateBeforeSubUtxow
         , stAnnTx
         )

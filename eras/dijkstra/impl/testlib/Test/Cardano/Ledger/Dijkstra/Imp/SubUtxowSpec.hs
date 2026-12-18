@@ -40,9 +40,12 @@ import Cardano.Ledger.Plutus (
 import Cardano.Ledger.Plutus.Language (asSLanguage)
 import Cardano.Ledger.Shelley.Scripts (pattern RequireAllOf)
 import Cardano.Ledger.State (StakePoolParams (..))
+import Control.Monad.State (gets)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as Map
+import Data.Maybe (fromMaybe)
 import qualified Data.OMap.Strict as OMap
+import qualified Data.OSet.Strict as OSet
 import Data.Sequence.Strict (StrictSeq ((:<|)))
 import qualified Data.Set as Set
 import qualified Data.Set.NonEmpty as NES
@@ -126,6 +129,76 @@ spec = describe "SUBUTXOW" $ do
         scriptHash <- unsatisfiableTimeLock
         AnyLevelTx subTx <- mkTokenMintingTx scriptHash
         pure (subTx, scriptHash)
+
+    -- The native scripts of every level are evaluated together, so these check that each
+    -- level still gets its own result, from its own validity interval.
+    describe "Scripts needed at several levels" $ do
+      let subFailure (scriptHashes :: [ScriptHash]) =
+            injectFailure . SubScriptWitnessNotValidatingUTXOW @era $
+              fromMaybe (error "no script hashes") (NES.fromFoldable scriptHashes)
+
+      it "fail only at the levels whose context fails them" $ do
+        (scriptHash, bound) <- expiringBy 1000
+        currentSlot <- gets (^. impCurSlotNoG)
+        let tx =
+              mkTopTxWithSubTxs
+                [ guardedUntil [scriptHash] (currentSlot + 1)
+                , guardedUntil [scriptHash] (bound + 1)
+                , guardedUntil [scriptHash] (currentSlot + 2)
+                , guardedUntil [scriptHash] (bound + 2)
+                ]
+                & bodyTxL . guardsTxBodyL .~ [ScriptHashObj scriptHash]
+                & bodyTxL . vldtTxBodyL .~ ValidityInterval SNothing (SJust (bound + 3))
+        submitFailingTx
+          tx
+          [ subFailure [scriptHash]
+          , subFailure [scriptHash]
+          , injectFailure $ Conway.ScriptWitnessNotValidatingUTXOW $ NES.singleton scriptHash
+          ]
+
+      it "pass at the top level while failing in a sub-transaction" $ do
+        (scriptHash, bound) <- expiringBy 1000
+        currentSlot <- gets (^. impCurSlotNoG)
+        let tx =
+              mkTopTxWithSubTxs [guardedUntil [scriptHash] (bound + 1)]
+                & bodyTxL . guardsTxBodyL .~ [ScriptHashObj scriptHash]
+                & bodyTxL . vldtTxBodyL .~ ValidityInterval SNothing (SJust (currentSlot + 1))
+        submitFailingTx tx [subFailure [scriptHash]]
+
+      it "with more than 64 sub-transactions" $ do
+        (scriptHash, bound) <- expiringBy 1000
+        currentSlot <- gets (^. impCurSlotNoG)
+        let failing = [0, 63, 64, 69] :: [Int]
+            subTx i
+              | i `elem` failing = guardedUntil [scriptHash] (bound + 1 + fromIntegral i)
+              | otherwise = guardedUntil [scriptHash] (currentSlot + 1 + fromIntegral i)
+        submitFailingTx
+          (mkTopTxWithSubTxs (map subTx [0 .. 69]))
+          (NE.fromList [subFailure [scriptHash] | _ <- failing])
+
+      it "report each level's own set of failing scripts" $ do
+        (early, earlyBound) <- expiringBy 1000
+        (late, lateBound) <- expiringBy 2000
+        currentSlot <- gets (^. impCurSlotNoG)
+        submitFailingTx
+          ( mkTopTxWithSubTxs
+              [ guardedUntil [early, late] (earlyBound + 1)
+              , guardedUntil [early, late] (currentSlot + 1)
+              , guardedUntil [early, late] (lateBound + 1)
+              ]
+          )
+          [subFailure [early], subFailure [early, late]]
+
+      it "are reported in their place among the level's other failures" $ do
+        (scriptHash, bound) <- expiringBy 1000
+        auxData <- arbitrary @(TxAuxData era)
+        let auxDataHash = hashTxAuxData auxData
+            subTx =
+              guardedUntil [scriptHash] (bound + 1)
+                & bodyTxL . auxDataHashTxBodyL .~ SJust auxDataHash
+        submitFailingTx
+          (mkTopTxWithSubTxs [subTx])
+          [subFailure [scriptHash], injectFailure $ SubMissingTxMetadata @era auxDataHash]
 
   it "SubMissingTxMetadata" $ do
     auxData <- arbitrary @(TxAuxData era)
@@ -601,6 +674,24 @@ failingNativeScriptPurposes =
         pure (voteSubTx VoteYes (DRepVoter (ScriptHashObj scriptHash)) govActionId, scriptHash)
     )
   ]
+
+-- | A native script that passes at a level exactly when the level's validity interval ends
+-- no later than the returned slot, which is the given number of slots from now.
+expiringBy :: DijkstraEraImp era => SlotNo -> ImpTestM era (ScriptHash, SlotNo)
+expiringBy slots = do
+  currentSlot <- gets (^. impCurSlotNoG)
+  let bound = currentSlot + slots
+  scriptHash <- impAddNativeScript $ mkTimeExpire bound
+  pure (scriptHash, bound)
+
+-- | A sub-transaction that needs the given scripts, through its guards, and whose validity
+-- interval ends at the given slot.
+guardedUntil :: DijkstraEraImp era => [ScriptHash] -> SlotNo -> Tx SubTx era
+guardedUntil scriptHashes expiry =
+  mkBasicTx $
+    mkBasicTxBody
+      & guardsTxBodyL .~ OSet.fromList (map ScriptHashObj scriptHashes)
+      & vldtTxBodyL .~ ValidityInterval SNothing (SJust expiry)
 
 -- | A time lock that no sub-transaction can satisfy.
 unsatisfiableTimeLock :: DijkstraEraImp era => ImpTestM era ScriptHash

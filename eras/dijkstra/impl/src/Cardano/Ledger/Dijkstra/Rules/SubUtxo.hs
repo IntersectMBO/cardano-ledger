@@ -55,6 +55,7 @@ import Control.DeepSeq (NFData)
 import Control.Monad.Trans.Reader (asks)
 import Control.State.Transition.Extended
 import Data.List.NonEmpty (NonEmpty)
+import Data.Set (Set)
 import Data.Set.NonEmpty (NonEmptySet)
 import Data.Word (Word32)
 import GHC.Generics (Generic)
@@ -66,6 +67,10 @@ data SubUtxoEnv era = SubUtxoEnv
   , sueCertState :: CertState era
   , sueOriginalUtxo :: UTxO era
   , sueTopTxIsPhase2Valid :: IsPhase2Valid
+  , sueNativeScriptFailures :: Set ScriptHash
+  -- ^ The sub-transaction's needed native scripts that fail, evaluated by LEDGER together
+  -- with those of every other level. Lazy, so that only the native-script check in
+  -- SUBUTXOW forces it.
   }
 
 data DijkstraSubUtxoPredFailure era
@@ -226,7 +231,7 @@ dijkstraSubUtxoTransition ::
   ) =>
   TransitionRule (EraRule "SUBUTXO" era)
 dijkstraSubUtxoTransition = do
-  TRC (SubUtxoEnv slot pp _ _ topTxIsPhase2Valid, utxoState, stAnnTx) <-
+  TRC (SubUtxoEnv slot pp _ _ topTxIsPhase2Valid _, utxoState, stAnnTx) <-
     judgmentContext
   let tx = stAnnTx ^. txStAnnTxG
 

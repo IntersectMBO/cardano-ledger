@@ -2,6 +2,12 @@
 
 ## 0.6.0.0
 
+* Evaluate the needed native scripts of every level of a batch together in `LEDGER`, instead of one level at a time in `UTXOW` and `SUBUTXOW`. A script needed by several levels is evaluated for up to 64 of them at once. The predicate failures are unchanged:
+  - Add `Cardano.Ledger.Dijkstra.NativeScripts`, `Cardano.Ledger.Dijkstra.NativeScripts.EvaluatorV1` and `Cardano.Ledger.Dijkstra.NativeScripts.EvaluatorV2` modules
+  - Add `ueNativeScriptFailures` field to `UtxoEnv`
+  - Add `sueNativeScriptFailures` field to `SubUtxoEnv`
+  - Add `sleNativeScriptFailures` field to `SubLedgerEnv`
+  - Add the `NativeScript era ~ DijkstraNativeScript era` constraint to the `STS (LEDGER era)` instance
 * Rename `WithdrawalAmountsInexactInLegacyMode` -> `WithdrawalPositiveNonDrainingAmountsInLegacyMode`
 * Add `nonZeroWithdrawalsThatDoNotDrainAccounts`
 * Allow a top-level withdrawal of zero in legacy mode, whatever the account balance ([CIP-0159](https://github.com/cardano-foundation/CIPs/pull/1367))

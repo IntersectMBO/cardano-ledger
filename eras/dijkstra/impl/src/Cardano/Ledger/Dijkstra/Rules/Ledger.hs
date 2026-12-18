@@ -57,6 +57,8 @@ import Cardano.Ledger.Dijkstra.Era (
   LEDGER,
   UTXOW,
  )
+import Cardano.Ledger.Dijkstra.NativeScripts (LevelKey (..), failuresAt, levelsStAnnTx)
+import Cardano.Ledger.Dijkstra.NativeScripts.EvaluatorV2 (evaluateV2)
 import Cardano.Ledger.Dijkstra.Rules.Certs ()
 import Cardano.Ledger.Dijkstra.Rules.Deleg ()
 import Cardano.Ledger.Dijkstra.Rules.Entities (
@@ -73,6 +75,7 @@ import Cardano.Ledger.Dijkstra.Rules.SubLedgers
 import Cardano.Ledger.Dijkstra.Rules.SubPool (DijkstraSubPoolPredFailure)
 import Cardano.Ledger.Dijkstra.Rules.Utxo (DijkstraUtxoPredFailure, UtxoEnv (..))
 import Cardano.Ledger.Dijkstra.Rules.Utxow (DijkstraUtxowPredFailure)
+import Cardano.Ledger.Dijkstra.Scripts (DijkstraNativeScript)
 import Cardano.Ledger.Dijkstra.TxBody
 import Cardano.Ledger.Dijkstra.UTxO (DijkstraEraUTxO (..))
 import Cardano.Ledger.Rules.ValidationMode (Test, runTest)
@@ -330,6 +333,7 @@ instance
   , EraRule "SUBLEDGERS" era ~ SUBLEDGERS era
   , BlockBodyLimits era ~ ConwayBlockBodyLimits era
   , SafeToHash (Tx TopTx era)
+  , NativeScript era ~ DijkstraNativeScript era
   ) =>
   STS (LEDGER era)
   where
@@ -387,6 +391,7 @@ dijkstraLedgerTransition ::
   , InjectRuleFailure "LEDGER" DijkstraLedgerPredFailure era
   , BlockBodyLimits era ~ ConwayBlockBodyLimits era
   , SafeToHash (Tx TopTx era)
+  , NativeScript era ~ DijkstraNativeScript era
   ) =>
   TransitionRule (LEDGER era)
 dijkstraLedgerTransition = do
@@ -407,6 +412,12 @@ dijkstraLedgerTransition = do
 
   let totalRefScriptsSize = refScriptsSizeStAnnTx stAnnTx
 
+  -- The needed native scripts of every level are evaluated here, together, and each
+  -- level's UTXOW or SUBUTXOW reads its own failures from its environment. This happens on
+  -- every run of LEDGER, re-validation included. It is lazy: only those checks force it, so
+  -- a validation that skips them evaluates no script.
+  let nativeScriptFailures = evaluateV2 (levelsStAnnTx stAnnTx)
+
   -- Process all subtransactions first
   LedgerState utxoStateAfterSubLedgers certStateAfterSubLedgers lastEbAnnouncement <-
     trans @(EraRule "SUBLEDGERS" era) $
@@ -419,6 +430,7 @@ dijkstraLedgerTransition = do
             originalUtxo
             originalAccounts
             (tx ^. isPhase2ValidTxL)
+            nativeScriptFailures
         , ledgerState
         , subStAnnTxs
         )
@@ -487,6 +499,7 @@ dijkstraLedgerTransition = do
             (certStateAfterSubLedgers ^. certPStateL)
             (lsCertState ledgerState)
             originalUtxo
+            (failuresAt TopLevel nativeScriptFailures)
         , utxoStateBeforeUtxow
         , stAnnTx
         )
