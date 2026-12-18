@@ -35,7 +35,7 @@ module Cardano.Ledger.Dijkstra.HuddleSpec (
   nonemptySizedOMap,
 ) where
 
-import Cardano.Crypto.Leios (leiosSignatureSize, leiosSignatureToBytes)
+import Cardano.Crypto.Leios (LeiosSignature, leiosSignatureSize, leiosSignatureToBytes)
 import Cardano.Ledger.Binary (
   maxLeiosCertSignersBytes,
   rawDecodeFixedSized,
@@ -82,7 +82,7 @@ import Data.ByteString qualified as BS
 import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (traverse_)
 import Data.Function ((&))
-import Data.Maybe (fromJust, mapMaybe, maybeToList)
+import Data.Maybe (fromJust, isNothing, mapMaybe, maybeToList)
 import Data.Proxy (Proxy (..))
 import Data.Set qualified as Set
 import Data.String (fromString)
@@ -1254,12 +1254,29 @@ instance HuddleRule "leios_certificate" DijkstraEra where
 
 instance HuddleRule "leios_signature" DijkstraEra where
   huddleRuleNamed pname era =
-    withCBORGen leiosSignatureGen $
-      pname =.= huddleRule @"definite_bytes" era `sized` leiosSignatureSize
+    withCBORGen leiosSignatureGen
+      . withOverrideValidator leiosSignatureValidator
+      $ pname =.= huddleRule @"definite_bytes" era `sized` leiosSignatureSize
     where
+      isInvalidSignature bytes = isNothing $ rawDecodeFixedSized @LeiosSignature bytes
       leiosSignatureGen = do
         sig <- liftGen genLeiosSignature
-        pure $ SingleTerm $ TBytes (leiosSignatureToBytes sig)
+        -- Unlike uncompressed points, random compressed encodings decode as a
+        -- point on the curve about a tenth of the time, so those are filtered
+        -- out. The point at infinity is not an option here: unlike keys and
+        -- proofs of possession, signature decoding accepts it.
+        bytes <-
+          pure (leiosSignatureToBytes sig)
+            ||! ( genNBytes (fromIntegral @Word @Int leiosSignatureSize)
+                    `commitSuchThat` isInvalidSignature
+                )
+        pure . SingleTerm $ TBytes bytes
+      -- CDDL can only check the size, so additionally require that the bytes
+      -- decode as a curve point, just like the signature decoder does.
+      leiosSignatureValidator :: TermValidator -> TermValidator
+      leiosSignatureValidator structural term = do
+        structural term
+        void . rawDecodeFixedSized @LeiosSignature =<< validateBytesTerm term
 
 instance HuddleRule "block_body" DijkstraEra where
   huddleRuleNamed pname era =
