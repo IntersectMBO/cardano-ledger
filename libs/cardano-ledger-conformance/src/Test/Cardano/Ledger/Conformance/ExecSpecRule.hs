@@ -40,6 +40,7 @@ import Test.Cardano.Ledger.Conformance.SpecTranslate (
  )
 import Test.Cardano.Ledger.Imp.Common
 import Test.Cardano.Ledger.Shelley.ImpTest (
+  ImpTestM,
   ShelleyEraImp,
  )
 
@@ -90,16 +91,18 @@ class
   , ToExpr (Signal (EraRule rule era))
   , Eq (SpecState rule era)
   , SpecNormalize (SpecState rule era)
+  , NFData (TranslateContext rule era)
   , NFData (ExecContext rule era)
   , NFData (PredicateFailure (EraRule rule era))
   , NFData (SpecTRC rule era)
+  , ToExpr (TranslateContext rule era)
   , ToExpr (ExecContext rule era)
   , ToExpr (PredicateFailure (EraRule rule era))
   ) =>
   ExecSpecRule (rule :: Symbol) era
   where
-  type ExecContext rule era
-  type ExecContext rule era = ()
+  type TranslateContext rule era
+  type TranslateContext rule era = ()
 
   type SpecEnvironment rule era
   type SpecEnvironment rule era = SpecRep era (Environment (EraRule rule era))
@@ -110,44 +113,49 @@ class
   type SpecSignal rule era
   type SpecSignal rule era = SpecRep era (Signal (EraRule rule era))
 
+  type ExecContext rule era
+  type ExecContext rule era = ()
+
   runAgdaRule ::
     HasCallStack =>
+    ExecContext rule era ->
     SpecTRC rule era ->
     Either Text (SpecState rule era)
-  runAgdaRule = fmap fst . runAgdaRuleWithDebug
+  runAgdaRule ctx = fmap fst . runAgdaRuleWithDebug ctx
 
   runAgdaRuleWithDebug ::
     HasCallStack =>
+    ExecContext rule era ->
     SpecTRC rule era ->
     Either Text (SpecState rule era, Text)
-  runAgdaRuleWithDebug = fmap (,"") . runAgdaRule
+  runAgdaRuleWithDebug ctx = fmap (,"") . runAgdaRule ctx
 
   {-# MINIMAL runAgdaRule | runAgdaRuleWithDebug #-}
 
   translateInputs ::
     HasCallStack =>
     TRC (EraRule rule era) ->
-    SpecTransM era (ExecContext rule era) (SpecTRC rule era)
+    SpecTransM era (TranslateContext rule era) (SpecTRC rule era)
   default translateInputs ::
     ( SpecTranslate era (Environment (EraRule rule era))
     , SpecTranslate era (State (EraRule rule era))
     , SpecTranslate era (Signal (EraRule rule era))
-    , SpecContext era (Environment (EraRule rule era)) ~ ExecContext rule era
-    , SpecContext era (State (EraRule rule era)) ~ ExecContext rule era
-    , SpecContext era (Signal (EraRule rule era)) ~ ExecContext rule era
+    , SpecContext era (Environment (EraRule rule era)) ~ TranslateContext rule era
+    , SpecContext era (State (EraRule rule era)) ~ TranslateContext rule era
+    , SpecContext era (Signal (EraRule rule era)) ~ TranslateContext rule era
     , SpecRep era (Environment (EraRule rule era)) ~ SpecEnvironment rule era
     , SpecRep era (State (EraRule rule era)) ~ SpecState rule era
     , SpecRep era (Signal (EraRule rule era)) ~ SpecSignal rule era
     ) =>
     TRC (EraRule rule era) ->
-    SpecTransM era (ExecContext rule era) (SpecTRC rule era)
+    SpecTransM era (TranslateContext rule era) (SpecTRC rule era)
   translateInputs (TRC (env, st, sig)) = do
     SpecTRC <$> toSpecRep env <*> toSpecRep st <*> toSpecRep sig
 
   translateOutput ::
     TRC (EraRule rule era) ->
     State (EraRule rule era) ->
-    SpecTransM era (ExecContext rule era) (SpecState rule era)
+    SpecTransM era (TranslateContext rule era) (SpecState rule era)
   default translateOutput ::
     ( SpecTranslate era (State (EraRule rule era))
     , SpecContext era (State (EraRule rule era)) ~ ()
@@ -155,12 +163,13 @@ class
     ) =>
     TRC (EraRule rule era) ->
     State (EraRule rule era) ->
-    SpecTransM era (ExecContext rule era) (SpecState rule era)
+    SpecTransM era (TranslateContext rule era) (SpecState rule era)
   translateOutput _ = withCtxSpecTransM () . toSpecRep
 
   extraInfo ::
     HasCallStack =>
     Globals ->
+    TranslateContext rule era ->
     ExecContext rule era ->
     TRC (EraRule rule era) ->
     Either Text (State (EraRule rule era), [Event (EraRule rule era)]) ->
@@ -168,11 +177,17 @@ class
   extraInfo _ _ _ _ = mempty
 
 class ExecSpecRule rule era => ExecSpecTopLevelRule rule era where
-  mkRuleExecContext :: Globals -> TRC (EraRule rule era) -> ExecContext rule era
+  mkRuleTranslateContext :: TRC (EraRule rule era) -> ImpTestM era (TranslateContext rule era)
+  default mkRuleTranslateContext ::
+    TranslateContext rule era ~ () =>
+    TRC (EraRule rule era) -> ImpTestM era (TranslateContext rule era)
+  mkRuleTranslateContext _ = return ()
+
+  mkRuleExecContext :: TRC (EraRule rule era) -> ImpTestM era (ExecContext rule era)
   default mkRuleExecContext ::
     ExecContext rule era ~ () =>
-    Globals -> TRC (EraRule rule era) -> ExecContext rule era
-  mkRuleExecContext _ _ = ()
+    TRC (EraRule rule era) -> ImpTestM era (ExecContext rule era)
+  mkRuleExecContext _ = return ()
 
 runFromAgdaFunction ::
   ( SpecEnvironment rule era ->

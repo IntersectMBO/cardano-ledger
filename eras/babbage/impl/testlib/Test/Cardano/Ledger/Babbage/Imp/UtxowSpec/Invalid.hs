@@ -120,9 +120,7 @@ spec = describe "Invalid" $ do
           txIn <- txInAt 0 <$> submitTx tx
           submitPhase2Invalid_ $ mkBasicTx $ mkBasicTxBody & inputsTxBodyL .~ [txIn]
 
-        -- https://github.com/IntersectMBO/formal-ledger-specifications/issues/724
-        -- TODO: Re-enable after issue is resolved, by removing this override
-        disableInConformanceIt "Use a collateral output" $ do
+        it "Use a collateral output" $ do
           let scriptHash = hashPlutusScript $ alwaysFailsWithDatum lang
               datum = Data @era $ PV1.B "abcde"
               datumHash = hashData datum

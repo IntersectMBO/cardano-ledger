@@ -33,7 +33,7 @@ import Test.Cardano.Ledger.Conway.ImpTest ()
 import Test.Cardano.Ledger.Generic.Instances ()
 
 instance ExecSpecRule "UTXO" ConwayEra where
-  type ExecContext "UTXO" ConwayEra = UtxoExecContext ConwayEra
+  type TranslateContext "UTXO" ConwayEra = UtxoExecContext ConwayEra
 
   translateInputs (TRC (env, st, sig)) = do
     agdaEnv <- withCtxSpecTransM () $ toSpecRep env
@@ -44,4 +44,4 @@ instance ExecSpecRule "UTXO" ConwayEra where
   translateOutput _ =
     withSpecTransM (view utxoEnvCertStateL . uecUtxoEnv) . toSpecRep
 
-  runAgdaRule = runFromAgdaFunction (Agda.utxoStep externalFunctions)
+  runAgdaRule _ = runFromAgdaFunction (Agda.utxoStep externalFunctions)

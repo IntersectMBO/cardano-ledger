@@ -56,7 +56,7 @@ instance Era era => Arbitrary (ConwayCertExecContext era) where
 instance Era era => ToExpr (ConwayCertExecContext era)
 
 instance ExecSpecRule "CERT" ConwayEra where
-  type ExecContext "CERT" ConwayEra = ConwayCertExecContext ConwayEra
+  type TranslateContext "CERT" ConwayEra = ConwayCertExecContext ConwayEra
 
   translateInputs (TRC (env, st, sig)) = do
     ConwayCertExecContext {..} <- askSpecTransM
@@ -65,4 +65,4 @@ instance ExecSpecRule "CERT" ConwayEra where
     agdaSig <- withCtxSpecTransM () $ toSpecRep sig
     pure $ SpecTRC agdaEnv agdaSt agdaSig
 
-  runAgdaRule = runFromAgdaFunction Agda.certStep
+  runAgdaRule _ = runFromAgdaFunction Agda.certStep

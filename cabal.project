@@ -16,7 +16,7 @@ source-repository-package
   subdir: hs
   -- !WARNING!:
   -- MAKE SURE THIS POINTS TO A COMMIT IN `*-artifacts` BEFORE MERGE!
-  tag: 9d5f053871ff431c0fc8f552ff67767747c346d1
+  tag: f00e6d39e5ff61652998930b1907c9e192792824
 
 source-repository-package
   type: git

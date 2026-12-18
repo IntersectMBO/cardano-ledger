@@ -85,3 +85,5 @@ externalFunctions = Agda.MkExternalFunctions {..}
             $ pop
 
     extValidPlutusScript = True
+
+    extTxOutSize _ _ = 0

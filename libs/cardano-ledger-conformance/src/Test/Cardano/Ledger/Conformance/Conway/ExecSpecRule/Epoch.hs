@@ -23,4 +23,4 @@ instance ExecSpecRule "EPOCH" ConwayEra where
   translateInputs (TRC (env, st, sig)) =
     SpecTRC <$> toSpecRep env <*> toSpecRep st <*> toSpecRep sig
 
-  runAgdaRuleWithDebug (SpecTRC env st sig) = unComputationResult_ $ Agda.epochStep env st sig
+  runAgdaRuleWithDebug _ (SpecTRC env st sig) = unComputationResult_ $ Agda.epochStep env st sig

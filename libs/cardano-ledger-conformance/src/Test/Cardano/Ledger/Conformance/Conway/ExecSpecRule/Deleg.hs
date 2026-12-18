@@ -17,7 +17,7 @@ import Data.Set (Set)
 import qualified MAlonzo.Code.Ledger.Conway.Foreign.API as Agda
 import Test.Cardano.Ledger.Conformance.Conway.SpecTranslate ()
 import Test.Cardano.Ledger.Conformance.ExecSpecRule (
-  ExecSpecRule (ExecContext, runAgdaRule, translateInputs),
+  ExecSpecRule (TranslateContext, runAgdaRule, translateInputs),
   SpecTRC (SpecTRC),
  )
 import Test.Cardano.Ledger.Conformance.SpecTranslate (
@@ -29,7 +29,7 @@ import Test.Cardano.Ledger.Conway.ImpTest ()
 
 instance ExecSpecRule "DELEG" ConwayEra where
   -- The context is the set of all DRep delegatees in the transaction
-  type ExecContext "DELEG" ConwayEra = Set (Credential DRepRole)
+  type TranslateContext "DELEG" ConwayEra = Set (Credential DRepRole)
 
   translateInputs (TRC (env, st, sig)) = do
     agdaEnv <- toSpecRep env
@@ -37,7 +37,7 @@ instance ExecSpecRule "DELEG" ConwayEra where
     agdaSig <- withCtxSpecTransM () $ toSpecRep sig
     pure $ SpecTRC agdaEnv agdaSt agdaSig
 
-  runAgdaRule (SpecTRC env (Agda.MkCertState dState pState vState) sig) =
+  runAgdaRule _ (SpecTRC env (Agda.MkCertState dState pState vState) sig) =
     second
       (\dState' -> Agda.MkCertState dState' pState vState)
       . unComputationResult

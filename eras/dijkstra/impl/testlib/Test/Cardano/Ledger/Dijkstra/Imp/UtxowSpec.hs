@@ -376,10 +376,7 @@ spec = describe "UTXOW" $ do
           & bodyTxL . referenceInputsTxBodyL .~ [txInAt 0 refTx]
           & bodyTxL . outputsTxBodyL .~ [mkRefScriptTxOut script addr]
 
-    -- The spec does not model the collateral return output yet
-    -- https://github.com/IntersectMBO/formal-ledger-specifications/issues/724
-    -- TODO: Re-enable after issues are resolved, by removing this override
-    disableInConformanceIt "A transaction can use a script from its collateral return output" $ do
+    it "A transaction can use a script from its collateral return output" $ do
       txIn <- produceScript scriptHash
       addr <- freshKeyAddrNoPtr_
       submitTx_ $
@@ -464,10 +461,7 @@ spec = describe "UTXOW" $ do
                 mkTopTxWithSubTxs [mkBasicTx $ mkBasicTxBody & outputsTxBodyL .~ [refScriptTxOut]]
                   & bodyTxL . inputsTxBodyL .~ [txIn]
 
-          -- The spec does not model the collateral return output yet
-          -- https://github.com/IntersectMBO/formal-ledger-specifications/issues/724
-          -- TODO: Re-enable after issues are resolved, by removing this override
-          disableInConformanceIt "A transaction can use a script from its collateral return output" $ do
+          it "A transaction can use a script from its collateral return output" $ do
             (txIn, refScriptTxOut) <- produceWithRefScriptTxOut plutus
             submitTx_ $
               mkBasicTx mkBasicTxBody

@@ -29,7 +29,7 @@ import Test.Cardano.Ledger.Conformance.SpecTranslate (
 import Test.Cardano.Ledger.Conway.ImpTest ()
 
 instance ExecSpecRule "LEDGERS" ConwayEra where
-  type ExecContext "LEDGERS" ConwayEra = EnactState ConwayEra
+  type TranslateContext "LEDGERS" ConwayEra = EnactState ConwayEra
 
   translateInputs (TRC (env, st, sig)) = do
     agdaEnv <- toSpecRep env
@@ -37,4 +37,4 @@ instance ExecSpecRule "LEDGERS" ConwayEra where
     agdaSig <- withCtxSpecTransM () $ toSpecRep sig
     pure $ SpecTRC agdaEnv agdaSt agdaSig
 
-  runAgdaRule = runFromAgdaFunction (Agda.ledgersStep externalFunctions)
+  runAgdaRule _ = runFromAgdaFunction (Agda.ledgersStep externalFunctions)
