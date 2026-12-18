@@ -233,7 +233,7 @@ subTransactionsRule pname p =
                     else faultyBool True
               tx <-
                 if genUniqueBodies
-                  then gen `commitSuchThat` (`notElem` mapMaybe bodyOf acc)
+                  then gen `commitSuchThat` \tx -> bodyOf tx `notElem` map bodyOf acc
                   else do
                     txWitSet <- genRule @"transaction_witness_set" @era
                     mAuxData <-
