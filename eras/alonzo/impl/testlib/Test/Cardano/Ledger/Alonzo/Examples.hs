@@ -30,6 +30,7 @@ import Cardano.Ledger.Alonzo.Plutus.Context (EraPlutusTxInfo)
 import Cardano.Ledger.Alonzo.Scripts (
   ExUnits (..),
   Prices (..),
+  eraLanguages,
  )
 import Cardano.Ledger.Alonzo.TxWits (Redeemers (..), TxDats (..))
 import Cardano.Ledger.BaseTypes (Nonce (..), ProtVer (..), StrictMaybe (..))
@@ -249,10 +250,11 @@ addAlonzoToConwayExampleReqSigners tx =
 exampleDatum :: Era era => Data era
 exampleDatum = Data (P.Constr 0 [P.List [P.I 0], P.Map [(P.I 1, P.B "1")]])
 
-exampleAlonzoOnwardsEraPParams :: AlonzoEraPParams era => PParams era
+exampleAlonzoOnwardsEraPParams ::
+  forall era. (AlonzoEraPParams era, AlonzoEraScript era) => PParams era
 exampleAlonzoOnwardsEraPParams =
   exampleShelleyOnwardsEraPParams
-    & ppCostModelsL .~ testingCostModels [PlutusV1]
+    & ppCostModelsL .~ testingCostModels (eraLanguages @era)
     & ppPricesL
       .~ Prices
         { prMem = 577 %! 10_000
@@ -264,10 +266,11 @@ exampleAlonzoOnwardsEraPParams =
     & ppCollateralPercentageL .~ 150
     & ppMaxCollateralInputsL .~ 3
 
-exampleAlonzoOnwardsEraPParamsUpdate :: AlonzoEraPParams era => PParamsUpdate era
+exampleAlonzoOnwardsEraPParamsUpdate ::
+  forall era. (AlonzoEraPParams era, AlonzoEraScript era) => PParamsUpdate era
 exampleAlonzoOnwardsEraPParamsUpdate =
   exampleShelleyOnwardsEraPParamsUpdate
-    & ppuCostModelsL .~ SJust (testingCostModels [PlutusV1])
+    & ppuCostModelsL .~ SJust (testingCostModels (eraLanguages @era))
     & ppuPricesL
       .~ SJust
         Prices
@@ -282,7 +285,7 @@ exampleAlonzoOnwardsEraPParamsUpdate =
 
 exampleAlonzoPParams ::
   forall era.
-  (AlonzoEraPParams era, AtMostEra "Alonzo" era, ExactEra AlonzoEra era) =>
+  (AlonzoEraPParams era, AlonzoEraScript era, AtMostEra "Alonzo" era, ExactEra AlonzoEra era) =>
   PParams era
 exampleAlonzoPParams =
   exampleAlonzoOnwardsEraPParams
@@ -293,6 +296,7 @@ exampleAlonzoPParams =
 exampleAlonzoPParamsUpdate ::
   forall era.
   ( AlonzoEraPParams era
+  , AlonzoEraScript era
   , AtMostEra "Alonzo" era
   , AtMostEra "Babbage" era
   , ExactEra AlonzoEra era

@@ -53,6 +53,7 @@ import Cardano.Ledger.Api.Governance (
   Vote (..),
  )
 import Cardano.Ledger.Api.PParams (PParams)
+import Cardano.Ledger.Api.Scripts (AlonzoEraScript)
 import Cardano.Ledger.Api.State.Query (
   CommitteeMemberState (..),
   CommitteeMembersState (..),
@@ -645,7 +646,7 @@ queryGovStateExamples =
       }
   ]
 
-queryProposalsExamples :: ConwayEraPParams era => [Seq (GovActionState era)]
+queryProposalsExamples :: (ConwayEraPParams era, AlonzoEraScript era) => [Seq (GovActionState era)]
 queryProposalsExamples =
   [ Seq.empty
   , Seq.fromList

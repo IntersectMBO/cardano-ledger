@@ -366,7 +366,7 @@ exampleAccountBalanceIntervals =
         )
       ]
 
-exampleDijkstraOnwardsEraPParams :: DijkstraEraPParams era => PParams era
+exampleDijkstraOnwardsEraPParams :: (DijkstraEraPParams era, AlonzoEraScript era) => PParams era
 exampleDijkstraOnwardsEraPParams =
   exampleConwayOnwardsEraPParams
     & ppMaxRefScriptSizePerBlockL .~ 1024 * 1024
@@ -391,7 +391,8 @@ exampleDijkstraOnwardsEraPParams =
     & ppPerasBootstrapRoundL .~ SJust 0
     & ppPerasQuorumThresholdSafetyMarginL .~ 1 %! 20
 
-exampleDijkstraOnwardsEraPParamsUpdate :: DijkstraEraPParams era => PParamsUpdate era
+exampleDijkstraOnwardsEraPParamsUpdate ::
+  (DijkstraEraPParams era, AlonzoEraScript era) => PParamsUpdate era
 exampleDijkstraOnwardsEraPParamsUpdate =
   exampleConwayOnwardsEraPParamsUpdate
     & ppuMaxRefScriptSizePerBlockL .~ SJust (1024 * 1024)
