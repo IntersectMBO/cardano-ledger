@@ -31,6 +31,7 @@ import Cardano.Ledger.Dijkstra.Block.Endorser (
   EraEndorserBlock (..),
   pattern EbReferences,
  )
+import Cardano.Ledger.Dijkstra.BlockBody (maxTxsPerBlock)
 import Cardano.Ledger.Dijkstra.PParams (DijkstraEraPParams)
 import Cardano.Ledger.Dijkstra.Rules.Eb (EbPredFailure (..), validateEbReferencesSize)
 import Cardano.Ledger.Dijkstra.Rules.EbLedgers (
@@ -82,8 +83,8 @@ import GHC.Generics (Generic)
 import Lens.Micro ((&), (.~), (^.))
 import Validation (Validation (..))
 
--- | The transactions added to an `EndorserBlock` so far, together with what is needed to check
--- the next one.
+-- | The transactions added to an `EndorserBlock` so far, together with what is
+-- needed to check the next one.
 data EbBuilderState era = EbBuilderState
   { ebbsTxs :: !(StrictSeq (Tx TopTx era))
   , ebbsReferencesEntriesSize :: !Word32
@@ -110,6 +111,8 @@ data EbBuilderResult era
     EbBuilderLimitExceeded !(NonEmpty (PredicateFailure (EraRule "EB" era)))
   | -- | The transaction is no longer valid on top of the transactions added before it
     EbBuilderTxError !(ApplyTxError era)
+  | -- | The `EndorserBlock` already has `maxTxsPerBlock` transactions
+    EbBuilderTxCountLimitReached
   deriving (Generic)
 
 -- | Interface for building `EndorserBlock`s for the purpose of announcing them
@@ -162,36 +165,37 @@ snocValidatedTxEbBuilderDijkstra ::
   , PredicateFailure (EraRule "EBLEDGERS" era) ~ EbLedgersPredFailure era
   ) =>
   Globals -> EbBuilderState era -> ValidatedTx era -> EbBuilderResult era
-snocValidatedTxEbBuilderDijkstra globals EbBuilderState {..} validatedTx =
-  case runReader (applySTSOptsEither @(EraRule "MEMPOOL" era) opts trc) globals of
-    Left failures -> EbBuilderTxError $ inject failures
-    Right (LedgerStateWithLimits newLedgerState newBlockBodyLimits) ->
-      let referencesEntriesSize = ebbsReferencesEntriesSize + encodedSize referenceEntry
-          referencesSize =
-            encodedSize (encodeMapLen . fromIntegral $ length ebbsTxs + 1)
-              + referencesEntriesSize
-          ConwayBlockBodyLimits {cbblTxsSize, cbblExUnits, cbblRefScriptsSize} = newBlockBodyLimits
-          result =
-            sequenceA_
-              [ first (fmap EbReferencesSizeTooBigInEB) $
-                  validateEbReferencesSize pp referencesSize
-              , first (fmap (EbLedgersFailure . EbLedgersEbTxsSizeTooBig)) $
-                  validateEbTxsSize pp cbblTxsSize
-              , first (fmap (EbLedgersFailure . EbLedgersEbExUnitsTooBig)) $
-                  validateEbExUnits pp cbblExUnits
-              , first (fmap (EbLedgersFailure . EbLedgersEbRefScriptsSizeTooBig)) $
-                  validateEbRefScriptsSize pp cbblRefScriptsSize
-              ]
-       in case result of
-            Failure failures -> EbBuilderLimitExceeded failures
-            Success () ->
-              EbBuilderSuccess
-                EbBuilderState
-                  { ebbsTxs = ebbsTxs |> tx
-                  , ebbsReferencesEntriesSize = referencesEntriesSize
-                  , ebbsBlockBodyLimits = newBlockBodyLimits
-                  , ebbsNewEpochState = ebbsNewEpochState & nesEsL . esLStateL .~ newLedgerState
-                  }
+snocValidatedTxEbBuilderDijkstra globals EbBuilderState {..} validatedTx
+  | length ebbsTxs >= maxTxsPerBlock = EbBuilderTxCountLimitReached
+  | otherwise = case runReader (applySTSOptsEither @(EraRule "MEMPOOL" era) opts trc) globals of
+      Left failures -> EbBuilderTxError $ inject failures
+      Right (LedgerStateWithLimits newLedgerState newBlockBodyLimits) ->
+        let referencesEntriesSize = ebbsReferencesEntriesSize + encodedSize referenceEntry
+            referencesSize =
+              encodedSize (encodeMapLen . fromIntegral $ length ebbsTxs + 1)
+                + referencesEntriesSize
+            ConwayBlockBodyLimits {cbblTxsSize, cbblExUnits, cbblRefScriptsSize} = newBlockBodyLimits
+            result =
+              sequenceA_
+                [ first (fmap EbReferencesSizeTooBigInEB) $
+                    validateEbReferencesSize pp referencesSize
+                , first (fmap (EbLedgersFailure . EbLedgersEbTxsSizeTooBig)) $
+                    validateEbTxsSize pp cbblTxsSize
+                , first (fmap (EbLedgersFailure . EbLedgersEbExUnitsTooBig)) $
+                    validateEbExUnits pp cbblExUnits
+                , first (fmap (EbLedgersFailure . EbLedgersEbRefScriptsSizeTooBig)) $
+                    validateEbRefScriptsSize pp cbblRefScriptsSize
+                ]
+         in case result of
+              Failure failures -> EbBuilderLimitExceeded failures
+              Success () ->
+                EbBuilderSuccess
+                  EbBuilderState
+                    { ebbsTxs = ebbsTxs |> tx
+                    , ebbsReferencesEntriesSize = referencesEntriesSize
+                    , ebbsBlockBodyLimits = newBlockBodyLimits
+                    , ebbsNewEpochState = ebbsNewEpochState & nesEsL . esLStateL .~ newLedgerState
+                    }
   where
     tx = extractValidatedTx validatedTx
     pp = ebbsNewEpochState ^. nesEsL . curPParamsEpochStateL

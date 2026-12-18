@@ -34,11 +34,13 @@ module Cardano.Ledger.Dijkstra.BlockBody.Internal (
   PerasCert (..),
   PerasKey (..),
   validatePerasCert,
+  maxTxsPerBlock,
+  guardMaxTxsPerBlock,
 ) where
 
 import Cardano.Crypto.Leios (LeiosCert)
 import Cardano.Ledger.Alonzo.Tx (AlonzoEraTx (..))
-import Cardano.Ledger.BaseTypes (Nonce)
+import Cardano.Ledger.BaseTypes (Nonce, TxIx)
 import Cardano.Ledger.Binary (
   Annotator (..),
   DecCBOR (..),
@@ -74,6 +76,7 @@ import Cardano.Ledger.MemoBytes (
  )
 import Cardano.Ledger.Orphans ()
 import Control.DeepSeq (NFData)
+import Control.Monad (when)
 import Data.Array.Byte (ByteArray)
 import Data.Coerce (Coercible, coerce)
 import Data.Maybe.Strict (StrictMaybe (..))
@@ -200,7 +203,8 @@ instance
   DecCBOR (Annotator (DijkstraBlockBodyRaw era))
   where
   decCBOR = decodeRecordNamed "DijkstraBlockBodyRaw" (const 3) $ do
-    txs <- decodeSeq (decodeDijkstraTopTxInBlock @era)
+    txs <- decodeSeq $ decodeDijkstraTopTxInBlock @era
+    guardMaxTxsPerBlock txs
     mbLeiosCert <- decodeNullStrictMaybe decCBOR
     mbPerasCert <- decodeNullStrictMaybe decCBOR
     pure $
@@ -208,6 +212,22 @@ instance
         <$> sequenceA (StrictSeq.forceToStrict (coerce txs))
         <*> pure mbLeiosCert
         <*> pure mbPerasCert
+
+-- | `Cardano.Ledger.BaseTypes.TxIx` is backed by `Word16`, therefore we cannot
+-- allow more than @maxBound :: Word16@ transactions in a block.
+maxTxsPerBlock :: Int
+maxTxsPerBlock = fromEnum $ maxBound @TxIx
+
+guardMaxTxsPerBlock :: (Foldable f, MonadFail m) => f tx -> m ()
+guardMaxTxsPerBlock txs =
+  when (length txs > maxTxsPerBlock) $
+    fail $
+      mconcat
+        [ "Number of transactions "
+        , show (length txs)
+        , " exceeded "
+        , show maxTxsPerBlock
+        ]
 
 deriving via
   Mem (DijkstraBlockBodyRaw era)

@@ -2,6 +2,9 @@
 
 ## 0.6.0.0
 
+* Limit the number of transactions in the `DijkstraBlockBody` and `DijkstraEbReferences` decoders, and in `snocValidatedTxEbBuilderDijkstra`, to `maxTxsPerBlock`:
+  - Add `maxTxsPerBlock` and `guardMaxTxsPerBlock` to `Cardano.Ledger.Dijkstra.BlockBody`
+  - Add `EbBuilderTxCountLimitReached` constructor to `EbBuilderResult`
 * Rename `WithdrawalAmountsInexactInLegacyMode` -> `WithdrawalPositiveNonDrainingAmountsInLegacyMode`
 * Add `nonZeroWithdrawalsThatDoNotDrainAccounts`
 * Allow a top-level withdrawal of zero in legacy mode, whatever the account balance ([CIP-0159](https://github.com/cardano-foundation/CIPs/pull/1367))
@@ -121,9 +124,9 @@
 
 ### `cddl`
 
+* Limit the number of transactions in the `block_body` rule to `maxTxsPerBlock`
 * Change the `bls_key` rule to uncompressed points: `bls_pubkey` is now 192 bytes and `bls_possession_proof` 96 bytes
-* Add the `nonempty_omap` generic rule, with `nonemptyOMap` and a `HuddleRule2 "nonempty_omap"` instance
-* Add the `eb_references` rule, a `nonempty_omap` from transaction hash to transaction size
+* Add the `eb_references` rule, a `nonempty_omap_sized16` from transaction hash to transaction size
 
 ### `testlib`
 
