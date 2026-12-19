@@ -157,6 +157,8 @@ data DijkstraContextError era
     DirectDepositsNotSupported DirectDeposits
   | -- | Attempt to use PlutusV1-V3 with non-empty account balance intervals will result in this failure
     AccountBalanceIntervalsNotSupported (AccountBalanceIntervals era)
+  | -- | Attempt to use PlutusV1-V3 with non-empty starting account balance intervals will result in this failure
+    StartingAccountBalanceIntervalsNotSupported (AccountBalanceIntervals era)
   | -- | Attempt to use PlutusV1-V3 with script hashes in guards will result in this failure
     GuardScriptHashesNotSupported (NonEmpty ScriptHash)
   | -- | Attempt to use PlutusV1-V3 with non-empty required top-level guards will result in this failure
@@ -226,6 +228,10 @@ instance
       kindObjectValue "DirectDepositsNotSupported" ["direct_deposits" .= show dd]
     AccountBalanceIntervalsNotSupported abi ->
       kindObjectValue "AccountBalanceIntervalsNotSupported" ["account_balance_intervals" .= show abi]
+    StartingAccountBalanceIntervalsNotSupported abi ->
+      kindObjectValue
+        "StartingAccountBalanceIntervalsNotSupported"
+        ["starting_account_balance_intervals" .= show abi]
     GuardScriptHashesNotSupported scriptHashes ->
       kindObjectValue "GuardScriptHashesNotSupported" ["script_hashes" .= toJSON scriptHashes]
     RequiredTopLevelGuardsNotSupported rtlg ->
@@ -250,9 +256,10 @@ instance
     19 -> SumD UnsupportedScriptInSubTx <! From <! From
     20 -> SumD DirectDepositsNotSupported <! From
     21 -> SumD AccountBalanceIntervalsNotSupported <! From
-    22 -> SumD GuardScriptHashesNotSupported <! From
-    23 -> SumD RequiredTopLevelGuardsNotSupported <! From
-    24 -> SumD ScriptHashNotFoundForPurpose <! From
+    22 -> SumD StartingAccountBalanceIntervalsNotSupported <! From
+    23 -> SumD GuardScriptHashesNotSupported <! From
+    24 -> SumD RequiredTopLevelGuardsNotSupported <! From
+    25 -> SumD ScriptHashNotFoundForPurpose <! From
     k -> Invalid k
 
 instance
@@ -273,12 +280,14 @@ instance
         Sum UnsupportedScriptInSubTx 19 !> To lang !> To txId
       DirectDepositsNotSupported dd -> Sum DirectDepositsNotSupported 20 !> To dd
       AccountBalanceIntervalsNotSupported abi -> Sum AccountBalanceIntervalsNotSupported 21 !> To abi
+      StartingAccountBalanceIntervalsNotSupported abi ->
+        Sum StartingAccountBalanceIntervalsNotSupported 22 !> To abi
       GuardScriptHashesNotSupported scriptHashes ->
-        Sum GuardScriptHashesNotSupported 22 !> To scriptHashes
+        Sum GuardScriptHashesNotSupported 23 !> To scriptHashes
       RequiredTopLevelGuardsNotSupported rtlg ->
-        Sum RequiredTopLevelGuardsNotSupported 23 !> To rtlg
+        Sum RequiredTopLevelGuardsNotSupported 24 !> To rtlg
       ScriptHashNotFoundForPurpose purpose ->
-        Sum ScriptHashNotFoundForPurpose 24 !> To purpose
+        Sum ScriptHashNotFoundForPurpose 25 !> To purpose
 
 instance Inject (Conway.ConwayContextError era) (DijkstraContextError era) where
   inject = ConwayContextError
@@ -503,7 +512,7 @@ guardDijkstraFeaturesForPlutusV1toV3 tx = do
    in unless (null $ unAccountBalanceIntervals startingAccountBalanceIntervals) $
         Left $
           inject $
-            AccountBalanceIntervalsNotSupported @era startingAccountBalanceIntervals
+            StartingAccountBalanceIntervalsNotSupported @era startingAccountBalanceIntervals
   let requiredTopLevelGuards = txBody ^. requiredTopLevelGuardsTxBodyL
    in case NES.fromSet $ Map.keysSet requiredTopLevelGuards of
         Nothing -> Right ()
