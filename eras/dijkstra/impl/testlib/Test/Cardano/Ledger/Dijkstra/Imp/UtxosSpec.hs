@@ -172,16 +172,19 @@ spec = describe "UTXOS" $ do
                           .~ fmap (\(dat, _) -> (dat, sharedExUnits)) redeemers
                 withPostFixup (shareMaxTxExUnits >=> fixupPPHash >=> rederiveAddrTxWits)
                   . submitPhase2Invalid_
-          it "Batches orders validated once by the guard" $ do
+          -- See: https://github.com/IntersectMBO/formal-ledger-specifications/issues/1401
+          disableInConformanceIt "Batches orders validated once by the guard" $ do
             nbOrdersWithToken <- choose (1, 10)
             orderTxIns <- submitOrders nbOrdersWithToken 0
             mkOrderProcessingTx orderTxIns >>= submitTxAnn_ "Submit batch tx with the guard inputSpendingGuard"
-          it "Fails when the guard is missing" $ do
+          -- See: https://github.com/IntersectMBO/formal-ledger-specifications/issues/1401
+          disableInConformanceIt "Fails when the guard is missing" $ do
             nbOrdersWithToken <- choose (1, 10)
             orderTxIns <- submitOrders nbOrdersWithToken 0
             orderProcessingTx <- mkOrderProcessingTx orderTxIns
             submitPhase2InvalidSharingExUnits $ orderProcessingTx & bodyTxL . guardsTxBodyL .~ mempty
-          it "Fails when an order lacks the protocol token" $ do
+          -- See: https://github.com/IntersectMBO/formal-ledger-specifications/issues/1401
+          disableInConformanceIt "Fails when an order lacks the protocol token" $ do
             nbOrdersWithToken <- choose (1, 10)
             nbOrdersWithNoToken <- choose (1, 3)
             orderTxIns <- submitOrders nbOrdersWithToken nbOrdersWithNoToken
