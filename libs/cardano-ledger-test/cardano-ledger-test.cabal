@@ -149,6 +149,7 @@ test-suite cardano-ledger-test
     -Wunused-packages
     -rtsopts
     -threaded
+    -with-rtsopts=-N
 
   build-depends:
     base,

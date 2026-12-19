@@ -108,8 +108,9 @@ infix 1 `shouldBeExpr`
 ledgerHspecConfig :: Config
 ledgerHspecConfig = impSpecConfig
 
+-- | Run all spec items in parallel, unless marked with `sequential`
 ledgerTestMainWith :: Config -> Spec -> IO ()
-ledgerTestMainWith = impSpecMainWithConfig
+ledgerTestMainWith conf = impSpecMainWithConfig conf . parallel
 
 ledgerTestMain :: Spec -> IO ()
 ledgerTestMain = ledgerTestMainWith ledgerHspecConfig

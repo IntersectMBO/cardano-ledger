@@ -24,7 +24,7 @@ customSpecMainWithConfig :: Config -> Spec -> IO ()
 customSpecMainWithConfig conf spec = do
   hSetBuffering stdout LineBuffering
   hSetEncoding stdout utf8
-  hspecWith conf spec
+  hspecWith conf $ parallel spec
 
 customSpecMain :: Spec -> IO ()
 customSpecMain = customSpecMainWithConfig customSpecConfig

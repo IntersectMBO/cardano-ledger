@@ -39,4 +39,4 @@ main :: IO ()
 main = do
   hSetBuffering stdout LineBuffering
   hSetEncoding stdout utf8
-  hspecWith conf spec
+  hspecWith conf $ parallel spec
