@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-binary`
 
+## 1.10.2.1
+
+*
+
 ## 1.10.2.0
 
 * Add `DecCBOR` and `EncCBOR` instances for `(LeiosVerificationKey pp)`

@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-allegra`
 
+## 1.11.0.1
+
+*
+
 ## 1.11.0.0
 
 * Add `NFData` for `TransitionConfig AllegraEra`

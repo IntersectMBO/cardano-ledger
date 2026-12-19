@@ -1,5 +1,9 @@
 # Version history for `cardano-protocol`
 
+## 0.3.0.1
+
+*
+
 ## 0.3.0.0
 
 * Change the Leios `HeaderBody` in `Cardano.Protocol.Leios.BlockHeader` to a memoized type:

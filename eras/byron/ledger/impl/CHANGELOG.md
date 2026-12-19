@@ -1,5 +1,9 @@
 # Revision history for `cardano-ledger-byron`
 
+## 1.3.0.2
+
+*
+
 ## 1.3.0.1
 
 *

@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-mary`
 
+## 1.12.0.1
+
+*
+
 ## 1.12.0.0
 
 * Hide `AssetName` constructor in favor of new smart constructor `mkAssetName`

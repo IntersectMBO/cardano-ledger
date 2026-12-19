@@ -1,5 +1,9 @@
 # Version history for `cardano-data`
 
+## 1.4.1.1
+
+*
+
 ## 1.4.1.0
 
 * Add `keysSet` to `NonEmptyMap`

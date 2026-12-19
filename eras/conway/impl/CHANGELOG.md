@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-conway`
 
+## 1.25.0.1
+
+*
+
 ## 1.25.0.0
 
 * Export `mapProposals`

@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-alonzo`
 
+## 1.19.0.1
+
+*
+
 ## 1.19.0.0
 
 * Require `ApplyTx` constraint on `evalTxExUnits` and `evalTxExUnitsWithLogs`
