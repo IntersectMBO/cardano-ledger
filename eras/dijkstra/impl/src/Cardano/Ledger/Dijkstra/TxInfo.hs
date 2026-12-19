@@ -499,6 +499,11 @@ guardDijkstraFeaturesForPlutusV1toV3 tx = do
     Left $
       inject $
         AccountBalanceIntervalsNotSupported @era accountBalanceIntervals
+  let startingAccountBalanceIntervals = txBody ^. startingAccountBalanceIntervalsTxBodyL
+   in unless (null $ unAccountBalanceIntervals startingAccountBalanceIntervals) $
+        Left $
+          inject $
+            AccountBalanceIntervalsNotSupported @era startingAccountBalanceIntervals
   case NES.fromSet $ Map.keysSet requiredTopLevelGuards of
     Nothing -> Right ()
     Just neRequiredTopLevelGuards ->
