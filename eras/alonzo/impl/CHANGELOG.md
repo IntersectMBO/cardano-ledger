@@ -2,7 +2,8 @@
 
 ## 1.19.0.0
 
-* Require `ApplyTx` constraint on `evalTxExUnits` and `evalTxExUnitsWithLogs`
+* Add `evalStAnnTxExUnits` and `evalStAnnTxExUnitsWithLogs`
+* Move `evalTxExUnits` and `evalTxExUnitsWithLogs` to `cardano-ledger-api`
 * Add `ledgerTxInfoStAnnTx` method to `AlonzoEraUTxO`
 * Add `ledgerTxInfoAlonzoStAnnTx`
 * Add `asatLedgerTxInfo` field to `AlonzoStAnnTx`
@@ -32,6 +33,7 @@
 
 ### `testlib`
 
+* Add `impEvalTxExUnits`
 * Add `impSlotToPOSIXTime`
 * Add `impAddPlutusScript` to register Plutus scripts at runtime, e.g. scripts with applied parameters
 * Change `impLookupScriptContext` and `impLookupPlutusScript` to run in `ImpTestM`, so they also find the scripts registered with `impAddPlutusScript`

@@ -36,6 +36,7 @@ module Test.Cardano.Ledger.Alonzo.ImpTest (
   impGetScriptContext,
   impLookupScriptContext,
   impPlutusWithContexts,
+  impEvalTxExUnits,
   impScriptPredicateFailure,
   submitPhase2Invalid_,
   submitPhase2Invalid,
@@ -66,8 +67,9 @@ import Cardano.Ledger.Alonzo.Core
 import Cardano.Ledger.Alonzo.Genesis (AlonzoGenesis (..))
 import Cardano.Ledger.Alonzo.Plutus.Context (ContextError)
 import Cardano.Ledger.Alonzo.Plutus.Evaluate (
+  RedeemerReport,
   evalPlutusScriptsWithLogs,
-  evalTxExUnits,
+  evalStAnnTxExUnits,
  )
 import Cardano.Ledger.Alonzo.Rules (
   AlonzoBbodyPredFailure,
@@ -318,13 +320,10 @@ fixupRedeemers ::
   ImpTestM era (Tx TopTx era)
 fixupRedeemers tx = impAnn "fixupRedeemers" $ do
   contexts <- impGetPlutusContexts tx
-  pp <- getsNES $ nesEsL . curPParamsEpochStateL
   let oldRedeemers = tx ^. witsTxL . rdmrsTxWitsL . unRedeemersL
   txWithMaxExUnits <- txWithMaxRedeemers tx
   let newMaxRedeemers = txWithMaxExUnits ^. witsTxL . rdmrsTxWitsL . unRedeemersL
-  utxo <- getUTxO
-  Globals {systemStart, epochInfo} <- use impGlobalsL
-  let reports = evalTxExUnits pp txWithMaxExUnits utxo epochInfo systemStart
+  reports <- impEvalTxExUnits txWithMaxExUnits
   exUnitsPerPurpose <-
     fmap (Map.mapMaybe id) $ forM reports $ \case
       Left err -> do
@@ -632,6 +631,16 @@ impPlutusWithContexts tx = do
       assertFailure $
         "Did not expect to get context translation failures: " ++ unlines (map show $ NonEmpty.toList errs)
     Right pwcs -> pure pwcs
+
+-- | Estimate the execution units of the redeemers of a top-level transaction against the
+-- current ledger state.
+impEvalTxExUnits :: AlonzoEraImp era => Tx TopTx era -> ImpTestM era (RedeemerReport era)
+impEvalTxExUnits tx = do
+  globals <- use impGlobalsL
+  pp <- getsNES $ nesEsL . curPParamsEpochStateL
+  utxo <- getUTxO
+  let stAnnTx = mkStAnnTx (epochInfo globals) (systemStart globals) pp utxo mempty tx
+  pure $ evalStAnnTxExUnits stAnnTx (pp ^. ppMaxTxExUnitsL) (pp ^. ppCostModelsL)
 
 impScriptPredicateFailure ::
   (HasCallStack, AlonzoEraImp era) => Tx TopTx era -> ImpTestM era (AlonzoUtxosPredFailure era)

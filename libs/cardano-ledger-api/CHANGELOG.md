@@ -2,6 +2,9 @@
 
 ## 1.16.0.0
 
+* Add `evalSubTxExUnits` and `evalSubTxExUnitsWithLogs`
+* Add `evalStAnnTxExUnits` and `evalStAnnTxExUnitsWithLogs`
+* Require `ApplyTx` constraint on `evalTxExUnits` and `evalTxExUnitsWithLogs`
 * Add `AnyEraNativeScript`
 * Add `AnyEraRequireSignature`, `AnyEraRequireAllOf`, `AnyEraRequireAnyOf`, `AnyEraRequireMOf`, `AnyEraRequireTimeStart`, `AnyEraRequireTimeExpire`, `AnyEraRequireGuard` patterns
 * Add `QueryResultLeiosSeat` and change the type of `qrlcFutureLeiosCommittee` to use it
