@@ -11,6 +11,7 @@
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE UndecidableInstances #-}
+{-# LANGUAGE ViewPatterns #-}
 {-# OPTIONS_GHC -Wno-deprecations #-}
 
 module Cardano.Ledger.Api.State.Query (
@@ -108,7 +109,6 @@ module Cardano.Ledger.Api.State.Query (
   getNextEpochCommitteeMembers,
 ) where
 
-import Cardano.Crypto.Hash (Blake2b_224, hashFromByteStringM, hashSize)
 import Cardano.Ledger.Api.State.Query.Account as Account
 import Cardano.Ledger.Api.State.Query.Governance as Governance
 import Cardano.Ledger.BaseTypes (
@@ -157,16 +157,14 @@ import qualified Cardano.Ledger.Shelley.API.Wallet as Wallet
 import Cardano.Ledger.Shelley.LedgerState
 import Control.DeepSeq
 import Control.Monad (guard)
-import Control.Monad.Trans.Fail.String (errorFail)
 import Data.Aeson (ToJSON (..), object, pairs, (.=))
 import qualified Data.Aeson as Aeson
-import qualified Data.ByteString as BS
 import qualified Data.ByteString.Base16 as B16
 import Data.Foldable (fold, foldMap')
 import Data.Map (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe, isJust)
-import Data.Proxy (Proxy (..))
+import Data.Ord (Down (..), comparing)
 import Data.Sequence (Seq (..))
 import qualified Data.Sequence as Seq
 import Data.Sequence.Strict (StrictSeq (..))
@@ -174,6 +172,9 @@ import Data.Set (Set)
 import qualified Data.Set as Set
 import qualified Data.Text.Encoding as Text
 import qualified Data.VMap as VMap
+import qualified Data.Vector as V
+import qualified Data.Vector.Algorithms.Intro as Intro
+import qualified Data.Vector.Strict as VS
 import GHC.Generics (Generic)
 import Lens.Micro
 
@@ -1057,16 +1058,13 @@ instance ToKeyValuePairs QueryResultLeiosSeat where
     where
       vkeyToHex = Text.decodeLatin1 . B16.encode . rawEncodeFixedSized
 
-toQueryResultLeiosSeat :: LeiosSeat -> QueryResultLeiosSeat
-toQueryResultLeiosSeat LeiosSeat {..} =
+toQueryResultLeiosSeat :: LeiosSeat -> KeyHash StakePool -> QueryResultLeiosSeat
+toQueryResultLeiosSeat LeiosSeat {..} poolId =
   QueryResultLeiosSeat
     { qrlsWeight = seatWeight
     , qrlsVKey = seatVKey
-    , qrlsPoolId = fakePoolId 0
+    , qrlsPoolId = poolId
     }
-  where
-    fakePoolId = errorFail . fmap KeyHash . hashFromByteStringM . BS.replicate size
-    size = fromIntegral @Word @Int . hashSize $ Proxy @Blake2b_224
 
 data QueryResultLeiosCommittee = QueryResultLeiosCommittee
   { qrlcCurrentLeiosCommittee :: ![QueryResultLeiosSeat]
@@ -1101,11 +1099,29 @@ instance DecCBOR QueryResultLeiosCommittee where
 queryLeiosCommittee :: NewEpochState era -> QueryResultLeiosCommittee
 queryLeiosCommittee nes =
   QueryResultLeiosCommittee
-    { qrlcCurrentLeiosCommittee = toQueryResultLeiosSeat <$> currentSeats
-    , qrlcFutureLeiosCommittee = SJust $ toQueryResultLeiosSeat <$> futureSeats
+    { qrlcCurrentLeiosCommittee = toQueryResultLeiosSeats currentCommittee currentDistr
+    , qrlcFutureLeiosCommittee = SJust $ toQueryResultLeiosSeats futureCommittee futureDistr
     }
   where
     snapShots = nes ^. nesEsL . esSnapshotsL
-    currentSeats = snapShots ^.. ssStakeSetL . ssLeiosCommitteeL . lcSeatsL
-    futureSeats = snapShots ^.. ssStakeMarkL . to msLeiosCommittee . lcSeatsL
-    lcSeatsL = to leiosCommitteeSeats . traversed
+    currentCommittee = snapShots ^. ssStakeSetL . ssLeiosCommitteeL
+    futureCommittee = snapShots ^. ssStakeMarkL . msLeiosCommitteeL
+    currentDistr = snapShots ^. ssStakeSetL . ssStakePoolDistrL
+    futureDistr = snapShots ^. ssStakeMarkL . msStakePoolDistrL
+
+toQueryResultLeiosSeats :: LeiosCommittee -> PoolDistr -> [QueryResultLeiosSeat]
+toQueryResultLeiosSeats (leiosCommitteeSeats -> seats) (unPoolDistr -> distr) =
+  let
+    poolStakes =
+      V.fromListN
+        (Map.size distr)
+        [ (unCompactCoin (individualTotalPoolStake ips), poolId)
+        | (poolId, ips) <- Map.toList distr
+        ]
+    size = VS.length seats
+    -- Only the top @size@ need to be in order, so partial-sort them in place
+    -- and leave the rest untouched instead of ordering the whole vector.
+    topStakes = V.take size . V.modify (\mv -> Intro.partialSortBy (comparing (\(stake, poolId) -> (Down stake, poolId))) mv size)
+    seatIds = snd <$> V.toList (topStakes poolStakes)
+   in
+    zipWith toQueryResultLeiosSeat (VS.toList seats) seatIds

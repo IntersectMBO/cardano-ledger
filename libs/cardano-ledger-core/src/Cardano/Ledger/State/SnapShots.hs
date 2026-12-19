@@ -45,8 +45,11 @@ module Cardano.Ledger.State.SnapShots (
   ssActiveStakeL,
   msSnapShotL,
   ssSnapShotL,
-  ssLeiosCommitteeL,
   gsSnapShotL,
+  msStakePoolDistrL,
+  ssStakePoolDistrL,
+  msLeiosCommitteeL,
+  ssLeiosCommitteeL,
 ) where
 
 import Cardano.Ledger.BaseTypes (
@@ -629,10 +632,11 @@ mkSnapShot ssActiveStake ssStakePoolsSnapShot =
 -- selection (CIP-0164). 'selectLeiosCommittee' ranks and seats these.
 leiosCandidates ::
   VMap VB VB (KeyHash StakePool) StakePoolSnapShot -> V.Vector LeiosCandidate
-leiosCandidates = V.map (uncurry toCandidate) . VG.convert . unVMap
+leiosCandidates = V.mapMaybe (uncurry toCandidate) . VG.convert . unVMap
   where
-    toCandidate poolId spss =
-      LeiosCandidate poolId (spssStake spss) (spssStakeRatio spss) (spssBlsKey spss)
+    toCandidate poolId spss
+      | spssNumDelegators spss == 0 = Nothing
+      | otherwise = Just $ LeiosCandidate poolId (spssStake spss) (spssStakeRatio spss) (spssBlsKey spss)
 
 -- | Given stake pools state and SnapShot completely overwrite the StakePoolsSnapShot
 resetStakePoolsSnapShot ::
@@ -724,11 +728,20 @@ msSnapShotL =
 ssSnapShotL :: Lens' SetSnapShot SnapShot
 ssSnapShotL = lens ssSnapShot (\ss u -> ss {ssSnapShot = u})
 
-ssLeiosCommitteeL :: Lens' SetSnapShot LeiosCommittee
-ssLeiosCommitteeL = lens ssLeiosCommittee (\ss u -> ss {ssLeiosCommittee = u})
-
 gsSnapShotL :: Lens' GoSnapShot SnapShot
 gsSnapShotL = lens gsSnapShot (\gs u -> gs {gsSnapShot = u})
+
+msStakePoolDistrL :: Lens' MarkSnapShot PoolDistr
+msStakePoolDistrL = lens msStakePoolDistr (\ms u -> ms {msStakePoolDistr = u})
+
+ssStakePoolDistrL :: Lens' SetSnapShot PoolDistr
+ssStakePoolDistrL = lens ssStakePoolDistr (\ss u -> ss {ssStakePoolDistr = u})
+
+msLeiosCommitteeL :: Lens' MarkSnapShot LeiosCommittee
+msLeiosCommitteeL = lens msLeiosCommittee (\ms u -> ms {msLeiosCommittee = u})
+
+ssLeiosCommitteeL :: Lens' SetSnapShot LeiosCommittee
+ssLeiosCommitteeL = lens ssLeiosCommittee (\ss u -> ss {ssLeiosCommittee = u})
 
 -- SnapShot
 
