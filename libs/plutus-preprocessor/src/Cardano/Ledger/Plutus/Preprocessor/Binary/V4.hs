@@ -32,6 +32,7 @@ $inputsOverlapsWithRefInputsQ
 $ensureTreasuryReserveQ
 $inputSpendingGuardQ
 $partialWithdrawalVestingScriptQ
+$mintBurnSameTxScriptQ
 
 -- ================================================================
 -- Compile and serialize the real functions as Plutus scripts.
@@ -137,4 +138,10 @@ partialWithdrawalVestingScriptBytes :: (Q [Dec], PlutusBinary)
 partialWithdrawalVestingScriptBytes =
   ( partialWithdrawalVestingScriptQ
   , compiledCodeToPlutusBinary $$(P.compile [||partialWithdrawalVestingScript||])
+  )
+
+mintBurnSameTxScriptBytes :: (Q [Dec], PlutusBinary)
+mintBurnSameTxScriptBytes =
+  ( mintBurnSameTxScriptQ
+  , compiledCodeToPlutusBinary $$(P.compile [||mintBurnSameTxScript||])
   )
