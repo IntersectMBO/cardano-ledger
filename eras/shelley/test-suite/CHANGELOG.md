@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-shelley-test`
 
+## 1.11.0.1
+
+*
+
 ## 1.11.0.0
 
 * Add an `EncCBOR (MempoolTx era)` constraint to `propAbstractSizeBoundsBytes` and `propAbstractSizeNotTooBig`

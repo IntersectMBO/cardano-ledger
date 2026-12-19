@@ -1,5 +1,9 @@
 # Version history for `cardano-protocol-tpraos`
 
+## 1.6.0.3
+
+*
+
 ## 1.6.0.2
 
 *

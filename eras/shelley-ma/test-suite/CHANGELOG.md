@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-shelley-ma-test`
 
+## 1.4.0.6
+
+*
+
 ## 1.4.0.5
 
 *

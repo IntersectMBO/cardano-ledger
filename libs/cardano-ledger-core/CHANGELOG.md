@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-core`
 
+## 1.24.0.1
+
+*
+
 ## 1.24.0.0
 
 * Move `withdrawalsThatExceedAccountBalance` to `Cardano.Ledger.Dijkstra.State`

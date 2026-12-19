@@ -1,5 +1,9 @@
 # Revision history for `cardano-ledger-dijkstra`
 
+## 0.6.0.1
+
+*
+
 ## 0.6.0.0
 
 * Add `StartingAccountBalanceIntervalsNotSupported` and reject transactions with PlutusV1-V3 that have this field populated

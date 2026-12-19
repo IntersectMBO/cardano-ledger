@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-shelley`
 
+## 1.21.0.1
+
+*
+
 ## 1.21.0.0
 
 * Add `NFData (TransitionConfig era)` constraint to `EraTransition`
