@@ -991,6 +991,17 @@ spec = describe "TxInfo" $ do
           txInfoResult = unPlutusTxInfoResult (toPlutusTxInfo slang ledgerTxInfo)
          in
           txInfoResult `shouldBeLeft` inject (AccountBalanceIntervalsNotSupported @era abi)
+      prop "StartingAccountBalanceIntervalsNotSupported" $ \neAccountBalanceIntervals ->
+        let
+          abi = AccountBalanceIntervals $ NEM.toMap neAccountBalanceIntervals
+          tx =
+            mkBasicTx @era @TopTx $
+              mkBasicTxBody & startingAccountBalanceIntervalsTxBodyL .~ abi
+          ledgerTxInfo = topLti mempty tx
+          txInfoResult = unPlutusTxInfoResult (toPlutusTxInfo slang ledgerTxInfo)
+         in
+          txInfoResult
+            `shouldBeLeft` inject (StartingAccountBalanceIntervalsNotSupported @era abi)
       prop "GuardScriptHashesNotSupported" $ \scriptHash ->
         let
           neScriptHashes = scriptHash :| []

@@ -41,6 +41,7 @@ import Test.Cardano.Ledger.Dijkstra.Imp.SubPoolSpec qualified as SUBPOOL
 import Test.Cardano.Ledger.Dijkstra.Imp.SubUtxoSpec qualified as SUBUTXO
 import Test.Cardano.Ledger.Dijkstra.Imp.SubUtxowSpec qualified as SUBUTXOW
 import Test.Cardano.Ledger.Dijkstra.Imp.UtxoSpec qualified as UTXO
+import Test.Cardano.Ledger.Dijkstra.Imp.UtxosSpec qualified as UTXOS
 import Test.Cardano.Ledger.Dijkstra.Imp.UtxowSpec qualified as UTXOW
 import Test.Cardano.Ledger.Imp.Common hiding (Args)
 import Test.Cardano.Ledger.Mary.Imp.UtxoSpec qualified as MaryUTXO
@@ -110,3 +111,4 @@ spec = do
       AlonzoUTXOS.spec
       BabbageUTXOS.spec
       ConwayUTXOS.spec
+      UTXOS.spec

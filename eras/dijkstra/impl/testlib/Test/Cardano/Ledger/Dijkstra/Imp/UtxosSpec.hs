@@ -16,16 +16,19 @@ import Cardano.Ledger.Address (
   accountAddressCredentialL,
  )
 import Cardano.Ledger.Allegra.Scripts (invalidBeforeL)
+import Cardano.Ledger.Alonzo.Plutus.Context (CollectError (..))
 import Cardano.Ledger.Alonzo.Scripts (eraLanguages)
 import Cardano.Ledger.Alonzo.TxWits (unRedeemersL)
 import Cardano.Ledger.BaseTypes (
   EpochInterval (..),
   Exclusive (..),
   Inclusive (..),
+  Inject (..),
   StrictMaybe (..),
   addEpochInterval,
  )
 import Cardano.Ledger.Coin (Coin (..))
+import Cardano.Ledger.Conway.Rules (ConwayUtxosPredFailure (CollectErrors))
 import Cardano.Ledger.Conway.TxCert (Delegatee (..))
 import Cardano.Ledger.Credential (Credential (..), StakeReference (..))
 import Cardano.Ledger.Dijkstra.Core (
@@ -46,6 +49,12 @@ import Cardano.Ledger.Dijkstra.Core (
  )
 import Cardano.Ledger.Dijkstra.Rules (DijkstraUtxoPredFailure (..), EntitiesPredFailure (..))
 import Cardano.Ledger.Dijkstra.Scripts (AccountBalanceInterval (..), AccountBalanceIntervals (..))
+import Cardano.Ledger.Dijkstra.TxInfo (
+  DijkstraContextError (
+    AccountBalanceIntervalsNotSupported,
+    StartingAccountBalanceIntervalsNotSupported
+  ),
+ )
 import Cardano.Ledger.Keys (KeyHash, KeyRole (..))
 import Cardano.Ledger.Mary.Value (MaryValue (..), MultiAsset (..), PolicyID (..))
 import Cardano.Ledger.Plutus (
@@ -62,7 +71,6 @@ import Cardano.Ledger.Slot (SlotNo)
 import Cardano.Ledger.Tools (ensureMinCoinTxOut)
 import Cardano.Ledger.TxIn (TxIn)
 import Cardano.Ledger.Val ((<->))
-import Control.Monad ((>=>))
 import Control.Monad.State (gets)
 import Data.Foldable (fold)
 import qualified Data.Map.NonEmpty as NEM
@@ -73,39 +81,13 @@ import qualified Data.Set as Set
 import Lens.Micro ((&), (.~), (^.))
 import qualified PlutusLedgerApi.Common as P
 import qualified PlutusLedgerApi.V4 as PV4
-import Test.Cardano.Ledger.Common (SpecWith, describe, forM_, it)
-import Test.Cardano.Ledger.Core.KeyPair (mkAddr)
 import Test.Cardano.Ledger.Core.Utils (txInAt)
-import Test.Cardano.Ledger.Dijkstra.ImpTest (
-  DijkstraEraImp,
-  ImpInit,
-  ImpTestM,
-  LedgerSpec,
-  fixupPPHash,
-  freshKeyAddrNoPtr_,
-  freshKeyHash,
-  getAccountBalance,
-  getsNES,
-  getsPParams,
-  impAddPlutusScript,
-  impCurSlotNoG,
-  impEpochFirstSlot,
-  impGetUTxO,
-  impSlotToPOSIXTime,
-  passNEpochs,
-  rederiveAddrTxWits,
-  registerPool,
-  registerStakeCredential,
-  submitFailingTx,
-  submitPhase2Invalid_,
-  submitTxAnn,
-  submitTxAnn_,
-  withPostFixup,
- )
-import Test.Cardano.Ledger.Imp.Common (choose, shouldReturn)
+import Test.Cardano.Ledger.Dijkstra.ImpTest
+import Test.Cardano.Ledger.Imp.Common
 import Test.Cardano.Ledger.Plutus (PlutusArgs (..), applyPlutusParams)
 import Test.Cardano.Ledger.Plutus.Examples (
   alwaysSucceedsNoDatum,
+  alwaysSucceedsWithDatum,
   inputSpendingGuard,
   partialWithdrawalVestingScript,
   purposeIsWellformedNoDatum,
@@ -190,16 +172,19 @@ spec = describe "UTXOS" $ do
                           .~ fmap (\(dat, _) -> (dat, sharedExUnits)) redeemers
                 withPostFixup (shareMaxTxExUnits >=> fixupPPHash >=> rederiveAddrTxWits)
                   . submitPhase2Invalid_
-          it "Batches orders validated once by the guard" $ do
+          -- See: https://github.com/IntersectMBO/formal-ledger-specifications/issues/1401
+          disableInConformanceIt "Batches orders validated once by the guard" $ do
             nbOrdersWithToken <- choose (1, 10)
             orderTxIns <- submitOrders nbOrdersWithToken 0
             mkOrderProcessingTx orderTxIns >>= submitTxAnn_ "Submit batch tx with the guard inputSpendingGuard"
-          it "Fails when the guard is missing" $ do
+          -- See: https://github.com/IntersectMBO/formal-ledger-specifications/issues/1401
+          disableInConformanceIt "Fails when the guard is missing" $ do
             nbOrdersWithToken <- choose (1, 10)
             orderTxIns <- submitOrders nbOrdersWithToken 0
             orderProcessingTx <- mkOrderProcessingTx orderTxIns
             submitPhase2InvalidSharingExUnits $ orderProcessingTx & bodyTxL . guardsTxBodyL .~ mempty
-          it "Fails when an order lacks the protocol token" $ do
+          -- See: https://github.com/IntersectMBO/formal-ledger-specifications/issues/1401
+          disableInConformanceIt "Fails when an order lacks the protocol token" $ do
             nbOrdersWithToken <- choose (1, 10)
             nbOrdersWithNoToken <- choose (1, 3)
             orderTxIns <- submitOrders nbOrdersWithToken nbOrdersWithNoToken
@@ -254,6 +239,57 @@ spec = describe "UTXOS" $ do
         --   * unregistering the account: script fails. The registration deposit is therefore locked
         --     forever, even for the beneficiary.
         statelessVestingAccountSpec slang
+
+  -- The TxInfo of PlutusV1-V3 cannot represent these features, so a top-level transaction that
+  -- runs a script of these languages cannot use them
+  describe "Features that only PlutusV4 onwards can see" $
+    forM_ (eraLanguages @era) $ \lang ->
+      withSLanguage lang $ \slang ->
+        describe (show lang) $ do
+          let
+            spendScriptInput :: ImpTestM era (TxBody TopTx era)
+            spendScriptInput = do
+              txIn <- produceScript . hashPlutusScript $ alwaysSucceedsWithDatum slang
+              pure $ mkBasicTxBody & inputsTxBodyL .~ [txIn]
+            -- Accepted from PlutusV4 onwards, and rejected by the TxInfo translation before that
+            submitWithFeature ::
+              (TxBody TopTx era -> TxBody TopTx era) -> DijkstraContextError era -> ImpTestM era ()
+            submitWithFeature addFeature contextError = do
+              tx <- mkBasicTx . addFeature <$> spendScriptInput
+              if lang >= PlutusV4
+                then submitTx_ tx
+                else
+                  submitFailingTx
+                    tx
+                    [injectFailure $ CollectErrors [BadTranslation $ inject contextError]]
+            -- Intervals that the zero balance of a freshly registered account satisfies
+            freshAccountIntervals :: ImpTestM era (AccountBalanceIntervals era)
+            freshAccountIntervals = do
+              accountAddr <- registerStakeCredential . KeyHashObj =<< freshKeyHash
+              pure $ AccountBalanceIntervals [(accountAddr, AccountBalanceExact (Coin 0))]
+
+          it "Starting account balance intervals" $ do
+            intervals <- freshAccountIntervals
+            submitWithFeature
+              (startingAccountBalanceIntervalsTxBodyL .~ intervals)
+              (StartingAccountBalanceIntervalsNotSupported intervals)
+
+          it "Account balance intervals" $ do
+            intervals <- freshAccountIntervals
+            submitWithFeature
+              (accountBalanceIntervalsTxBodyL .~ intervals)
+              (AccountBalanceIntervalsNotSupported intervals)
+
+          -- Only the top-level transaction is visible to PlutusV1-V3 scripts, and they cannot run
+          -- in a sub-transaction
+          it "Account balance intervals of a sub-transaction" $ do
+            intervals <- freshAccountIntervals
+            topTxBody <- spendScriptInput
+            submitTx_ $
+              mkBasicTx $
+                topTxBody
+                  & subTransactionsTxBodyL
+                    .~ [mkBasicTx $ mkBasicTxBody & accountBalanceIntervalsTxBodyL .~ intervals]
 
 data VestingAccount = VestingAccount
   { vaBeneficiary :: KeyHash Guard

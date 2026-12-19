@@ -2,6 +2,7 @@
 
 ## 0.6.0.0
 
+* Add `StartingAccountBalanceIntervalsNotSupported` and reject transactions with PlutusV1-V3 that have this field populated
 * Limit the number of transactions in the `DijkstraBlockBody` and `DijkstraEbReferences` decoders, and in `snocValidatedTxEbBuilderDijkstra`, to `maxTxsPerBlock`:
   - Add `maxTxsPerBlock` and `guardMaxTxsPerBlock` to `Cardano.Ledger.Dijkstra.BlockBody`
   - Add `EbBuilderTxCountLimitReached` constructor to `EbBuilderResult`
