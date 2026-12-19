@@ -11,13 +11,23 @@ module Test.Cardano.Ledger.Dijkstra.Imp.LedgerSpec (spec) where
 
 import Cardano.Ledger.BaseTypes (Mismatch (..), StrictMaybe (..))
 import Cardano.Ledger.Coin (Coin (..))
+import Cardano.Ledger.Conway.Rules (ConwayDelegPredFailure (..))
+import Cardano.Ledger.Credential (Credential (..))
 import Cardano.Ledger.Dijkstra.Core
 import Cardano.Ledger.Dijkstra.PParams (ppMaxRefScriptSizePerTxL)
 import Cardano.Ledger.Dijkstra.Rules
 import Cardano.Ledger.Plutus (SLanguage (..))
+import Cardano.Ledger.Shelley.LedgerState (
+  esLStateL,
+  lsUTxOStateL,
+  nesEsL,
+  utxosDepositedL,
+ )
 import Cardano.Ledger.State (treasuryL)
 import Cardano.Ledger.TxIn (TxIn, mkTxInPartial)
+import Cardano.Ledger.Val ((<->))
 import qualified Data.OMap.Strict as OMap
+import Data.Sequence.Strict (StrictSeq)
 import qualified Data.Set as Set
 import qualified Data.Set.NonEmpty as NES
 import Lens.Micro ((&), (.~))
@@ -104,6 +114,65 @@ spec = describe "LEDGER" $ do
               & bodyTxL . subTransactionsTxBodyL .~ OMap.singleton subTx
 
       submitTx_ tx
+
+  -- Refunds are summed from the certificates of every transaction in the batch, so
+  -- the only thing that keeps a batch from collecting the same deposit twice is that
+  -- the top-level certificates are checked against the state that the
+  -- sub-transactions leave behind.
+  describe "Deregistering a staking credential in a sub-transaction and at the top level" $ do
+    it "Fails when both deregister the same credential" $ do
+      cred <- freshRegisteredStakeCred
+      keyDeposit <- getsPParams ppKeyDepositL
+      let unRegCert = UnRegDepositTxCert cred keyDeposit
+          tx = batchWithCerts [unRegCert] [unRegCert]
+          -- Sub-transactions are applied first, so the failure belongs to the
+          -- top-level transaction (ENTITIES), not to the sub-transaction (SUBDELEG)
+          alreadyDeregistered = injectFailure $ StakeKeyNotRegisteredDELEG cred
+      submitFailingTx tx [alreadyDeregistered]
+      expectStakeCredRegistered cred
+
+      impAnn "Legacy mode takes the same path" $ do
+        legacyTx <- switchTxToLegacyMode tx
+        submitFailingTx legacyTx [alreadyDeregistered]
+        expectStakeCredRegistered cred
+
+    it "Succeeds when they deregister different credentials" $ do
+      subCred <- freshRegisteredStakeCred
+      topCred <- freshRegisteredStakeCred
+      keyDeposit <- getsPParams ppKeyDepositL
+      depositsBefore <- getDepositsPot
+      submitTx_ $
+        batchWithCerts
+          [UnRegDepositTxCert subCred keyDeposit]
+          [UnRegDepositTxCert topCred keyDeposit]
+      expectStakeCredNotRegistered subCred
+      expectStakeCredNotRegistered topCred
+      getDepositsPot `shouldReturn` (depositsBefore <-> keyDeposit <-> keyDeposit)
+
+    it "Succeeds when the top level re-registers the credential before deregistering it" $ do
+      cred <- freshRegisteredStakeCred
+      keyDeposit <- getsPParams ppKeyDepositL
+      depositsBefore <- getDepositsPot
+      submitTx_ $
+        batchWithCerts
+          [UnRegDepositTxCert cred keyDeposit]
+          [RegDepositTxCert cred keyDeposit, UnRegDepositTxCert cred keyDeposit]
+      expectStakeCredNotRegistered cred
+      -- Two refunds are collected, but one of them returns the deposit paid within
+      -- the batch, so only the original deposit leaves the pot
+      getDepositsPot `shouldReturn` (depositsBefore <-> keyDeposit)
+
+    it "Refunds nothing when the batch is phase-2 invalid" $ do
+      cred <- freshRegisteredStakeCred
+      keyDeposit <- getsPParams ppKeyDepositL
+      let unRegCert = UnRegDepositTxCert cred keyDeposit
+      depositsBefore <- getDepositsPot
+      topTx <- switchTxToPhase2InvalidLegacyMode $ batchWithCerts [unRegCert] [unRegCert]
+      -- Neither level applies its certificates when the batch is phase-2 invalid, so
+      -- the duplicate is not reported, and neither deregistration takes effect
+      submitTx_ $ topTx & isPhase2ValidTxL .~ Phase2Invalid
+      expectStakeCredRegistered cred
+      getDepositsPot `shouldReturn` depositsBefore
 
   describe "DijkstraTreasuryValueMismatch" $ do
     it "the top level transaction declares a treasury value other than the actual one" $ do
@@ -260,3 +329,23 @@ refScriptInput = do
   let script = fromPlutusScript plutusScript
   refTxIn <- produceRefScript script
   pure (originalBytesSize script, refTxIn)
+
+freshRegisteredStakeCred :: DijkstraEraImp era => ImpTestM era (Credential Staking)
+freshRegisteredStakeCred = do
+  cred <- KeyHashObj <$> freshKeyHash
+  cred <$ registerStakeCredential cred
+
+-- | A batch with a single sub-transaction, where the sub-transaction carries the
+-- first certificates and the top-level transaction carries the second ones.
+batchWithCerts ::
+  DijkstraEraImp era =>
+  StrictSeq (TxCert era) ->
+  StrictSeq (TxCert era) ->
+  Tx TopTx era
+batchWithCerts subTxCerts topTxCerts =
+  mkTopTxWithSubTxs [mkBasicTx $ mkBasicTxBody & certsTxBodyL .~ subTxCerts]
+    & bodyTxL . certsTxBodyL .~ topTxCerts
+
+-- | The deposits pot, which has to match the deposits the ledger is obligated to return
+getDepositsPot :: ImpTestM era Coin
+getDepositsPot = getsNES $ nesEsL . esLStateL . lsUTxOStateL . utxosDepositedL
