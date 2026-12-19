@@ -47,6 +47,7 @@ module Cardano.Ledger.Binary.Decoding.Decoder (
   decodeVersion,
   decodeRational,
   decodeRationalWithTag,
+  decodeRationalWith,
   decodeRecordNamed,
   decodeRecordNamedT,
   decodeRecordSum,
@@ -460,12 +461,16 @@ decodeVersion = decodeWord32 >>= mkVersion32
 decodeRational :: Decoder s Rational
 decodeRational =
   ifDecoderVersionAtLeast
-    (natVersion @9)
-    (allowTag 30 >> decodeRationalWithoutTag)
+    (natVersion @12)
+    (decodeRationalWith decodeWord64)
     ( ifDecoderVersionAtLeast
-        (natVersion @2)
-        decodeRationalWithoutTag
-        decodeRationalFixedSizeTuple
+        (natVersion @9)
+        (allowTag 30 >> decodeRationalWithoutTag)
+        ( ifDecoderVersionAtLeast
+            (natVersion @2)
+            decodeRationalWithoutTag
+            decodeRationalFixedSizeTuple
+        )
     )
   where
     decodeRationalFixedSizeTuple = do
@@ -478,30 +483,17 @@ decodeRational =
     {-# INLINE decodeRationalFixedSizeTuple #-}
 {-# INLINE decodeRational #-}
 
--- | Future `Decoder` for `Rational` type. This decoder will be applied in future and is
--- prepared here as use case on how to do upgrades to serialization. Versions variance:
---
--- * [>= 10] - Enforces tag 30
---
--- * [>= 9] - Allows variable as well as exact list length encoding. Consumes tag 30 if
---   one is present, but does not enforce it.
---
--- * [>= 2] - Allows variable as well as exact list length encoding.
---
--- * [== 1] - Expects exact list length encoding.
-_decodeRationalFuture :: Decoder s Rational
-_decodeRationalFuture = do
-  -- We are not using `natVersion` because these versions aren't yet supported.
-  v9 <- mkVersion32 9
-  v10 <- mkVersion32 10
-  ifDecoderVersionAtLeast
-    v10
-    decodeRationalWithTag
-    ( ifDecoderVersionAtLeast
-        v9
-        (allowTag 30 >> decodeRational)
-        decodeRational
-    )
+decodeRationalWith :: (Show a, Integral a) => Decoder s a -> Decoder s Rational
+decodeRationalWith decodeIntegral = do
+  assertTag 30
+  values <- decodeList decodeIntegral
+  case values of
+    [n, d] -> do
+      -- According to the standard denominator must be positive: https://peteroupc.github.io/CBOR/rational.html
+      when (d <= 0) $ fail $ "Denominator must be positive, but got: " <> show d
+      pure $! toInteger n % toInteger d
+    xs ->
+      cborError $ DecoderErrorSizeMismatch "Rational" 2 (length xs)
 
 -- | Enforces tag 30 to indicate a rational number, as per tag assignment:
 -- <https://www.iana.org/assignments/cbor-tags/cbor-tags.xhtml>
@@ -1316,9 +1308,13 @@ failOnMempty f msg = when (f == mempty) $ fail msg
 decodeUTCTime :: Decoder s UTCTime
 decodeUTCTime =
   ifDecoderVersionAtLeast
-    (natVersion @2)
-    (enforceSize "UTCTime" 3 >> timeDecoder)
+    (natVersion @12)
     (decodeRecordNamed "UTCTime" (const 3) timeDecoder)
+    ( ifDecoderVersionAtLeast
+        (natVersion @2)
+        (enforceSize "UTCTime" 3 >> timeDecoder)
+        (decodeRecordNamed "UTCTime" (const 3) timeDecoder)
+    )
   where
     timeDecoder = do
       !year <- decodeInteger
