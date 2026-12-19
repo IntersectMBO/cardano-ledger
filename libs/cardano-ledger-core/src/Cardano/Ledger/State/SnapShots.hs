@@ -632,10 +632,11 @@ mkSnapShot ssActiveStake ssStakePoolsSnapShot =
 -- selection (CIP-0164). 'selectLeiosCommittee' ranks and seats these.
 leiosCandidates ::
   VMap VB VB (KeyHash StakePool) StakePoolSnapShot -> V.Vector LeiosCandidate
-leiosCandidates = V.map (uncurry toCandidate) . VG.convert . unVMap
+leiosCandidates = V.mapMaybe (uncurry toCandidate) . VG.convert . unVMap
   where
-    toCandidate poolId spss =
-      LeiosCandidate poolId (spssStake spss) (spssStakeRatio spss) (spssBlsKey spss)
+    toCandidate poolId spss
+      | spssNumDelegators spss == 0 = Nothing
+      | otherwise = Just $ LeiosCandidate poolId (spssStake spss) (spssStakeRatio spss) (spssBlsKey spss)
 
 -- | Given stake pools state and SnapShot completely overwrite the StakePoolsSnapShot
 resetStakePoolsSnapShot ::
