@@ -1308,9 +1308,13 @@ failOnMempty f msg = when (f == mempty) $ fail msg
 decodeUTCTime :: Decoder s UTCTime
 decodeUTCTime =
   ifDecoderVersionAtLeast
-    (natVersion @2)
-    (enforceSize "UTCTime" 3 >> timeDecoder)
+    (natVersion @12)
     (decodeRecordNamed "UTCTime" (const 3) timeDecoder)
+    ( ifDecoderVersionAtLeast
+        (natVersion @2)
+        (enforceSize "UTCTime" 3 >> timeDecoder)
+        (decodeRecordNamed "UTCTime" (const 3) timeDecoder)
+    )
   where
     timeDecoder = do
       !year <- decodeInteger
