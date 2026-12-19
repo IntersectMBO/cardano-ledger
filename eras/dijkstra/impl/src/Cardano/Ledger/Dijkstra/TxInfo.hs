@@ -486,36 +486,38 @@ guardDijkstraFeaturesForPlutusV1toV3 ::
   Tx TopTx era ->
   Either (ContextError era) ()
 guardDijkstraFeaturesForPlutusV1toV3 tx = do
-  let txBody = tx ^. bodyTxL
-      directDeposits = txBody ^. directDepositsTxBodyL
-      accountBalanceIntervals = txBody ^. accountBalanceIntervalsTxBodyL
-      requiredTopLevelGuards = txBody ^. requiredTopLevelGuardsTxBodyL
-      scriptHashes = [sh | ScriptHashObj sh <- toList (txBody ^. guardsTxBodyL)]
-  unless (null $ unDirectDeposits directDeposits) $
-    Left $
-      inject $
-        DirectDepositsNotSupported @era directDeposits
-  unless (null $ unAccountBalanceIntervals accountBalanceIntervals) $
-    Left $
-      inject $
-        AccountBalanceIntervalsNotSupported @era accountBalanceIntervals
+  let
+    txBody = tx ^. bodyTxL
+
+  let directDeposits = txBody ^. directDepositsTxBodyL
+   in unless (null $ unDirectDeposits directDeposits) $
+        Left $
+          inject $
+            DirectDepositsNotSupported @era directDeposits
+  let accountBalanceIntervals = txBody ^. accountBalanceIntervalsTxBodyL
+   in unless (null $ unAccountBalanceIntervals accountBalanceIntervals) $
+        Left $
+          inject $
+            AccountBalanceIntervalsNotSupported @era accountBalanceIntervals
   let startingAccountBalanceIntervals = txBody ^. startingAccountBalanceIntervalsTxBodyL
    in unless (null $ unAccountBalanceIntervals startingAccountBalanceIntervals) $
         Left $
           inject $
             AccountBalanceIntervalsNotSupported @era startingAccountBalanceIntervals
-  case NES.fromSet $ Map.keysSet requiredTopLevelGuards of
-    Nothing -> Right ()
-    Just neRequiredTopLevelGuards ->
-      Left $
-        inject $
-          RequiredTopLevelGuardsNotSupported @era neRequiredTopLevelGuards
-  case NE.nonEmpty scriptHashes of
-    Nothing -> Right ()
-    Just neScriptHashes ->
-      Left $
-        inject $
-          GuardScriptHashesNotSupported @era neScriptHashes
+  let requiredTopLevelGuards = txBody ^. requiredTopLevelGuardsTxBodyL
+   in case NES.fromSet $ Map.keysSet requiredTopLevelGuards of
+        Nothing -> Right ()
+        Just neRequiredTopLevelGuards ->
+          Left $
+            inject $
+              RequiredTopLevelGuardsNotSupported @era neRequiredTopLevelGuards
+  let scriptHashes = [sh | ScriptHashObj sh <- toList (txBody ^. guardsTxBodyL)]
+   in case NE.nonEmpty scriptHashes of
+        Nothing -> Right ()
+        Just neScriptHashes ->
+          Left $
+            inject $
+              GuardScriptHashesNotSupported @era neScriptHashes
 
 transFailUnsupportedScriptInSubTx ::
   forall l era.
