@@ -2,6 +2,7 @@
 
 ## 1.25.0.0
 
+* Export `mapProposals`
 * Add `Eq` and `Show` instances for `TxInfoResult ConwayEra`
 * Add `NFData` for `TransitionConfig ConwayEra`
 * Add `InjectRuleFailure "LEDGERS" ConwayLedgersPredFailure era` constraint to `alonzoToConwayBbodyPredFailure`

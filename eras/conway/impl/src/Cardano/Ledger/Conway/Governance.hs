@@ -61,6 +61,7 @@ module Cardano.Ledger.Conway.Governance (
   Proposals,
   mkProposals,
   unsafeMkProposals,
+  mapProposals,
   GovPurposeId (..),
   PRoot (..),
   PEdges (..),

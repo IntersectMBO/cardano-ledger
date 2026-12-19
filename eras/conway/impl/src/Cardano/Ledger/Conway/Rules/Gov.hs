@@ -610,19 +610,16 @@ conwayGovTransition = do
   let
     !updatedProposalStates =
       let addVoterVote ps (voter, vote, gas) = proposalsAddVote voter vote (gasId gas) ps
-       in cleanupProposalVotes $ F.foldl' addVoterVote proposals knownVotesWithCast
+       in cleanupProposalsDRepVotes $ F.foldl' addVoterVote proposals knownVotesWithCast
     unregisteredDReps =
       let collectRemovals drepCreds = \case
             UnRegDRepTxCert drepCred _ -> Set.insert drepCred drepCreds
             _ -> drepCreds
        in F.foldl' collectRemovals mempty gsCertificates
-    cleanupProposalVotes
+    cleanupProposalsDRepVotes
       -- optimization: avoid iterating over proposals when there is nothing to cleanup
       | Set.null unregisteredDReps = id
-      | otherwise =
-          let cleanupVoters gas =
-                gas & gasDRepVotesL %~ (`Map.withoutKeys` unregisteredDReps)
-           in mapProposals cleanupVoters
+      | otherwise = mapProposals (gasDRepVotesL %~ (`Map.withoutKeys` unregisteredDReps))
 
   -- Report the event
   tellEvent $ injectEvent $ GovNewProposals txid updatedProposalStates

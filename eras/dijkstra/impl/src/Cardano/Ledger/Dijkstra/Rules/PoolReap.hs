@@ -14,10 +14,16 @@ module Cardano.Ledger.Dijkstra.Rules.PoolReap (
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Coin (Coin, CompactForm)
 import Cardano.Ledger.Compactible (fromCompact)
+import Cardano.Ledger.Conway.Governance (
+  ConwayEraGov,
+  gasStakePoolVotesL,
+  mapProposals,
+  proposalsGovStateL,
+ )
 import Cardano.Ledger.Credential (Credential)
 import Cardano.Ledger.Dijkstra.Core
 import Cardano.Ledger.Dijkstra.Era (DijkstraEra, POOLREAP)
-import Cardano.Ledger.Shelley.LedgerState (utxosDepositedL)
+import Cardano.Ledger.Shelley.LedgerState (utxosDepositedL, utxosGovStateL)
 import Cardano.Ledger.Shelley.Rules (
   ShelleyPoolreapEvent (..),
   ShelleyPoolreapState (..),
@@ -58,7 +64,7 @@ type instance EraRuleEvent "POOLREAP" DijkstraEra = ShelleyPoolreapEvent Dijkstr
 instance
   ( Default (ShelleyPoolreapState era)
   , EraPParams era
-  , EraGov era
+  , ConwayEraGov era
   , EraCertState era
   ) =>
   STS (POOLREAP era)
@@ -74,7 +80,8 @@ instance
   renderAssertionViolation = renderPoolReapViolation
   assertions = poolReapAssertions
 
-poolReapTransition :: forall era. EraCertState era => TransitionRule (POOLREAP era)
+poolReapTransition ::
+  forall era. (ConwayEraGov era, EraCertState era) => TransitionRule (POOLREAP era)
 poolReapTransition = do
   TRC (_, PoolreapState utxoState chainAccountState certState, currentEpochNo) <- judgmentContext
 
@@ -164,6 +171,11 @@ poolReapTransition = do
           (\credential _ -> isAccountRegistered credential $ certState ^. certDStateL . accountsL)
           rewardAccountsWithPool
 
+  let
+    cleanupProposalsStakePoolVotes
+      -- optimization: avoid iterating over proposals when there is nothing to cleanup
+      | Set.null retiringPoolIds = id
+      | otherwise = mapProposals (gasStakePoolVotesL %~ (`Map.withoutKeys` retiringPoolIds))
   tellEvent $
     RetiredPools
       { refundPools
@@ -172,7 +184,10 @@ poolReapTransition = do
       }
   pure $
     PoolreapState
-      (utxoState & utxosDepositedL %~ (<-> (fromCompact $ unclaimedDepositsTotal <> refundsTotal)))
+      ( utxoState
+          & utxosDepositedL %~ (<-> (fromCompact $ unclaimedDepositsTotal <> refundsTotal))
+          & utxosGovStateL . proposalsGovStateL %~ cleanupProposalsStakePoolVotes
+      )
       (chainAccountState & casTreasuryL %~ (<+> fromCompact unclaimedDepositsTotal))
       ( certState
           & certDStateL . accountsL

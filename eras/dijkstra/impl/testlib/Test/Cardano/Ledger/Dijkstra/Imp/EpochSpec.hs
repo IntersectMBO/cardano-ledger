@@ -10,7 +10,15 @@ import Cardano.Crypto.Leios (unproveLeiosVerificationKey)
 import Cardano.Ledger.BaseTypes
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Compactible (Compactible (..))
-import Cardano.Ledger.Conway.Governance (GovAction (..))
+import Cardano.Ledger.Conway.Governance (
+  GovAction (..),
+  GovActionId,
+  GovActionState (..),
+  RatifyEnv (..),
+  Vote (..),
+  Voter (..),
+  VotingStakePoolDistr (..),
+ )
 import Cardano.Ledger.Conway.PParams (
   dvtMotionNoConfidenceL,
   pvtMotionNoConfidenceL,
@@ -143,8 +151,83 @@ spec = describe "EPOCH" $ do
       for_ [reRegistering, untouched] $ \pps ->
         Map.member (sppId pps) (psFutureStakePoolParams ps) `shouldBe` False
 
+  describe "Stake pools that retire" $ do
+    it "lose their votes on all proposals at the epoch boundary they retire at" $ do
+      retiringSoon <- registerFreshPool
+      retiringLater <- registerFreshPool
+      staying <- registerFreshPool
+      drep <- KeyHashObj <$> registerDRep
+      govActionIds <- replicateM 2 (submitGovAction InfoAction)
+      for_ govActionIds $ \govActionId -> do
+        submitYesVote_ (StakePoolVoter (sppId retiringSoon)) govActionId
+        submitVote_ VoteNo (StakePoolVoter (sppId retiringLater)) govActionId
+        submitVote_ Abstain (StakePoolVoter (sppId staying)) govActionId
+        submitYesVote_ (DRepVoter drep) govActionId
+      retirePool (sppId retiringSoon) (EpochInterval 1)
+      retirePool (sppId retiringLater) (EpochInterval 2)
+      for_ govActionIds $ \govActionId ->
+        expectStakePoolVotes govActionId $
+          Map.fromList
+            [ (sppId retiringSoon, VoteYes)
+            , (sppId retiringLater, VoteNo)
+            , (sppId staying, Abstain)
+            ]
+      passEpoch
+      expectRetired (sppId retiringSoon)
+      for_ govActionIds $ \govActionId -> do
+        expectStakePoolVotes govActionId $
+          Map.fromList [(sppId retiringLater, VoteNo), (sppId staying, Abstain)]
+        gasDRepVotes <$> getGovActionState govActionId `shouldReturn` Map.singleton drep VoteYes
+      passEpoch
+      expectRetired (sppId retiringLater)
+      for_ govActionIds $ \govActionId -> do
+        expectStakePoolVotes govActionId $ Map.singleton (sppId staying) Abstain
+        gasDRepVotes <$> getGovActionState govActionId `shouldReturn` Map.singleton drep VoteYes
+
+    it "keep their votes if they re-register before the epoch they were to retire at" $ do
+      pps <- registerFreshPool
+      govActionId <- submitGovAction InfoAction
+      submitYesVote_ (StakePoolVoter (sppId pps)) govActionId
+      retirePool (sppId pps) (EpochInterval 2)
+      passEpoch
+      newPps <- changeParams pps
+      submitTx_ $ regPoolTx newPps
+      passNEpochs 2
+      expectActiveParams newPps
+      expectStakePoolVotes govActionId $ Map.singleton (sppId pps) VoteYes
+
+    it "do not get their votes back when they register again" $ do
+      pps <- registerFreshPool
+      delegator <- delegateBillion (sppId pps)
+      passEpoch
+      govActionId <- submitGovAction InfoAction
+      submitYesVote_ (StakePoolVoter (sppId pps)) govActionId
+      calculatePoolAcceptedRatio govActionId >>= (`shouldSatisfy` (> 0))
+      retirePool (sppId pps) (EpochInterval 1)
+      passEpoch
+      expectRetired (sppId pps)
+      expectStakePoolVotes govActionId mempty
+      -- Register the same stake pool again and give it back its stake, so that it is in the
+      -- voting stake distribution again: a vote left over from before it retired would count.
+      submitTx_ $ regPoolTx pps
+      delegateStake delegator (sppId pps)
+      passEpoch
+      votingStake <- vspdIndividualStake . reVotingStakePoolDistr <$> getRatifyEnv
+      Map.member (sppId pps) votingStake `shouldBe` True
+      expectStakePoolVotes govActionId mempty
+      calculatePoolAcceptedRatio govActionId `shouldReturn` 0
+      submitVote_ VoteNo (StakePoolVoter (sppId pps)) govActionId
+      expectStakePoolVotes govActionId $ Map.singleton (sppId pps) VoteNo
+
+-- | The stake pool votes that a proposal has.
+expectStakePoolVotes ::
+  (HasCallStack, DijkstraEraImp era) =>
+  GovActionId -> Map.Map (KeyHash StakePool) Vote -> ImpTestM era ()
+expectStakePoolVotes govActionId votes =
+  gasStakePoolVotes <$> getGovActionState govActionId `shouldReturn` votes
+
 -- | Registers a fresh stake pool that has a BLS key.
-registerFreshPool :: DijkstraEraImp era => ImpTestM era (StakePoolParams era)
+registerFreshPool :: (HasCallStack, DijkstraEraImp era) => ImpTestM era (StakePoolParams era)
 registerFreshPool = do
   blsKey <- freshBlsKey
   pps <- (\pps -> pps {sppBlsKey = SJust blsKey}) <$> freshStakePool
@@ -205,7 +288,7 @@ poolDeposit :: DijkstraEraImp era => KeyHash StakePool -> ImpTestM era Coin
 poolDeposit poolId =
   fromCompact . spsDeposit <$> (expectJust . Map.lookup poolId . psStakePools =<< getPState)
 
-expectActiveParams :: DijkstraEraImp era => StakePoolParams era -> ImpTestM era ()
+expectActiveParams :: (HasCallStack, DijkstraEraImp era) => StakePoolParams era -> ImpTestM era ()
 expectActiveParams spp = do
   sps <- expectJust . Map.lookup (sppId spp) . psStakePools =<< getPState
   let activeParams =
@@ -216,7 +299,7 @@ expectActiveParams spp = do
 
 -- | The mark snapshot has the given parameters for the stake pool, both in its stake pool
 -- snapshot and in its stake distribution.
-expectMarkParams :: StakePoolParams era -> ImpTestM era ()
+expectMarkParams :: HasCallStack => StakePoolParams era -> ImpTestM era ()
 expectMarkParams pps = do
   let bksKey' = unproveLeiosVerificationKey . bksKey
   spss <- expectJust =<< lookupMarkStakePoolSnapShot (sppId pps)
@@ -233,14 +316,15 @@ expectMarkParams pps = do
 
 -- | The mark snapshot has the given owners for the stake pool, which only counts those that
 -- delegate to it, and the stake that they delegate.
-expectMarkOwners :: KeyHash StakePool -> Set.Set (KeyHash Staking) -> Coin -> ImpTestM era ()
+expectMarkOwners ::
+  HasCallStack => KeyHash StakePool -> Set.Set (KeyHash Staking) -> Coin -> ImpTestM era ()
 expectMarkOwners poolId owners ownersStake = do
   spss <- expectJust =<< lookupMarkStakePoolSnapShot poolId
   spssSelfDelegatedOwners spss `shouldBe` owners
   spssSelfDelegatedOwnersStake spss `shouldBe` ownersStake
 
 -- | The stake pool is neither registered, nor has future parameters, nor is retiring.
-expectRetired :: DijkstraEraImp era => KeyHash StakePool -> ImpTestM era ()
+expectRetired :: (HasCallStack, DijkstraEraImp era) => KeyHash StakePool -> ImpTestM era ()
 expectRetired poolId = do
   ps <- getPState
   Map.member poolId (psStakePools ps) `shouldBe` False
@@ -248,7 +332,7 @@ expectRetired poolId = do
   Map.member poolId (psRetiring ps) `shouldBe` False
 
 -- | Exactly one stake pool uses the VRF key hash and the BLS key of these parameters.
-expectKeysInUse :: DijkstraEraImp era => StakePoolParams era -> ImpTestM era ()
+expectKeysInUse :: (HasCallStack, DijkstraEraImp era) => StakePoolParams era -> ImpTestM era ()
 expectKeysInUse pps = do
   ps <- getPState
   unNonZero <$> Map.lookup (sppVrf pps) (psVRFKeyHashes ps) `shouldBe` Just 1
@@ -256,7 +340,7 @@ expectKeysInUse pps = do
     Set.member (hashBlsKey blsKey) (psBlsKeyHashes ps) `shouldBe` True
 
 -- | No stake pool uses the VRF key hash or the BLS key of these parameters any more.
-expectKeysReleased :: DijkstraEraImp era => StakePoolParams era -> ImpTestM era ()
+expectKeysReleased :: (HasCallStack, DijkstraEraImp era) => StakePoolParams era -> ImpTestM era ()
 expectKeysReleased pps = do
   ps <- getPState
   Map.member (sppVrf pps) (psVRFKeyHashes ps) `shouldBe` False
