@@ -1,8 +1,9 @@
 # Version history for `small-steps`
 
-## 1.2.0.1
+## 1.3.0.0
 
-*
+* Change from `[PredicateFailure s]` to `Seq (PredicateFailure s)` for `STSInterpreter`, `RuleInterpreter`, `applySTSOpts` and `applySTSIndifferently`
+* Report predicate failures in the order the rules emit them, instead of inverted
 
 ## 1.2.0.0
 
