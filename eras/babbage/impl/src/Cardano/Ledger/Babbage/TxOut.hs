@@ -53,16 +53,16 @@ import Cardano.Ledger.Address (
  )
 import Cardano.Ledger.Alonzo (AlonzoEra)
 import Cardano.Ledger.Alonzo.Core
-import Cardano.Ledger.Alonzo.TxBody (
+import qualified Cardano.Ledger.Alonzo.TxBody as Alonzo
+import Cardano.Ledger.Alonzo.TxOut (
   Addr28Extra,
   DataHash32,
   decodeAddress28,
   decodeDataHash32,
   encodeAddress28,
   encodeDataHash32,
-  getAdaOnly,
+  getAdaOnlyCompact,
  )
-import qualified Cardano.Ledger.Alonzo.TxBody as Alonzo
 import Cardano.Ledger.Babbage.Era (BabbageEra)
 import Cardano.Ledger.Babbage.PParams (
   BabbageEraPParams (..),
@@ -443,13 +443,13 @@ pattern BabbageTxOut addr vl datum refScript <-
   (viewTxOut -> (addr, vl, datum, refScript))
   where
     BabbageTxOut addr vl datum refScript = mkTxOut addr (compactAddr addr) vl datum refScript
+{-# INLINE BabbageTxOut #-}
 
 {-# COMPLETE BabbageTxOut #-}
 
 -- | Helper function for constructing a BabbageTxOut. Both compacted and uncompacted
 -- address should be the exact same address in different forms.
 mkTxOut ::
-  forall era.
   (Val (Value era), HasCallStack) =>
   Addr ->
   CompactAddr ->
@@ -457,36 +457,13 @@ mkTxOut ::
   Datum era ->
   StrictMaybe (Script era) ->
   BabbageTxOut era
-mkTxOut addr _cAddr vl NoDatum SNothing
-  | Just adaCompact <- getAdaOnly (Proxy @era) vl
-  , Addr network paymentCred stakeRef <- addr
-  , StakeRefBase stakeCred <- stakeRef =
-      let
-        addr28Extra = encodeAddress28 network paymentCred
-       in
-        TxOut_AddrHash28_AdaOnly stakeCred addr28Extra adaCompact
-mkTxOut addr _cAddr vl (DatumHash dh) SNothing
-  | Just adaCompact <- getAdaOnly (Proxy @era) vl
-  , Addr network paymentCred stakeRef <- addr
-  , StakeRefBase stakeCred <- stakeRef =
-      let
-        addr28Extra = encodeAddress28 network paymentCred
-        dataHash32 = encodeDataHash32 dh
-       in
-        TxOut_AddrHash28_AdaOnly_DataHash32 stakeCred addr28Extra adaCompact dataHash32
-mkTxOut _addr cAddr vl d rs =
-  let cVal = fromMaybe (error ("Illegal Value in TxOut: " ++ show vl)) $ toCompact vl
-   in case rs of
-        SNothing -> case d of
-          NoDatum -> TxOutCompact' cAddr cVal
-          DatumHash dh -> TxOutCompactDH' cAddr cVal dh
-          Datum binaryData -> TxOutCompactDatum cAddr cVal binaryData
-        SJust rs' -> TxOutCompactRefScript cAddr cVal d rs'
-{-# INLINEABLE mkTxOut #-}
+mkTxOut addr cAddr vl = mkTxOutCompact addr cAddr cvl
+  where
+    cvl = fromMaybe (error ("Illegal Value in TxOut: " ++ show vl)) $ toCompact vl
+{-# INLINE mkTxOut #-}
 
--- TODO: Implement mkTxOut in terms of mkTxOutCompact, it will avoid unnecessary
--- MultiAsset serilization/deserialization
 mkTxOutCompact ::
+  forall era.
   Val (Value era) =>
   Addr ->
   CompactAddr ->
@@ -494,7 +471,30 @@ mkTxOutCompact ::
   Datum era ->
   StrictMaybe (Script era) ->
   BabbageTxOut era
-mkTxOutCompact addr cAddr cVal = mkTxOut addr cAddr (fromCompact cVal)
+mkTxOutCompact addr _cAddr cvl NoDatum SNothing
+  | Just adaCompact <- getAdaOnlyCompact (Proxy @era) cvl
+  , Addr network paymentCred stakeRef <- addr
+  , StakeRefBase stakeCred <- stakeRef =
+      let
+        addr28Extra = encodeAddress28 network paymentCred
+       in
+        TxOut_AddrHash28_AdaOnly stakeCred addr28Extra adaCompact
+mkTxOutCompact addr _cAddr cvl (DatumHash dh) SNothing
+  | Just adaCompact <- getAdaOnlyCompact (Proxy @era) cvl
+  , Addr network paymentCred stakeRef <- addr
+  , StakeRefBase stakeCred <- stakeRef =
+      let
+        addr28Extra = encodeAddress28 network paymentCred
+        dataHash32 = encodeDataHash32 dh
+       in
+        TxOut_AddrHash28_AdaOnly_DataHash32 stakeCred addr28Extra adaCompact dataHash32
+mkTxOutCompact _addr cAddr cvl d rs =
+  case rs of
+    SNothing -> case d of
+      NoDatum -> TxOutCompact' cAddr cvl
+      DatumHash dh -> TxOutCompactDH' cAddr cvl dh
+      Datum binaryData -> TxOutCompactDatum cAddr cvl binaryData
+    SJust rs' -> TxOutCompactRefScript cAddr cvl d rs'
 {-# INLINE mkTxOutCompact #-}
 
 pattern TxOutCompact ::
@@ -507,8 +507,9 @@ pattern TxOutCompact addr vl <-
   where
     TxOutCompact cAddr cVal
       | isAdaOnlyCompact cVal =
-          mkTxOut (decompactAddr cAddr) cAddr (fromCompact cVal) NoDatum SNothing
+          mkTxOutCompact (decompactAddr cAddr) cAddr cVal NoDatum SNothing
       | otherwise = TxOutCompact' cAddr cVal
+{-# INLINE TxOutCompact #-}
 
 pattern TxOutCompactDH ::
   (Era era, Val (Value era), Compactible (Value era), HasCallStack) =>
@@ -521,8 +522,9 @@ pattern TxOutCompactDH addr vl dh <-
   where
     TxOutCompactDH cAddr cVal dh
       | isAdaOnlyCompact cVal =
-          mkTxOut (decompactAddr cAddr) cAddr (fromCompact cVal) (DatumHash dh) SNothing
+          mkTxOutCompact (decompactAddr cAddr) cAddr cVal (DatumHash dh) SNothing
       | otherwise = TxOutCompactDH' cAddr cVal dh
+{-# INLINE TxOutCompactDH #-}
 
 {-# COMPLETE TxOutCompact, TxOutCompactDH #-}
 
