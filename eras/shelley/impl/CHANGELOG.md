@@ -1,8 +1,12 @@
 # Version history for `cardano-ledger-shelley`
 
-## 1.21.0.1
+## 1.21.1.0
 
-*
+### `testlib`
+
+* Add `shelleyToConwaySpec` to `Test.Cardano.Ledger.Shelley.Imp`
+* Add `retirePool` to `Test.Cardano.Ledger.Shelley.ImpTest`
+* Add reusable `EPOCH` stake pool test helpers (shared with the Conway and Dijkstra testlibs) to `Test.Cardano.Ledger.Shelley.Imp.EpochSpec`: `registerFreshPool`, `changeStakePoolParams`, `delegateStakeOf`, `registerPoolTx`, `unRegisterAccount`, `setupReRegisterAndRetireScenario`, `expectActiveParams`, `expectRetired`, `getMarkStakePoolSnapShot`
 
 ## 1.21.0.0
 

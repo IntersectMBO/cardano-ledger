@@ -1,6 +1,6 @@
 cabal-version: 3.0
 name: cardano-ledger-alonzo
-version: 1.19.0.0
+version: 1.19.1.0
 license: Apache-2.0
 maintainer: operations@iohk.io
 author: IOHK
@@ -223,7 +223,7 @@ library testlib
     cardano-ledger-binary:{cardano-ledger-binary, testlib},
     cardano-ledger-core:{cardano-ledger-core, testlib},
     cardano-ledger-mary:{cardano-ledger-mary, testlib},
-    cardano-ledger-shelley:{cardano-ledger-shelley, testlib},
+    cardano-ledger-shelley:{cardano-ledger-shelley, testlib} >=1.21.1,
     cardano-slotting,
     cardano-strict-containers,
     cborg,

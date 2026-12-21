@@ -1,8 +1,11 @@
 # Version history for `cardano-ledger-conway`
 
-## 1.25.0.1
+## 1.25.1.0
 
-*
+### `testlib`
+
+* Export `shelleyToConwaySpec`
+* Add reusable `EPOCH` stake pool test helpers (shared with the Dijkstra testlib) to `Test.Cardano.Ledger.Conway.Imp.EpochSpec`: `setupReRegisteredPoolNoConfidenceScenario`, `setupRetiredVoterScenario`, `expectStakePoolVotes`
 
 ## 1.25.0.0
 

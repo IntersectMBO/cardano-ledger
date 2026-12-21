@@ -1,8 +1,10 @@
 # Version history for `cardano-ledger-allegra`
 
-## 1.11.0.1
+## 1.11.1.0
 
-*
+### `testlib`
+
+* Export `shelleyToConwaySpec`
 
 ## 1.11.0.0
 

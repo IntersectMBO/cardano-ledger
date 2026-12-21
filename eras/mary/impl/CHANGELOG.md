@@ -1,8 +1,10 @@
 # Version history for `cardano-ledger-mary`
 
-## 1.12.0.1
+## 1.12.1.0
 
-*
+### `testlib`
+
+* Export `shelleyToConwaySpec`
 
 ## 1.12.0.0
 
