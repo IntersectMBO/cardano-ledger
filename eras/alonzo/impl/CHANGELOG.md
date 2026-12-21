@@ -34,6 +34,12 @@
 * Add `AlonzoBlockBodyLimits`, `abblTxsSize`, `abblExUnits`
 * Reject duplicate keys in the map encoding of `Redeemers`, starting with protocol version 12
 
+### `cddl`
+
+* Rename `exUnitsRule` to `alonzoExUnitsRule`
+* Change `boundedBytesRule` to take a `Proxy era` argument, with an `Era era` constraint
+* Add `HuddleRule "value_pair"` instance
+
 ### `testlib`
 
 * Add `impSlotToPOSIXTime`
@@ -42,6 +48,7 @@
 * Add `ToExpr` instance for `UpgradeAlonzoPParams`, `AlonzoExtraConfig` and `AlonzoGenesis`
 * Add `EraSpec` instance for `AlonzoEra` into new `Test.Cardano.Ledger.Alonzo.Spec` module
 * Add `nonUnitReturnValueNoDatum` Plutus script to `plutusTestScripts`
+* Change the `DecCBOR` instance for `AlonzoTxWitsRaw` to reject an empty bootstrap witness set starting with protocol version 12, like the `Annotator` decoder
 * Add `mkTestLedgerTxInfoWithScripts`
 * Restrict `mkTestLedgerTxInfo` to `TopTx` transactions
 * Add `Arbitrary` instance for `MempoolTx AlonzoEra`

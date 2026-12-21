@@ -11,6 +11,12 @@
 * Move `EncCBOR`, `ToCBOR` and annotator `DecCBOR` instances from `Tx l AllegraEra` to `MempoolTx AllegraEra`
 * Generalize the `wireSizeTxF` re-export and remove the `binaryUpgradeTx` re-export from `Cardano.Ledger.Allegra.Core`
 
+### `cddl`
+
+* Rename `auxiliaryDataArrayRule` to `allegraAuxiliaryDataArrayRule`
+* Change the constraint on `allegraMetadatumRule` from `Era era` to `HuddleRule "metadatum" era`
+* Add the `assoc_map` generic rule, with a `HuddleRule1 "assoc_map"` instance
+
 ### `testlib`
 
 * Add `EraSpec` instance for `AllegraEra` into new `Test.Cardano.Ledger.Allegra.Spec` module

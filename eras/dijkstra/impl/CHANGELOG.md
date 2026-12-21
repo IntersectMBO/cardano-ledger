@@ -2,7 +2,9 @@
 
 ## 0.6.0.1
 
-*
+* Add `HuddleRule "gov_action_id"` and `HuddleRule "redeemer_value"` instances
+* Add the `nonempty_omap` generic rule, with `nonemptyOMap` and a `HuddleRule2 "nonempty_omap"` instance
+* Add the `eb_references` rule, a `nonempty_omap` from transaction hash to transaction size
 
 ## 0.6.0.0
 
