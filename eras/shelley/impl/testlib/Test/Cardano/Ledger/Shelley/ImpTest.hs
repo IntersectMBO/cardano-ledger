@@ -127,6 +127,7 @@ module Test.Cardano.Ledger.Shelley.ImpTest (
   registerPoolWithAccountAddress,
   registerPoolWithParams,
   registerAndRetirePoolToMakeReward,
+  retirePool,
   getBalance,
   lookupBalance,
   getAccountBalance,
@@ -2529,13 +2530,19 @@ registerAndRetirePoolToMakeReward stakingCred = do
   poolId <- freshKeyHash
   registerPoolWithAccountAddress poolId =<< getAccountAddressFor stakingCred
   passEpoch
-  curEpochNo <- getsNES nesELL
   let poolLifetime = 2
-      poolExpiry = addEpochInterval curEpochNo $ EpochInterval poolLifetime
-  submitTxAnn_ "Retiring the temporary stake pool" $
-    mkBasicTx mkBasicTxBody
-      & bodyTxL . certsTxBodyL .~ SSeq.singleton (RetirePoolTxCert poolId poolExpiry)
+  retirePool poolId $ EpochInterval poolLifetime
   passNEpochs $ fromIntegral poolLifetime
+
+-- | Schedules a stake pool to retire the given number of epochs from now.
+retirePool ::
+  (HasCallStack, ShelleyEraImp era) => KeyHash StakePool -> EpochInterval -> ImpTestM era ()
+retirePool poolId retirementInterval = do
+  currentEpochNo <- getsNES nesELL
+  let retirementEpochNo = addEpochInterval currentEpochNo retirementInterval
+  submitTxAnn_ "Retiring a stake pool" $
+    mkBasicTx mkBasicTxBody
+      & bodyTxL . certsTxBodyL .~ SSeq.singleton (RetirePoolTxCert poolId retirementEpochNo)
 
 -- | Compose given function with the configured fixup
 withCustomFixup ::

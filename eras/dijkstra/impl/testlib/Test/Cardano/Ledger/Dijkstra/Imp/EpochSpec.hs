@@ -272,15 +272,6 @@ regPoolTx pps =
   mkBasicTx mkBasicTxBody
     & bodyTxL . certsTxBodyL .~ SSeq.singleton (RegPoolTxCert pps)
 
--- | Schedules a stake pool to retire the given number of epochs from now.
-retirePool :: DijkstraEraImp era => KeyHash StakePool -> EpochInterval -> ImpTestM era ()
-retirePool poolId retirementInterval = do
-  curEpochNo <- getsNES nesELL
-  submitTx_ $
-    mkBasicTx mkBasicTxBody
-      & bodyTxL . certsTxBodyL
-        .~ SSeq.singleton (RetirePoolTxCert poolId (addEpochInterval curEpochNo retirementInterval))
-
 blsKeyOf :: StakePoolParams era -> ImpTestM era BlsKey
 blsKeyOf = expectJust . strictMaybeToMaybe . sppBlsKey
 

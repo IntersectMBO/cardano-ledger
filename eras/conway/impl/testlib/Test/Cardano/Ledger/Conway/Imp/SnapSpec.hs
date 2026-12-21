@@ -20,7 +20,7 @@ module Test.Cardano.Ledger.Conway.Imp.SnapSpec (
   setupRetiredPoolInLeaderDistr,
 ) where
 
-import Cardano.Ledger.BaseTypes (EpochInterval (..), addEpochInterval)
+import Cardano.Ledger.BaseTypes (EpochInterval (..))
 import Cardano.Ledger.Coin
 import Cardano.Ledger.Compactible (fromCompact)
 import Cardano.Ledger.Conway.Core
@@ -30,7 +30,6 @@ import Cardano.Ledger.Credential (Credential)
 import Cardano.Ledger.Shelley.LedgerState
 import Cardano.Ledger.Val ((<->))
 import qualified Data.Map.Strict as Map
-import qualified Data.Sequence.Strict as SSeq
 import Lens.Micro ((&), (.~))
 import Test.Cardano.Ledger.Conway.ImpTest
 import Test.Cardano.Ledger.Imp.Common
@@ -122,11 +121,7 @@ setupCombinedScenario = do
   poolToRetire <- freshKeyHash
   registerPoolWithAccountAddress poolToRetire returnAddr
   passEpoch
-  curEpochNo <- getsNES nesELL
-  submitTxAnn_ "Retire the temporary pool" $
-    mkBasicTx mkBasicTxBody
-      & bodyTxL . certsTxBodyL
-        .~ SSeq.singleton (RetirePoolTxCert poolToRetire (addEpochInterval curEpochNo (EpochInterval 2)))
+  retirePool poolToRetire $ EpochInterval 2
   modifyPParams $ \pp -> pp & ppGovActionLifetimeL .~ EpochInterval 30
   govActionId <- submitTreasuryWithdrawals [(returnAddr, Coin 1_000_000)]
   submitYesVote_ (DRepVoter drep) govActionId
@@ -151,11 +146,7 @@ setupRetiredPoolInLeaderDistr = do
   (pool, _, _) <- setupDelegatorAndPool
   passNEpochs 3
   isPoolInLeaderDistr pool `shouldReturn` True
-  curEpochNo <- getsNES nesELL
-  submitTxAnn_ "Retire the pool" $
-    mkBasicTx mkBasicTxBody
-      & bodyTxL . certsTxBodyL
-        .~ SSeq.singleton (RetirePoolTxCert pool (addEpochInterval curEpochNo (EpochInterval 1)))
+  retirePool pool $ EpochInterval 1
   passEpoch
   isPoolInLeaderDistr pool `shouldReturn` True
   pure pool
