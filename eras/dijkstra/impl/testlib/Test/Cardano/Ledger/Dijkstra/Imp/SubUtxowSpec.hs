@@ -40,6 +40,7 @@ import Cardano.Ledger.Plutus (
 import Cardano.Ledger.Plutus.Language (asSLanguage)
 import Cardano.Ledger.Shelley.Scripts (pattern RequireAllOf)
 import Cardano.Ledger.State (StakePoolParams (..))
+import Control.Monad.State (gets)
 import qualified Data.List.NonEmpty as NE
 import qualified Data.Map.Strict as Map
 import qualified Data.OMap.Strict as OMap
@@ -112,11 +113,11 @@ spec = describe "SUBUTXOW" $ do
           )
 
   describe "SubScriptWitnessNotValidatingUTXOW" $ do
-    let failingScriptFails mkSubTx = do
+    let subFailure scriptHash =
+          injectFailure . SubScriptWitnessNotValidatingUTXOW @era $ NES.singleton scriptHash
+        failingScriptFails mkSubTx = do
           (subTx, scriptHash) <- mkSubTx
-          submitFailingTx
-            (mkTopTxWithSubTxs [subTx])
-            [injectFailure . SubScriptWitnessNotValidatingUTXOW @era $ NES.singleton scriptHash]
+          submitFailingTx (mkTopTxWithSubTxs [subTx]) [subFailure scriptHash]
 
     forM_ (failingNativeScriptPurposes @era) $ \(purposeName, mkSubTx) ->
       it purposeName $ failingScriptFails mkSubTx
@@ -126,6 +127,41 @@ spec = describe "SUBUTXOW" $ do
         scriptHash <- unsatisfiableTimeLock
         AnyLevelTx subTx <- mkTokenMintingTx scriptHash
         pure (subTx, scriptHash)
+
+    it "comes before SubMissingTxMetadata" $ do
+      (scriptHash, bound) <- expiringBy 1000
+      auxData <- arbitrary @(TxAuxData era)
+      let auxDataHash = hashTxAuxData auxData
+          subTx =
+            guardedUntil scriptHash (bound + 1)
+              & bodyTxL . auxDataHashTxBodyL .~ SJust auxDataHash
+      submitFailingTx
+        (mkTopTxWithSubTxs [subTx])
+        [subFailure scriptHash, injectFailure $ SubMissingTxMetadata @era auxDataHash]
+
+    describe "A script needed by the top-level transaction and its sub-transactions" $ do
+      it "is checked against each transaction's own validity interval" $ do
+        (scriptHash, bound) <- expiringBy 1000
+        let passing = guardedUntil scriptHash bound
+            failing = guardedUntil scriptHash (bound + 1)
+        tx <- mkTopTxWithDistinctSubTxs [passing, failing, passing, failing]
+        submitFailingTx
+          ( tx
+              & bodyTxL . guardsTxBodyL .~ [ScriptHashObj scriptHash]
+              & bodyTxL . vldtTxBodyL .~ ValidityInterval SNothing (SJust (bound + 1))
+          )
+          [ subFailure scriptHash
+          , subFailure scriptHash
+          , injectFailure $ Conway.ScriptWitnessNotValidatingUTXOW $ NES.singleton scriptHash
+          ]
+
+      it "passes at the top level while failing in a sub-transaction" $ do
+        (scriptHash, bound) <- expiringBy 1000
+        let tx =
+              mkTopTxWithSubTxs [guardedUntil scriptHash (bound + 1)]
+                & bodyTxL . guardsTxBodyL .~ [ScriptHashObj scriptHash]
+                & bodyTxL . vldtTxBodyL .~ ValidityInterval SNothing (SJust bound)
+        submitFailingTx tx [subFailure scriptHash]
 
   it "SubMissingTxMetadata" $ do
     auxData <- arbitrary @(TxAuxData era)
@@ -601,6 +637,25 @@ failingNativeScriptPurposes =
         pure (voteSubTx VoteYes (DRepVoter (ScriptHashObj scriptHash)) govActionId, scriptHash)
     )
   ]
+
+-- | A native script that passes in a transaction exactly when the transaction's validity
+-- interval ends no later than the returned slot, which is the given number of slots from
+-- now.
+expiringBy :: DijkstraEraImp era => SlotNo -> ImpTestM era (ScriptHash, SlotNo)
+expiringBy slots = do
+  currentSlot <- gets (^. impCurSlotNoG)
+  let bound = currentSlot + slots
+  scriptHash <- impAddNativeScript $ mkTimeExpire bound
+  pure (scriptHash, bound)
+
+-- | A sub-transaction that needs the given script, through its guards, and which validity
+-- interval ends at the given slot.
+guardedUntil :: DijkstraEraImp era => ScriptHash -> SlotNo -> Tx SubTx era
+guardedUntil scriptHash expiry =
+  mkBasicTx $
+    mkBasicTxBody
+      & guardsTxBodyL .~ [ScriptHashObj scriptHash]
+      & vldtTxBodyL .~ ValidityInterval SNothing (SJust expiry)
 
 -- | A time lock that no sub-transaction can satisfy.
 unsatisfiableTimeLock :: DijkstraEraImp era => ImpTestM era ScriptHash

@@ -27,6 +27,8 @@ module Cardano.Ledger.Dijkstra.Tx (
   DijkstraTopTxRaw (..),
   Tx (..),
   DijkstraStAnnTx (..),
+  NativeScriptContext (..),
+  txNativeScriptContext,
   validateDijkstraNativeScript,
   decodeDijkstraTopTxInMempool,
   decodeDijkstraTopTxInBlock,
@@ -36,6 +38,7 @@ module Cardano.Ledger.Dijkstra.Tx (
   dijkstraAllTxIdsTx,
 ) where
 
+import Cardano.Ledger.Allegra.Scripts (ValidityInterval)
 import Cardano.Ledger.Allegra.TxBody (AllegraEraTxBody (..), StrictMaybe)
 import Cardano.Ledger.Alonzo.Plutus.Context (
   CollectError,
@@ -67,6 +70,7 @@ import Cardano.Ledger.Binary (
 import Cardano.Ledger.Binary.Coders (Encode (..), encode, (!>))
 import Cardano.Ledger.Conway.Tx (AlonzoEraTx (..), Tx (..), getConwayMinFeeTx)
 import Cardano.Ledger.Core
+import Cardano.Ledger.Credential (Credential)
 import Cardano.Ledger.Dijkstra.Era (DijkstraEra)
 import Cardano.Ledger.Dijkstra.Scripts (
   DijkstraEraScript,
@@ -100,6 +104,7 @@ import qualified Data.Aeson as Aeson
 import Data.List.NonEmpty (NonEmpty)
 import qualified Data.Map.Strict as Map
 import qualified Data.OMap.Strict as OMap
+import Data.OSet.Strict (OSet)
 import Data.Set (Set)
 import qualified Data.Set as Set
 import Data.Typeable (Typeable)
@@ -509,6 +514,24 @@ instance EncCBOR (MempoolTx DijkstraEra) where
 instance DecCBOR (Annotator (MempoolTx DijkstraEra)) where
   decCBOR = fmap (UnsafeMkMempoolTx . MkDijkstraTx) <$> decodeDijkstraTopTxInMempool
 
+data NativeScriptContext = NativeScriptContext
+  { nscKeyHashes :: !(Set (KeyHash Witness))
+  , nscInterval :: !ValidityInterval
+  , nscGuards :: !(OSet (Credential Guard))
+  }
+  deriving (Eq, Show, Generic)
+
+instance NFData NativeScriptContext
+
+txNativeScriptContext :: (EraTx era, DijkstraEraTxBody era) => Tx l era -> NativeScriptContext
+txNativeScriptContext tx =
+  NativeScriptContext
+    { nscKeyHashes = Set.map witVKeyHash (tx ^. witsTxL . addrTxWitsL)
+    , nscInterval = tx ^. bodyTxL . vldtTxBodyL
+    , nscGuards = tx ^. bodyTxL . guardsTxBodyL
+    }
+{-# INLINEABLE txNativeScriptContext #-}
+
 validateDijkstraNativeScript ::
   ( EraTx era
   , DijkstraEraTxBody era
@@ -517,9 +540,9 @@ validateDijkstraNativeScript ::
   ) =>
   Tx l era -> NativeScript era -> Bool
 validateDijkstraNativeScript tx =
-  evalDijkstraNativeScript vhks (tx ^. bodyTxL . vldtTxBodyL) (tx ^. bodyTxL . guardsTxBodyL)
+  evalDijkstraNativeScript keyHashes interval guards
   where
-    vhks = Set.map witVKeyHash (tx ^. witsTxL . addrTxWitsL)
+    NativeScriptContext keyHashes interval guards = txNativeScriptContext tx
 {-# INLINEABLE validateDijkstraNativeScript #-}
 
 refScriptsSizeDijkstraStAnnTx :: DijkstraStAnnTx TopTx era -> Int

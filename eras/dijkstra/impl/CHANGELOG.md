@@ -2,6 +2,12 @@
 
 ## 0.6.0.0
 
+* Evaluate the native scripts of every sub-transaction in a batch together in `LEDGER`, instead of one sub-transaction at a time in `SUBUTXOW`. A script needed by several sub-transactions is JITed once, and executed in batch on 64 sub-transactions at a time:
+  - Add `Cardano.Ledger.Dijkstra.SubTxNativeScripts` module
+  - Add `NativeScriptContext` and `txNativeScriptContext` to `Cardano.Ledger.Dijkstra.Tx`
+  - Add `sueNativeScriptFailures` field to `SubUtxoEnv`
+  - Add `sleNativeScriptFailures` field to `SubLedgerEnv`
+  - Add the `DijkstraEraScript era` and `NativeScript era ~ DijkstraNativeScript era` constraints to the `STS (LEDGER era)` instance
 * Rename `WithdrawalAmountsInexactInLegacyMode` -> `WithdrawalPositiveNonDrainingAmountsInLegacyMode`
 * Add `nonZeroWithdrawalsThatDoNotDrainAccounts`
 * Allow a top-level withdrawal of zero in legacy mode, whatever the account balance ([CIP-0159](https://github.com/cardano-foundation/CIPs/pull/1367))

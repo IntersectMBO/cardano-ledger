@@ -73,6 +73,11 @@ import Cardano.Ledger.Dijkstra.Rules.SubLedgers
 import Cardano.Ledger.Dijkstra.Rules.SubPool (DijkstraSubPoolPredFailure)
 import Cardano.Ledger.Dijkstra.Rules.Utxo (DijkstraUtxoPredFailure, UtxoEnv (..))
 import Cardano.Ledger.Dijkstra.Rules.Utxow (DijkstraUtxowPredFailure)
+import Cardano.Ledger.Dijkstra.Scripts (DijkstraNativeScript)
+import Cardano.Ledger.Dijkstra.SubTxNativeScripts (
+  evalNativeScriptBatched,
+  subTxNativeScriptFailuresStAnnTx,
+ )
 import Cardano.Ledger.Dijkstra.TxBody
 import Cardano.Ledger.Dijkstra.UTxO (DijkstraEraUTxO (..))
 import Cardano.Ledger.Rules.ValidationMode (Test, runTest)
@@ -330,6 +335,7 @@ instance
   , EraRule "SUBLEDGERS" era ~ SUBLEDGERS era
   , BlockBodyLimits era ~ ConwayBlockBodyLimits era
   , SafeToHash (Tx TopTx era)
+  , NativeScript era ~ DijkstraNativeScript era
   ) =>
   STS (LEDGER era)
   where
@@ -387,6 +393,7 @@ dijkstraLedgerTransition ::
   , InjectRuleFailure "LEDGER" DijkstraLedgerPredFailure era
   , BlockBodyLimits era ~ ConwayBlockBodyLimits era
   , SafeToHash (Tx TopTx era)
+  , NativeScript era ~ DijkstraNativeScript era
   ) =>
   TransitionRule (LEDGER era)
 dijkstraLedgerTransition = do
@@ -419,6 +426,11 @@ dijkstraLedgerTransition = do
             originalUtxo
             originalAccounts
             (tx ^. isPhase2ValidTxL)
+            -- All the native scripts for the subtransactions are evaluated together here,
+            -- so that evaluation can be batched and we can share scripts among subtransactions
+            -- without re-evaluating them - we pass them in to the subtx env, and SUBUTXOW can
+            -- read them from here
+            (subTxNativeScriptFailuresStAnnTx evalNativeScriptBatched stAnnTx)
         , ledgerState
         , subStAnnTxs
         )

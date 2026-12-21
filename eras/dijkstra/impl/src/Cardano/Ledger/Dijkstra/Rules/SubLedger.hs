@@ -76,6 +76,7 @@ import Cardano.Ledger.Rules.ValidationMode (runTest)
 import Cardano.Ledger.Shelley.LedgerState
 import qualified Cardano.Ledger.Shelley.Rules as Shelley
 import Cardano.Ledger.Slot (epochFromSlot)
+import Cardano.Ledger.TxIn (TxId)
 import Control.DeepSeq (NFData)
 import Control.State.Transition.Extended (
   BaseM,
@@ -93,6 +94,10 @@ import Control.State.Transition.Extended (
   trans,
   transitionRules,
  )
+import Data.Map.Strict (Map)
+import qualified Data.Map.Strict as Map
+import Data.Set (Set)
+import qualified Data.Set as Set
 import GHC.Generics (Generic)
 import Lens.Micro
 
@@ -104,6 +109,7 @@ data SubLedgerEnv era = SubLedgerEnv
   , sleOriginalUtxo :: UTxO era
   , sleOriginalAccounts :: Accounts era
   , sleTopTxIsPhase2Valid :: IsPhase2Valid
+  , sleNativeScriptFailures :: Map TxId (Set ScriptHash)
   }
 
 data DijkstraSubLedgerPredFailure era
@@ -247,7 +253,15 @@ dijkstraSubLedgersTransition ::
   TransitionRule (EraRule "SUBLEDGER" era)
 dijkstraSubLedgersTransition = do
   TRC
-    ( SubLedgerEnv slot mbCurEpochNo pp chainAccountState originalUtxo originalAccounts topIsPhase2Valid
+    ( SubLedgerEnv
+        slot
+        mbCurEpochNo
+        pp
+        chainAccountState
+        originalUtxo
+        originalAccounts
+        topIsPhase2Valid
+        subTxNativeScriptFailures
       , LedgerState utxoState certState lastEbAnnouncement
       , stAnnTx
       ) <-
@@ -307,7 +321,16 @@ dijkstraSubLedgersTransition = do
   utxoStateAfterSubUtxow <-
     trans @(EraRule "SUBUTXOW" era) $
       TRC
-        ( SubUtxoEnv slot pp certState originalUtxo topIsPhase2Valid
+        ( SubUtxoEnv
+            slot
+            pp
+            certState
+            originalUtxo
+            topIsPhase2Valid
+            -- FIXME: if a subtx is missing from this map it counts as having no
+            -- failing native scripts - we might want to pair each subtx to its
+            -- own failures so there is no lookup needed
+            (Map.findWithDefault Set.empty (txIdTx tx) subTxNativeScriptFailures)
         , utxoStateBeforeSubUtxow
         , stAnnTx
         )

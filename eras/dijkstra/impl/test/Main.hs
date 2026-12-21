@@ -28,6 +28,7 @@ import qualified Test.Cardano.Ledger.Dijkstra.GenesisSpec as GenesisSpec
 import qualified Test.Cardano.Ledger.Dijkstra.GoldenSpec as GoldenSpec
 import qualified Test.Cardano.Ledger.Dijkstra.Plutus.PlutusSpec as PlutusSpec
 import Test.Cardano.Ledger.Dijkstra.Spec ()
+import qualified Test.Cardano.Ledger.Dijkstra.SubTxNativeScriptsSpec as SubTxNativeScriptsSpec
 import qualified Test.Cardano.Ledger.Dijkstra.TxInfoSpec as DijkstraTxInfoSpec
 import Test.Cardano.Ledger.Era
 
@@ -57,3 +58,4 @@ main =
       DijkstraTxInfoSpec.spec @DijkstraEra
     GoldenBinary.spec @DijkstraEra
     PlutusSpec.spec
+    SubTxNativeScriptsSpec.spec

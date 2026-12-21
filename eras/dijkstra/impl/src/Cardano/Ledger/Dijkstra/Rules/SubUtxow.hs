@@ -232,7 +232,11 @@ dijkstraSubUtxowTransition ::
   ) =>
   TransitionRule (EraRule "SUBUTXOW" era)
 dijkstraSubUtxowTransition = do
-  TRC (env@(SubUtxoEnv _ pp certState originalUtxo topIsPhase2Valid), utxoState, stAnnTx) <-
+  TRC
+    ( env@(SubUtxoEnv _ pp certState originalUtxo topIsPhase2Valid nativeScriptFailures)
+      , utxoState
+      , stAnnTx
+      ) <-
     judgmentContext
   let tx = stAnnTx ^. txStAnnTxG
       txBody = tx ^. bodyTxL
@@ -243,10 +247,9 @@ dijkstraSubUtxowTransition = do
   runTestOnSignal $ Shelley.validateVerifiedWits tx
 
   let scriptsNeeded = scriptsNeededStAnnTx stAnnTx
-      scriptHashesNeeded = scriptsHashesNeededStAnnTx stAnnTx
 
   {- ∀[ s ∈ p1ScriptsNeeded ] validP1Script vKeyHashesProvided txVldt s -}
-  runTest $ Babbage.validateFailedBabbageScripts tx scriptsProvided scriptHashesNeeded
+  runTest $ failureOnNonEmptySet nativeScriptFailures Shelley.ScriptWitnessNotValidatingUTXOW
 
   {- vKeyHashesNeeded ⊆ vKeyHashesProvided -}
   let pState = certState ^. certPStateL
