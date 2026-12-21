@@ -4,7 +4,12 @@
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE TypeOperators #-}
 
-module Test.Cardano.Ledger.Mary.Imp (spec, Allegra.shelleyToBabbageSpec, maryOnlySpec) where
+module Test.Cardano.Ledger.Mary.Imp (
+  spec,
+  Allegra.shelleyToBabbageSpec,
+  Allegra.shelleyToConwaySpec,
+  maryOnlySpec,
+) where
 
 import Cardano.Ledger.Core
 import Cardano.Ledger.Mary

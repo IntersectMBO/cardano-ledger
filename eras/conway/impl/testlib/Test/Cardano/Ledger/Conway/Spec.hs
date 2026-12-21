@@ -31,6 +31,7 @@ instance EraSpec ConwayEra where
   type EraSpecConstraint ConwayEra = ConwayEraTest
 
   eraImpSpec era = do
+    Imp.shelleyToConwaySpec era
     Imp.alonzoToConwaySpec era
     Imp.conwayOnlySpec
     Imp.spec era

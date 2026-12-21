@@ -5,7 +5,7 @@
 {-# LANGUAGE TypeOperators #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
-module Test.Cardano.Ledger.Shelley.Imp (spec, shelleyToBabbageSpec) where
+module Test.Cardano.Ledger.Shelley.Imp (spec, shelleyToBabbageSpec, shelleyToConwaySpec) where
 
 import Cardano.Ledger.Core (EraRule)
 import Cardano.Ledger.Shelley.Rules (RupdEvent)
@@ -52,3 +52,11 @@ shelleyToBabbageSpec ::
 shelleyToBabbageSpec era = withImpInitEachEraVersion era $ do
   describe "ShelleyEra Specific" $
     DELEG.shelleyToBabbageSpec
+
+shelleyToConwaySpec ::
+  ShelleyEraImp era =>
+  proxy era ->
+  Spec
+shelleyToConwaySpec era = withImpInitEachEraVersion era $ do
+  describe "ShelleyEra Specific" $
+    EPOCH.shelleyToConwaySpec

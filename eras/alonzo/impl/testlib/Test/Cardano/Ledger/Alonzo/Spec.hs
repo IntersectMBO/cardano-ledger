@@ -14,6 +14,7 @@ instance EraSpec AlonzoEra where
 
   eraImpSpec era = do
     Imp.shelleyToBabbageSpec era
+    Imp.shelleyToConwaySpec era
     Imp.alonzoToConwaySpec era
     Imp.spec era
     Imp.alonzoOnlySpec
