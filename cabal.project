@@ -27,7 +27,7 @@ source-repository-package
 source-repository-package
   type: git
   location: https://github.com/IntersectMBO/cuddle.git
-  tag: 7c0fb1af1067eb2c14b39149515ae84d14342b13
+  tag: e5625b66e0ed99177e0847c88e7f87b1f1e23980
 
 source-repository-package
   type: git

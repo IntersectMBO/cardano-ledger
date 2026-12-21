@@ -866,18 +866,7 @@ instance Era era => HuddleRule "positive_int64" era where
       ... huddleRule @"max_int64" p
 
 instance Era era => HuddleRule "nonzero_int64" era where
-  huddleRuleNamed pname p =
-    withCBORGen (generator ||! genMismatchingValueByName "nonzero_int64") $
-      pname
-        =.= huddleRule @"negative_int64" p
-        / huddleRule @"positive_int64" p
-    where
-      genInt64 :: MonadGen m => m Integer
-      genInt64 = choose (-9223372036854775808, 9223372036854775807)
-      genNonZero = genInt64 `suchThat` (/= 0)
-      generator = do
-        v <- genNonZero ||! pure 0
-        pure $ SingleTerm $ TInteger v
+  huddleRuleNamed pname p = pname =.= huddleRule @"int64" p `ne` 0
 
 instance HuddleRule "policy_id" ConwayEra where
   huddleRuleNamed pname p = pname =.= huddleRule @"script_hash" p
