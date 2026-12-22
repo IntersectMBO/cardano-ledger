@@ -1,8 +1,8 @@
 # Version history for `cardano-ledger-api`
 
-## 1.16.0.1
+## 1.17.0.0
 
-*
+* Add `toQueryResultBlsKeyState`
 
 ## 1.16.0.0
 

@@ -36,10 +36,6 @@ module Test.Cardano.Ledger.Api.State.Query.Examples (
 
 import Cardano.Base.IP (toIPv4, toIPv6)
 import Cardano.Crypto.Hash (Blake2b_224, hashFromByteStringM, hashSize)
-import Cardano.Crypto.Leios (
-  LeiosVerificationKey,
-  ProvenPossession,
- )
 import Cardano.Ledger.Api.Governance (
   Committee (..),
   Constitution (..),
@@ -62,13 +58,13 @@ import Cardano.Ledger.Api.State.Query (
   MemberStatus (..),
   NextEpochChange (..),
   QueryPoolStateResult (..),
-  QueryResultBlsKeyState (..),
   QueryResultLeiosCommittee (..),
   QueryResultLeiosSeat (..),
   QueryResultPoolDistr,
   QueryResultStakePoolState (..),
   StakeSnapshot (..),
   StakeSnapshots (..),
+  toQueryResultBlsKeyState,
   toQueryResultPoolDistr,
  )
 import Cardano.Ledger.BaseTypes (
@@ -89,6 +85,7 @@ import Cardano.Ledger.Hashes (SafeHash)
 import Cardano.Ledger.Keys (KeyHash (..), KeyRole (..), VRFVerKeyHash (..))
 import Cardano.Ledger.State (
   BlsKey (..),
+  BlsKeyState (..),
   ChainAccountState (..),
   FuturePParams (..),
   IndividualPoolStake (..),
@@ -100,7 +97,6 @@ import Cardano.Ledger.TxIn (TxId (..))
 import Control.Monad.Trans.Fail.String (errorFail)
 import qualified Data.ByteString as BS
 import Data.Default (def)
-import Data.Functor ((<&>))
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromJust)
@@ -280,7 +276,7 @@ querySetSnapshotStakePoolDistrExamples =
                     { individualPoolStake = 3 % 8
                     , individualTotalPoolStake = CompactCoin 5_000_000_000
                     , individualPoolStakeVrf = exampleVrfVerKeyHash
-                    , individualPoolStakeBls = exampleIndividualPoolStakeVerification @era
+                    , individualPoolStakeBls = exampleIndividualPoolStakeBlsKeyState @era
                     }
                 )
               ]
@@ -289,21 +285,22 @@ querySetSnapshotStakePoolDistrExamples =
     ]
 
 -- | 'SNothing' before Dijkstra, where the key is neither encoded nor decoded.
-exampleIndividualPoolStakeBls ::
+exampleIndividualPoolStakeBlsKey ::
   forall era.
   Era era =>
   StrictMaybe BlsKey
-exampleIndividualPoolStakeBls
+exampleIndividualPoolStakeBlsKey
   | eraProtVerHigh @era >= natVersion @12 = SJust exampleBlsKey
   | otherwise = SNothing
 
 -- | 'SNothing' before Dijkstra, where the key is neither encoded nor decoded.
-exampleIndividualPoolStakeVerification ::
+exampleIndividualPoolStakeBlsKeyState ::
   forall era.
   Era era =>
-  StrictMaybe (LeiosVerificationKey ProvenPossession)
-exampleIndividualPoolStakeVerification
-  | eraProtVerHigh @era >= natVersion @12 = SJust exampleLeiosVerificationKey
+  StrictMaybe BlsKeyState
+exampleIndividualPoolStakeBlsKeyState
+  | eraProtVerHigh @era >= natVersion @12 =
+      SJust $ BlsKeyState exampleLeiosVerificationKey (EpochNo 200)
   | otherwise = SNothing
 
 queryStakePoolDefaultVoteExamples :: [DefaultVote]
@@ -549,27 +546,20 @@ queryStakePoolStateExamples =
   , Map.map (\stakePoolState -> stakePoolState {qrspsDelegators = SNothing}) stakePoolStates
   ]
   where
-    blsKey = exampleIndividualPoolStakeBls @era
-    verificationKey = exampleIndividualPoolStakeVerification @era
+    blsKey = exampleIndividualPoolStakeBlsKey @era
     stakePoolParams =
       exampleStakePoolParams
         { sppBlsKey = blsKey
         , sppPledge = Coin 100_000_000_000
         , sppCost = Coin 170_000_000
         }
-    blsKeyResult =
-      verificationKey <&> \vk ->
-        QueryResultBlsKeyState
-          { qrbksKey = vk
-          , qrbksRegisteredIn = EpochNo 200
-          }
     stakePoolStates =
       Map.fromList
         [
           ( sppId stakePoolParams
           , QueryResultStakePoolState
               { qrspsVrf = sppVrf stakePoolParams
-              , qrspsBlsKeyState = blsKeyResult
+              , qrspsBlsKeyState = toQueryResultBlsKeyState <$> exampleIndividualPoolStakeBlsKeyState @era
               , qrspsPledge = sppPledge stakePoolParams
               , qrspsCost = sppCost stakePoolParams
               , qrspsMargin = sppMargin stakePoolParams

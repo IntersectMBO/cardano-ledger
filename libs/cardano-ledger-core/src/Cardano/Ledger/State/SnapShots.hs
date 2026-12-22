@@ -12,6 +12,7 @@
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE UndecidableInstances #-}
+{-# LANGUAGE ViewPatterns #-}
 
 module Cardano.Ledger.State.SnapShots (
   sumStakePerPool,
@@ -117,7 +118,6 @@ import qualified Data.Set as Set
 import Data.VMap (VB, VMap (..))
 import qualified Data.VMap as VMap
 import qualified Data.Vector as V
-import qualified Data.Vector.Generic as VG
 import Data.Word (Word16)
 import GHC.Generics (Generic)
 import Lens.Micro (Lens', lens, (&), (^.), _1)
@@ -451,20 +451,21 @@ mkMarkSnapShot ::
   EpochInterval ->
   MarkSnapShot
 mkMarkSnapShot snapShot epochNo leiosCommitteeSize leiosMaxKeyAge =
-  MarkSnapShot
-    { msSnapShot = snapShot
-    , msStakePoolDistr = calculatePoolDistr snapShot
-    , msEpochNo = epochNo
-    , msLeiosCommitteeSize = leiosCommitteeSize
-    , msLeiosMaxKeyAge = leiosMaxKeyAge
-    , msLeiosCommittee =
-        -- the committee governs the epoch after the one the snapshot is taken in
-        selectLeiosCommittee
-          (addEpochInterval epochNo (EpochInterval 1))
-          leiosMaxKeyAge
-          leiosCommitteeSize
-          (leiosCandidates (ssStakePoolsSnapShot snapShot))
-    }
+  let poolDistr = calculatePoolDistr snapShot
+   in MarkSnapShot
+        { msSnapShot = snapShot
+        , msStakePoolDistr = poolDistr
+        , msEpochNo = epochNo
+        , msLeiosCommitteeSize = leiosCommitteeSize
+        , msLeiosMaxKeyAge = leiosMaxKeyAge
+        , msLeiosCommittee =
+            -- the committee governs the epoch after the one the snapshot is taken in
+            selectLeiosCommittee
+              (addEpochInterval epochNo (EpochInterval 1))
+              leiosMaxKeyAge
+              leiosCommitteeSize
+              (leiosCandidates poolDistr)
+        }
 
 -- | The snapshot that drives leader election ('Cardano.Ledger.State.PoolDistr')
 -- and Leios voting for the epoch after the one it was marked in.
@@ -625,14 +626,20 @@ mkSnapShot ssActiveStake ssStakePoolsSnapShot =
    in SnapShot {ssActiveStake, ssTotalActiveStake, ssStakePoolsSnapShot}
 {-# INLINE mkSnapShot #-}
 
--- | Project each stake pool in a snapshot to its standing for Leios committee
+-- | Project each stake pool in a distr to its standing for Leios committee
 -- selection (CIP-0164). 'selectLeiosCommittee' ranks and seats these.
-leiosCandidates ::
-  VMap VB VB (KeyHash StakePool) StakePoolSnapShot -> V.Vector LeiosCandidate
-leiosCandidates = V.map (uncurry toCandidate) . VG.convert . unVMap
+leiosCandidates :: PoolDistr -> V.Vector LeiosCandidate
+leiosCandidates (unPoolDistr -> distr) =
+  V.fromListN size . map toCandidate $ Map.toList distr
   where
-    toCandidate poolId spss =
-      LeiosCandidate poolId (spssStake spss) (spssStakeRatio spss) (spssBlsKey spss)
+    size = Map.size distr
+    toCandidate (poolId, IndividualPoolStake {..}) =
+      LeiosCandidate
+        { lcPoolId = poolId
+        , lcStake = individualTotalPoolStake
+        , lcWeight = individualPoolStake
+        , lcKey = individualPoolStakeBls
+        }
 
 -- | Given stake pools state and SnapShot completely overwrite the StakePoolsSnapShot
 resetStakePoolsSnapShot ::
@@ -686,14 +693,12 @@ calculatePoolDistr' includeHash (SnapShot _ activeStake stakePoolSnapShot) =
             { individualPoolStake = spssStakeRatio spss
             , individualTotalPoolStake = spssStake spss
             , individualPoolStakeVrf = spssVrf spss
-            , individualPoolStakeBls = bksKey <$> spssBlsKey spss
+            , individualPoolStakeBls = spssBlsKey spss
             }
-      poolDistr =
-        PoolDistr
-          { unPoolDistr = VMap.toMap $ VMap.mapMaybeWithKey toIndividualPoolStake stakePoolSnapShot
-          , pdTotalActiveStake = activeStake
-          }
-   in poolDistr
+   in PoolDistr
+        { unPoolDistr = VMap.toMap $ VMap.mapMaybeWithKey toIndividualPoolStake stakePoolSnapShot
+        , pdTotalActiveStake = activeStake
+        }
 
 -- ======================================================
 -- Lenses

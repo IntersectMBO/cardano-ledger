@@ -1,6 +1,6 @@
 cabal-version: 3.0
 name: cardano-ledger-api
-version: 1.16.0.0
+version: 1.17.0.0
 license: Apache-2.0
 maintainer: operations@iohk.io
 author: IOHK
@@ -79,7 +79,7 @@ library
     cardano-ledger-babbage >=1.16,
     cardano-ledger-binary >=1.4,
     cardano-ledger-conway >=1.25,
-    cardano-ledger-core:{cardano-ledger-core, internal} >=1.23,
+    cardano-ledger-core:{cardano-ledger-core, internal} ^>=1.25,
     cardano-ledger-dijkstra >=0.6,
     cardano-ledger-mary >=1.12 && <1.13,
     cardano-ledger-shelley ^>=1.21,
@@ -118,7 +118,6 @@ library testlib
     bytestring,
     cardano-base,
     cardano-crypto-class,
-    cardano-crypto-leios,
     cardano-ledger-api,
     cardano-ledger-binary:{cardano-ledger-binary, testlib},
     cardano-ledger-conway:{cardano-ledger-conway, testlib},

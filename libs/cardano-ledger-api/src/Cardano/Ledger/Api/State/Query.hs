@@ -79,6 +79,7 @@ module Cardano.Ledger.Api.State.Query (
   queryStakePoolState,
   QueryResultStakePoolState (..),
   QueryResultBlsKeyState (..),
+  toQueryResultBlsKeyState,
 
   -- * @GetPoolDistr2@
   querySetSnapshotStakePoolDistr,
@@ -657,6 +658,13 @@ instance ToKeyValuePairs QueryResultBlsKeyState where
         , "registeredIn" .= qrbksRegisteredIn
         ]
 
+toQueryResultBlsKeyState :: BlsKeyState -> QueryResultBlsKeyState
+toQueryResultBlsKeyState BlsKeyState {..} =
+  QueryResultBlsKeyState
+    { qrbksKey = bksKey
+    , qrbksRegisteredIn = bksRegisteredIn
+    }
+
 -- | Query the state of all registered stake pools, or only of the requested ones when
 -- pool ids are supplied, in which case requested pools that are not registered are left
 -- out. The delegators of each pool are only included when the last argument is `True`.
@@ -672,15 +680,10 @@ queryStakePoolState nes mPoolKeys includeDelegators =
   where
     pState = nes ^. nesEsL . esLStateL . lsCertStateL . certPStateL
     stakePools = psStakePools pState
-    mkQueryResultBlsKeyState BlsKeyState {..} =
-      QueryResultBlsKeyState
-        { qrbksKey = bksKey
-        , qrbksRegisteredIn = bksRegisteredIn
-        }
     toQueryResultStakePoolState poolId stakePoolState =
       QueryResultStakePoolState
         { qrspsVrf = spsVrf stakePoolState
-        , qrspsBlsKeyState = spsBlsKey stakePoolState <&> mkQueryResultBlsKeyState
+        , qrspsBlsKeyState = spsBlsKey stakePoolState <&> toQueryResultBlsKeyState
         , qrspsPledge = spsPledge stakePoolState
         , qrspsCost = spsCost stakePoolState
         , qrspsMargin = spsMargin stakePoolState
@@ -930,7 +933,7 @@ toQueryResultIndividualPoolStake ips =
     (individualPoolStake ips)
     (individualTotalPoolStake ips)
     (individualPoolStakeVrf ips)
-    (individualPoolStakeBls ips)
+    (bksKey <$> individualPoolStakeBls ips)
 
 toQueryResultPoolDistr :: PoolDistr -> QueryResultPoolDistr
 toQueryResultPoolDistr pd =
