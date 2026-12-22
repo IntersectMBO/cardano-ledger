@@ -12,7 +12,6 @@
 
 module Cardano.Ledger.Shelley.HuddleSpec (
   module Cardano.Ledger.Huddle,
-  module Cardano.Ledger.Core.HuddleSpec,
   ShelleyEra,
   shelleyCDDL,
   shelleyHeaderRule,
@@ -54,7 +53,7 @@ module Cardano.Ledger.Shelley.HuddleSpec (
   untaggedSet,
 ) where
 
-import Cardano.Ledger.Core.HuddleSpec (plutusScriptGen)
+import Cardano.Ledger.Core.HuddleSpec ()
 import Cardano.Ledger.Huddle
 import Cardano.Ledger.Huddle.Gen (withDefiniteOnly)
 import Cardano.Ledger.Shelley (ShelleyEra)

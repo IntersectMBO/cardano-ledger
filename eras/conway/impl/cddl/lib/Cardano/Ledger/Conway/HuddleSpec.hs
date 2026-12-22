@@ -850,7 +850,6 @@ instance Era era => HuddleRule "plutus_v3_script" era where
     comment
       [str| Conway introduces Plutus V3 with support for new governance features.
           |]
-      . withCBORGen plutusScriptGen
       $ pname =.= huddleRule @"definite_bytes" era
 
 instance Era era => HuddleRule "negative_int64" era where

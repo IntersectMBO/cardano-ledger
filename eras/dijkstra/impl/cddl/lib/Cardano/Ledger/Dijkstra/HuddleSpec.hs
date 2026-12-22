@@ -1378,7 +1378,6 @@ instance Era era => HuddleRule "plutus_v4_script" era where
     comment
       [str| Dijkstra introduces Plutus V4.
           |]
-      . withCBORGen plutusScriptGen
       $ pname =.= huddleRule @"definite_bytes" era
 
 instance HuddleRule "auxiliary_data" DijkstraEra where
