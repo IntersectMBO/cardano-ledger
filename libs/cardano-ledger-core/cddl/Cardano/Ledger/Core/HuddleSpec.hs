@@ -16,9 +16,7 @@
 {-# LANGUAGE UndecidableInstances #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
-module Cardano.Ledger.Core.HuddleSpec (
-  plutusScriptGen,
-) where
+module Cardano.Ledger.Core.HuddleSpec () where
 
 import Cardano.Ledger.BaseTypes (getVersion)
 import Cardano.Ledger.Core (ByronEra, eraProtVerHigh, eraProtVerLow)
@@ -27,11 +25,8 @@ import Cardano.Ledger.Huddle.Gen (
   MonadGen (choose),
   RuleTerm (..),
   arbitrary,
-  commitSuchThat,
-  generateFromGRef,
   oneof,
   twiddleArray,
-  unwrapSingleOrError,
   vectorOf,
   withDefiniteOnly,
  )
@@ -49,11 +44,6 @@ import Prelude hiding ((/))
 
 genByteString :: MonadGen m => Int -> m ByteString
 genByteString n = BS.pack <$> vectorOf n arbitrary
-
--- | Generator for plutus scripts that produces random bytestrings.
--- This avoids collisions when scripts appear in sets (tag 258).
-plutusScriptGen :: MonadGen m => m RuleTerm
-plutusScriptGen = SingleTerm . TBytes <$> (genByteString =<< choose (8, 1024))
 
 instance Era era => HuddleRule "hash28" era where
   huddleRuleNamed pname era = pname =.= huddleRule @"definite_bytes" era `H.sized` (28 :: Word64)
@@ -320,17 +310,3 @@ instance Era era => HuddleRule "definite_bytes" era where
 
 instance Era era => HuddleRule "definite_text" era where
   huddleRuleNamed pname _ = withDefiniteOnly $ pname =.= VText
-
-instance Era era => HuddleRule1 "nullable" era where
-  huddleRule1Named name _ =
-    binding $ \x ->
-      withCBORGen (generator x) $
-        name =.= x / VNil
-    where
-      isNull TNull = True
-      isNull _ = False
-      generator x =
-        oneof
-          [ generateFromGRef x `commitSuchThat` (not . isNull . unwrapSingleOrError)
-          , pure $ SingleTerm TNull
-          ]

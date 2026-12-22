@@ -66,7 +66,6 @@ module Cardano.Ledger.Conway.HuddleSpec (
   maybeTaggedSet,
   maybeTaggedNonemptySet,
   maybeTaggedNonemptyOset,
-  conwayCostModelsGenerator,
   generateMaybeTaggedSet,
   conwayRedeemerMapRule,
   conwayAuxiliaryDataRule,
@@ -90,7 +89,6 @@ import Control.Monad (forM_, unless, when)
 import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (traverse_)
 import Data.Proxy (Proxy (..))
-import Data.Traversable (forM)
 import Data.Word (Word64)
 import GHC.TypeLits (KnownSymbol)
 import Text.Heredoc
@@ -443,7 +441,7 @@ parameterChangeActionGroup pname p =
       [ 0
       , a $ huddleRule @"gov_action_id" p / VNil
       , a $ huddleRule @"protocol_param_update" p
-      , a $ huddleRule1 @"nullable" p (huddleRule @"guardrails_script_hash" p)
+      , a $ huddleRule @"guardrails_script_hash" p / VNil
       ]
 
 hardForkInitiationActionGroup ::
@@ -475,7 +473,7 @@ treasuryWithdrawalsActionGroup pname p =
                 <+ asKey (huddleRule @"reward_account" p)
                 ==> huddleRule @"coin" p
             ]
-      , a $ huddleRule1 @"nullable" p (huddleRule @"guardrails_script_hash" p)
+      , a $ huddleRule @"guardrails_script_hash" p / VNil
       ]
 
 noConfidenceGroup ::
@@ -751,23 +749,7 @@ maybeTaggedNonemptyOset pname = mkMaybeTaggedSet pname 1
 -- for duplicate elements.
 maybeTaggedNonemptyList :: IsType0 a => Proxy "nonempty_list" -> a -> GRuleCall
 maybeTaggedNonemptyList pname = binding $ \x ->
-  withCBORGen (generator x) $
-    pname =.= tag 258 (arr [1 <+ a x]) / sarr [1 <+ a x]
-  where
-    generator ref = do
-      nElems <- liftAntiGen . Gen.sized $ \sz ->
-        let sz' = max 1 sz in antiChoose (1, sz') (0, sz')
-      elems <-
-        replicateMNorm nElems $
-          scale (`div` 2) $
-            unwrapSingleOrError <$> generateFromGRef ref
-      tagged <- arbitrary
-      term <- twiddleArray elems
-      let
-        taggedTerm
-          | tagged = TTagged 258 term
-          | otherwise = term
-      pure $ SingleTerm taggedTerm
+  pname =.= tag 258 (arr [1 <+ a x]) / sarr [1 <+ a x]
 
 instance HuddleRule "bounded_bytes" ConwayEra where
   huddleRuleNamed = boundedBytesRule
@@ -852,7 +834,6 @@ instance Era era => HuddleRule "plutus_v3_script" era where
     comment
       [str| Conway introduces Plutus V3 with support for new governance features.
           |]
-      . withCBORGen plutusScriptGen
       $ pname =.= huddleRule @"definite_bytes" era
 
 instance Era era => HuddleRule "negative_int64" era where
@@ -868,18 +849,7 @@ instance Era era => HuddleRule "positive_int64" era where
       ... huddleRule @"max_int64" p
 
 instance Era era => HuddleRule "nonzero_int64" era where
-  huddleRuleNamed pname p =
-    withCBORGen (generator ||! genMismatchingValueByName "nonzero_int64") $
-      pname
-        =.= huddleRule @"negative_int64" p
-        / huddleRule @"positive_int64" p
-    where
-      genInt64 :: MonadGen m => m Integer
-      genInt64 = choose (-9223372036854775808, 9223372036854775807)
-      genNonZero = genInt64 `suchThat` (/= 0)
-      generator = do
-        v <- genNonZero ||! pure 0
-        pure $ SingleTerm $ TInteger v
+  huddleRuleNamed pname p = pname =.= huddleRule @"int64" p `ne` 0
 
 instance HuddleRule "policy_id" ConwayEra where
   huddleRuleNamed pname p = pname =.= huddleRule @"script_hash" p
@@ -1108,27 +1078,6 @@ instance HuddleRule "language" ConwayEra where
 
 instance HuddleRule "potential_languages" ConwayEra where
   huddleRuleNamed pname _ = potentialLanguagesRule pname
-
-conwayCostModelsGenerator :: forall era. Era era => CBORGen RuleTerm
-conwayCostModelsGenerator = Gen.sized $ \size -> do
-  nKeys <- choose (0, size)
-  initialKeys <- take nKeys <$> shuffle [0 :: Int .. 255]
-  keys <- forM initialKeys $ \i ->
-    liftAntiGen $
-      pure i
-        |! Gen.sized
-          ( \sz ->
-              oneof
-                [ choose (-1 - sz, -1)
-                , choose (256, 256 + sz)
-                ]
-          )
-  kvs <- forM keys $ \k -> resize (size `div` 2) $ do
-    nVals <- Gen.sized $ \sz -> choose (0, sz)
-    v <- withAntiGen (replicateMNorm nVals) $ genRule @"int64" @era
-    vs <- twiddleArray v
-    pure (TInt k, vs)
-  SingleTerm <$> twiddleMap kvs
 
 instance HuddleRule "cost_models" ConwayEra where
   huddleRuleNamed pname p =
@@ -1483,25 +1432,10 @@ conwayAuxiliaryDataRule ::
   ) =>
   Proxy "auxiliary_data" -> Proxy era -> Rule
 conwayAuxiliaryDataRule pname p =
-  withCBORGen generator $
-    pname
-      =.= huddleRule @"metadata" p
-      / huddleRule @"auxiliary_data_array" p
-      / huddleRule @"auxiliary_data_map" p
-  where
-    -- We need a custom generator here, because a zap that removes the tag
-    -- from auxiliary_data_map can still be valid when interpreted as metadata
-    generator =
-      SingleTerm
-        <$> oneof
-          [ generateFromName "metadata"
-          , generateFromName "auxiliary_data_array"
-          , genAuxiliaryDataMap
-          ]
-    isTagged = \case
-      TTagged {} -> True
-      _ -> False
-    genAuxiliaryDataMap = generateFromName "auxiliary_data_map" `commitSuchThat` isTagged
+  pname
+    =.= huddleRule @"metadata" p
+    / huddleRule @"auxiliary_data_array" p
+    / huddleRule @"auxiliary_data_map" p
 
 instance HuddleRule "auxiliary_data" ConwayEra where
   huddleRuleNamed pname p =

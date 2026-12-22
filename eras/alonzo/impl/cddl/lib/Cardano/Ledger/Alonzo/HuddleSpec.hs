@@ -599,7 +599,6 @@ instance Era era => HuddleRule "plutus_v1_script" era where
       [str| Alonzo introduces Plutus smart contracts.
           | Plutus V1 scripts are opaque bytestrings.
           |]
-      . withCBORGen plutusScriptGen
       $ pname =.= huddleRule @"definite_bytes" era
 
 instance HuddleRule "bounded_bytes" AlonzoEra where

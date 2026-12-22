@@ -35,35 +35,33 @@ module Cardano.Ledger.Dijkstra.HuddleSpec (
   nonemptySizedOMap,
 ) where
 
-import Cardano.Crypto.Leios (leiosSignatureSize, leiosSignatureToBytes)
-import Cardano.Ledger.Binary (maxLeiosCertSignersBytes, rawEncodeFixedSized)
+import Cardano.Crypto.Leios (LeiosSignature, leiosSignatureSize, leiosSignatureToBytes)
+import Cardano.Ledger.Binary (
+  maxLeiosCertSignersBytes,
+  rawDecodeFixedSized,
+  rawEncodeFixedSized,
+ )
 import Cardano.Ledger.Conway.HuddleSpec hiding (poolParamsGroup)
 import Cardano.Ledger.Dijkstra (DijkstraEra)
 import Cardano.Ledger.Dijkstra.BlockBody (maxTxsPerBlock)
 import Cardano.Ledger.Huddle.Gen (
   CBORGen,
   MonadGen (choose, liftGen),
-  Name (..),
   RuleTerm (..),
+  TermValidator,
   annotate,
-  antiChoose,
   commitSuchThat,
+  elements,
   faultyBool,
-  genMismatchingValueByName,
+  genNBytes,
   genRule,
-  generateFromGRef,
   generateFromName,
-  liftAntiGen,
   oneof,
   scale,
   twiddleArray,
-  twiddleMap,
-  unwrapSingleOrError,
   validateArrayTerm,
-  validateFromGRef,
+  validateBytesTerm,
   validateFromName,
-  validateMapTerm,
-  (|!),
   (||!),
  )
 import Cardano.Ledger.Huddle.Gen qualified as Gen
@@ -71,12 +69,13 @@ import Cardano.Ledger.State (
   BlsKey (..),
  )
 import Codec.CBOR.Term (Term (..))
-import Control.Monad (replicateM, unless, when)
-import Data.Bits (Bits (..), finiteBitSize)
+import Control.Monad (unless, void)
+import Data.Bits (finiteBitSize)
+import Data.ByteString qualified as BS
 import Data.Containers.ListUtils (nubOrd)
 import Data.Foldable (traverse_)
 import Data.Function ((&))
-import Data.Maybe (mapMaybe)
+import Data.Maybe (fromJust, isNothing, mapMaybe, maybeToList)
 import Data.Proxy (Proxy (..))
 import Data.String (fromString)
 import Data.Text ()
@@ -129,30 +128,7 @@ nonemptySizedOMap maxEntries pname = binding2 $ \k v ->
         | and must be preserved. Duplicate keys are not allowed.
         | It also bounds the number of entries.
         |]
-    . withCBORGen (generator k v)
-    . withValidator (validator k v)
     $ pname =.= mp [1 <+ asKey k ==> v +> maxEntries]
-  where
-    generator kRef vRef = do
-      n <- liftAntiGen . Gen.sized $ \sz -> antiChoose (1, max 1 $ min (fromIntegral maxEntries) sz) (0, 0)
-      let genTerm ref = scale (`div` (n + 1)) $ unwrapSingleOrError <$> generateFromGRef ref
-      uniqueKeys <- nubOrd <$> replicateM n (genTerm kRef)
-      -- random keys rarely collide, so when zapping we repeat the first key to
-      -- exercise the duplicate key check
-      repeatFirst <- liftAntiGen $ faultyBool False
-      let keys = if repeatFirst then uniqueKeys <> take 1 uniqueKeys else uniqueKeys
-      values <- replicateM (length keys) (genTerm vRef)
-      SingleTerm <$> twiddleMap (zip keys values)
-    validator kRef vRef term = do
-      entries <- validateMapTerm term
-      when (null entries) $ fail "empty map"
-      when (length entries > fromIntegral maxEntries) $
-        fail $
-          "more than " <> show maxEntries <> " entries"
-      unless (length entries == length (nubOrd (map fst entries))) $
-        fail "duplicate keys"
-      traverse_ (validateFromGRef kRef . fst) entries
-      traverse_ (validateFromGRef vRef . snd) entries
 
 instance HuddleRule "eb_references" DijkstraEra where
   huddleRuleNamed = ebReferencesRule
@@ -176,13 +152,19 @@ subTransactionsRule ::
   forall era.
   ( HuddleRule "sub_transaction" era
   , HuddleRule1 "nonempty_oset" era
+  , HuddleRule "transaction_witness_set" era
+  , HuddleRule "auxiliary_data" era
   ) =>
   Proxy "sub_transactions" ->
   Proxy era ->
   Rule
 subTransactionsRule pname p =
-  withCBORGen generate
-    . withValidator validator
+  comment
+    [str| All the subtransactions in the oset must have unique transaction body
+        | hashes.
+        |]
+    $ withCBORGen generate
+    $ withValidator validator
     $ pname =.= huddleRule1 @"nonempty_oset" p (huddleRule @"sub_transaction" p)
   where
     -- The Haskell representation is @OMap TxId (Tx SubTx era)@: dedup is by
@@ -199,7 +181,7 @@ subTransactionsRule pname p =
           let bodies = mapMaybe bodyOf elems
           unless (length bodies == length (nubOrd bodies)) $
             fail "duplicate sub_transaction bodies"
-          traverse_ (validateFromName (Name "sub_transaction")) elems
+          traverse_ (validateFromName "sub_transaction") elems
       case term of
         TTagged 258 x -> validateInner x
         x -> validateInner x
@@ -213,15 +195,28 @@ subTransactionsRule pname p =
     uniqueByBody :: Int -> CBORGen Term -> CBORGen [Term]
     uniqueByBody n gen = loop [] n
       where
-        triesPerElement = 20 :: Int
-        loop acc 0 = pure acc
-        loop acc k = attempt triesPerElement acc k
-        attempt 0 acc _ = pure acc
-        attempt tries acc k = do
-          tx <- gen
-          case bodyOf tx of
-            Just b | b `notElem` mapMaybe bodyOf acc -> loop (tx : acc) (k - 1)
-            _ -> attempt (tries - 1) acc k
+        loop acc k
+          | k <= 0 = pure acc
+          | otherwise = do
+              genUniqueBodies <-
+                annotate "unique" $
+                  if null acc
+                    then pure True
+                    else faultyBool True
+              tx <-
+                if genUniqueBodies
+                  then gen `commitSuchThat` \tx -> bodyOf tx `notElem` map bodyOf acc
+                  else do
+                    txWitSet <- genRule @"transaction_witness_set" @era
+                    mAuxData <-
+                      oneof
+                        [ pure Nothing
+                        , Just <$> genRule @"auxiliary_data" @era
+                        ]
+                    body <- elements $ fromJust . bodyOf <$> acc
+                    twiddleArray $ body : txWitSet : maybeToList mAuxData
+              loop (tx : acc) (k - 1)
+
         bodyOf (TList (b : _)) = Just b
         bodyOf (TListI (b : _)) = Just b
         bodyOf _ = Nothing
@@ -305,7 +300,7 @@ requiredTopLevelGuardsRule pname p =
     =.= mp
       [ 1
           <+ asKey (huddleRule @"credential" p)
-          ==> huddleRule1 @"nullable" p (huddleRule @"plutus_data" p)
+          ==> (huddleRule @"plutus_data" p / VNil)
       ]
 
 directDepositsRule ::
@@ -368,42 +363,20 @@ accountBalanceIntervalRule ::
   Proxy era ->
   Rule
 accountBalanceIntervalRule pname p =
-  withCBORGen genOverride $
-    pname
-      =.= sarr
-        [ "inclusive_lower_bound" ==> huddleRule @"coin" p
-        , "exclusive_upper_bound" ==> huddleRule @"coin" p
-        ]
-      / sarr
-        [ "inclusive_lower_bound" ==> huddleRule @"coin" p
-        , a VNil
-        ]
-      / sarr
-        [ a VNil
-        , "exclusive_upper_bound" ==> huddleRule @"coin" p
-        ]
-      / huddleRule @"coin" p
-  where
-    genExact = SingleTerm <$> generateFromName "coin"
-    genInterval = do
-      b <- choose (1, 3) |! pure (0 :: Int)
-      let
-        genBound = generateFromName "coin" `commitSuchThat` (/= TNull)
-        genLowerBound
-          | b .&. 0b01 == 0 = pure TNull
-          | otherwise = genBound
-        genUpperBound
-          | b .&. 0b10 == 0 = pure TNull
-          | otherwise = genBound
-      lb <- genLowerBound
-      ub <- genUpperBound
-      SingleTerm <$> twiddleArray [lb, ub]
-    genOverride =
-      oneof
-        [ genExact
-        , genInterval
-        ]
-        ||! genMismatchingValueByName "account_balance_interval"
+  pname
+    =.= sarr
+      [ "inclusive_lower_bound" ==> huddleRule @"coin" p
+      , "exclusive_upper_bound" ==> huddleRule @"coin" p
+      ]
+    / sarr
+      [ "inclusive_lower_bound" ==> huddleRule @"coin" p
+      , a VNil
+      ]
+    / sarr
+      [ a VNil
+      , "exclusive_upper_bound" ==> huddleRule @"coin" p
+      ]
+    / huddleRule @"coin" p
 
 scriptRequireGuardGroup ::
   forall era.
@@ -713,23 +686,32 @@ instance HuddleRule "pool_metadata" DijkstraEra where
 
 instance HuddleRule "bls_key" DijkstraEra where
   huddleRuleNamed pname era =
-    withCBORGen blsKeyGen $
-      ( pname
-          =.= arr
-            [ "bls_pubkey" ==> huddleRule @"definite_bytes" era `sized` (192 :: Word64)
-            , "bls_possession_proof" ==> huddleRule @"definite_bytes" era `sized` (96 :: Word64)
-            ]
-      )
+    withCBORGen blsKeyGen
+      . withOverrideValidator blsKeyValidator
+      $ ( pname
+            =.= arr
+              [ "bls_pubkey" ==> huddleRule @"definite_bytes" era `sized` (192 :: Word64)
+              , "bls_possession_proof" ==> huddleRule @"definite_bytes" era `sized` (96 :: Word64)
+              ]
+        )
         //- "BLS key"
     where
       blsKeyGen = do
-        lk <- liftGen Gen.arbitrary
-        pure $
-          SingleTerm $
-            TList
-              [ TBytes (rawEncodeFixedSized $ blsPubKey lk)
-              , TBytes (rawEncodeFixedSized $ blsPossessionProof lk)
-              ]
+        lk <- Gen.arbitrary
+        pk <- pure (rawEncodeFixedSized $ blsPubKey lk) ||! genInvalidPoint 192
+        pop <- pure (rawEncodeFixedSized $ blsPossessionProof lk) ||! genInvalidPoint 96
+        pure . SingleTerm $ TList [TBytes pk, TBytes pop]
+      -- Random bytes are off the curve with overwhelming probability. 0x40 followed
+      -- by zeros is the uncompressed encoding of the point at infinity, which
+      -- decoding rejects explicitly.
+      genInvalidPoint n = oneof [genNBytes n, pure . BS.cons 0x40 $ BS.replicate (n - 1) 0]
+      -- CDDL can only check the sizes, so additionally require that both byte
+      -- strings decode as curve points, just like the 'BlsKey' decoder does.
+      blsKeyValidator :: TermValidator -> TermValidator
+      blsKeyValidator structural term = do
+        structural term
+        [pk, pop] <- traverse validateBytesTerm =<< validateArrayTerm term
+        void $ BlsKey <$> rawDecodeFixedSized pk <*> rawDecodeFixedSized pop
 
 instance HuddleGroup "pool_params" DijkstraEra where
   huddleGroupNamed pname p =
@@ -826,7 +808,7 @@ instance HuddleRule "constitution" DijkstraEra where
     pname
       =.= arr
         [ a (huddleRule @"anchor" p)
-        , a (huddleRule1 @"nullable" p (huddleRule @"guardrails_script_hash" p))
+        , a (huddleRule @"guardrails_script_hash" p / VNil)
         ]
 
 instance HuddleGroup "parameter_change_action" DijkstraEra where
@@ -1145,7 +1127,7 @@ instance HuddleRule "protocol_param_update" DijkstraEra where
         , opt (idx 50 ==> huddleRule @"positive_interval" p) //- "peras healing factor"
         , opt (idx 51 ==> VUInt `sized` (2 :: Word64)) //- "peras certificate boost"
         , opt (idx 52 ==> VUInt `sized` (2 :: Word64)) //- "peras target committee size"
-        , opt (idx 53 ==> huddleRule1 @"nullable" p (VUInt `sized` (4 :: Word64))) //- "peras bootstrap round"
+        , opt (idx 53 ==> VUInt `sized` (4 :: Word64) / VNil) //- "peras bootstrap round"
         , opt (idx 54 ==> huddleRule @"unit_interval" p) //- "peras quorum threshold safety margin"
         , opt (idx 55 ==> huddleRule @"coin" p) //- "minfee per multi-asset byte overhead in reference inputs"
         , opt (idx 56 ==> huddleRule @"coin" p) //- "minfee per datum byte in reference inputs"
@@ -1244,12 +1226,29 @@ instance HuddleRule "leios_certificate" DijkstraEra where
 
 instance HuddleRule "leios_signature" DijkstraEra where
   huddleRuleNamed pname era =
-    withCBORGen leiosSignatureGen $
-      pname =.= huddleRule @"definite_bytes" era `sized` leiosSignatureSize
+    withCBORGen leiosSignatureGen
+      . withOverrideValidator leiosSignatureValidator
+      $ pname =.= huddleRule @"definite_bytes" era `sized` leiosSignatureSize
     where
+      isInvalidSignature bytes = isNothing $ rawDecodeFixedSized @LeiosSignature bytes
       leiosSignatureGen = do
         sig <- liftGen genLeiosSignature
-        pure $ SingleTerm $ TBytes (leiosSignatureToBytes sig)
+        -- Unlike uncompressed points, random compressed encodings decode as a
+        -- point on the curve about a tenth of the time, so those are filtered
+        -- out. The point at infinity is not an option here: unlike keys and
+        -- proofs of possession, signature decoding accepts it.
+        bytes <-
+          pure (leiosSignatureToBytes sig)
+            ||! ( genNBytes (fromIntegral @Word @Int leiosSignatureSize)
+                    `commitSuchThat` isInvalidSignature
+                )
+        pure . SingleTerm $ TBytes bytes
+      -- CDDL can only check the size, so additionally require that the bytes
+      -- decode as a curve point, just like the signature decoder does.
+      leiosSignatureValidator :: TermValidator -> TermValidator
+      leiosSignatureValidator structural term = do
+        structural term
+        void . rawDecodeFixedSized @LeiosSignature =<< validateBytesTerm term
 
 instance HuddleRule "block_body" DijkstraEra where
   huddleRuleNamed pname era =
@@ -1257,8 +1256,8 @@ instance HuddleRule "block_body" DijkstraEra where
       pname
         =.= arr
           [ "transactions" ==> arr [0 <+ a (huddleRule @"block_transaction" era) +> fromIntegral maxTxsPerBlock]
-          , "leios_certificate" ==> huddleRule1 @"nullable" era (huddleRule @"leios_certificate" era)
-          , "peras_certificate" ==> huddleRule1 @"nullable" era (huddleRule @"peras_certificate" era)
+          , "leios_certificate" ==> huddleRule @"leios_certificate" era / VNil
+          , "peras_certificate" ==> huddleRule @"peras_certificate" era / VNil
           ]
 
 blockBodyGen :: CBORGen RuleTerm
@@ -1351,7 +1350,6 @@ instance Era era => HuddleRule "plutus_v4_script" era where
     comment
       [str| Dijkstra introduces Plutus V4.
           |]
-      . withCBORGen plutusScriptGen
       $ pname =.= huddleRule @"definite_bytes" era
 
 instance HuddleRule "auxiliary_data" DijkstraEra where
@@ -1396,14 +1394,16 @@ instance HuddleRule "cost_models" DijkstraEra where
       [str| The format for cost_models is flexible enough to allow adding
           | Plutus built-ins and language versions in the future.
           |
-          | Plutus v1: only 166 integers are used, but more are accepted (and ignored)
-          | Plutus v2: only 175 integers are used, but more are accepted (and ignored)
-          | Plutus v3: only 223 integers are used, but more are accepted (and ignored)
-          | Plutus v4: TBD integers are used (NEW)
+          | Each plutus version expects the following number of integers:
+          | Plutus v1: 166
+          | Plutus v2: 175
+          | Plutus v3: 223
+          | Plutus v4: 369
           |
+          | Any additional elements will also be accepted by the decoder, but
+          | they will be ignored.
           | Any 8-bit unsigned number can be used as a key.
           |]
-      $ withCBORGen (conwayCostModelsGenerator @DijkstraEra)
       $ pname
         =.= mp
           [ opt $ idx 0 ==> arr [0 <+ a (huddleRule @"int64" p)]

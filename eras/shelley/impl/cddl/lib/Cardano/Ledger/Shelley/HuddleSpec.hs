@@ -12,7 +12,6 @@
 
 module Cardano.Ledger.Shelley.HuddleSpec (
   module Cardano.Ledger.Huddle,
-  module Cardano.Ledger.Core.HuddleSpec,
   ShelleyEra,
   shelleyCDDL,
   shelleyHeaderRule,
@@ -54,7 +53,7 @@ module Cardano.Ledger.Shelley.HuddleSpec (
   untaggedSet,
 ) where
 
-import Cardano.Ledger.Core.HuddleSpec (plutusScriptGen)
+import Cardano.Ledger.Core.HuddleSpec ()
 import Cardano.Ledger.Huddle
 import Cardano.Ledger.Huddle.Gen (withDefiniteOnly)
 import Cardano.Ledger.Shelley (ShelleyEra)
@@ -247,9 +246,9 @@ singleHostAddrGroup pname p =
   pname
     =.~ grp
       [ 0
-      , a $ huddleRule1 @"nullable" p (huddleRule @"port" p)
-      , a $ huddleRule1 @"nullable" p (huddleRule @"ipv4" p)
-      , a $ huddleRule1 @"nullable" p (huddleRule @"ipv6" p)
+      , a $ huddleRule @"port" p / VNil
+      , a $ huddleRule @"ipv4" p / VNil
+      , a $ huddleRule @"ipv6" p / VNil
       ]
 
 singleHostNameGroup ::
@@ -259,7 +258,7 @@ singleHostNameGroup pname p =
   ( pname
       =.~ grp
         [ 1
-        , a $ huddleRule1 @"nullable" p (huddleRule @"port" p)
+        , a $ huddleRule @"port" p / VNil
         , a $ huddleRule @"dns_name" p
         ]
   )
