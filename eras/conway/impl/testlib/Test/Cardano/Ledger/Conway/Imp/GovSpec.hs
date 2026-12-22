@@ -43,6 +43,13 @@ import Test.Cardano.Ledger.Conway.ImpTest
 import Test.Cardano.Ledger.Core.Rational (IsRatio (..))
 import Test.Cardano.Ledger.Imp.Common hiding (Success)
 
+disableInConformanceDijkstraIt ::
+  ShelleyEraImp era =>
+  String ->
+  ImpTestM era () ->
+  SpecWith (ImpInit (LedgerSpec era))
+disableInConformanceDijkstraIt = disableInConformanceVersionsIt [natVersion @12 .. maxBound]
+
 spec ::
   forall era.
   ConwayEraImp era =>
@@ -877,7 +884,8 @@ votingSpec =
             . constitutionAnchorL
       expectNoCurrentProposals
       conAnchor `shouldNotBe` anchor
-    it "can submit SPO votes" $ do
+    -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+    disableInConformanceDijkstraIt "can submit SPO votes" $ do
       spoHash <- freshKeyHash
       registerPool spoHash
       passNEpochs 3

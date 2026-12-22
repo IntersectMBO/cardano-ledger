@@ -4,6 +4,7 @@
 {-# LANGUAGE OverloadedLists #-}
 {-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TypeApplications #-}
 
 module Test.Cardano.Ledger.Dijkstra.Imp.SubGovSpec (spec) where
 
@@ -13,6 +14,7 @@ import Cardano.Ledger.BaseTypes (
   Mismatch (..),
   Network (..),
   StrictMaybe (..),
+  natVersion,
  )
 import Cardano.Ledger.Coin (Coin (..))
 import Cardano.Ledger.Conway.Governance (
@@ -49,6 +51,13 @@ import Lens.Micro ((&), (.~), (^.))
 import Test.Cardano.Ledger.Core.Rational (IsRatio (..))
 import Test.Cardano.Ledger.Dijkstra.ImpTest
 import Test.Cardano.Ledger.Imp.Common
+
+disableInConformanceDijkstraIt ::
+  ShelleyEraImp era =>
+  String ->
+  ImpTestM era () ->
+  SpecWith (ImpInit (LedgerSpec era))
+disableInConformanceDijkstraIt = disableInConformanceVersionsIt [natVersion @12 .. maxBound]
 
 spec :: forall era. DijkstraEraImp era => SpecWith (ImpInit (LedgerSpec era))
 spec = describe "SUBGOV" $ do
@@ -295,7 +304,8 @@ spec = describe "SUBGOV" $ do
         ]
 
   describe "VotingOnExpiredGovAction" $
-    it "a vote on an action past its lifetime" $ do
+    -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+    disableInConformanceDijkstraIt "a vote on an action past its lifetime" $ do
       modifyPParams $ ppGovActionLifetimeL .~ EpochInterval 2
       poolId <- freshKeyHash
       registerPool poolId

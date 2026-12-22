@@ -33,6 +33,13 @@ import Test.Cardano.Ledger.Imp.Common
 import Test.Cardano.Ledger.Shelley.Arbitrary ()
 import Test.Cardano.Ledger.Shelley.ImpTest
 
+disableInConformanceDijkstraIt ::
+  ShelleyEraImp era =>
+  String ->
+  ImpTestM era () ->
+  SpecWith (ImpInit (LedgerSpec era))
+disableInConformanceDijkstraIt = disableInConformanceVersionsIt [natVersion @12 .. maxBound]
+
 shelleyToBabbageSpec ::
   ( ShelleyEraImp era
   , ShelleyEraAccounts era
@@ -187,7 +194,8 @@ spec = describe "DELEG" $ do
           )
           [injectFailure $ StakeKeyNotRegisteredDELEG (KeyHashObj kh)]
 
-    it "With non-zero reward balance" $ do
+    -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+    disableInConformanceDijkstraIt "With non-zero reward balance" $ do
       cred <- KeyHashObj <$> freshKeyHash
       regTxCert <- genRegTxCert cred
 
