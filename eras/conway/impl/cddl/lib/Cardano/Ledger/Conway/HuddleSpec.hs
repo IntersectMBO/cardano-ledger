@@ -441,7 +441,7 @@ parameterChangeActionGroup pname p =
       [ 0
       , a $ huddleRule @"gov_action_id" p / VNil
       , a $ huddleRule @"protocol_param_update" p
-      , a $ huddleRule1 @"nullable" p (huddleRule @"guardrails_script_hash" p)
+      , a $ huddleRule @"guardrails_script_hash" p / VNil
       ]
 
 hardForkInitiationActionGroup ::
@@ -473,7 +473,7 @@ treasuryWithdrawalsActionGroup pname p =
                 <+ asKey (huddleRule @"reward_account" p)
                 ==> huddleRule @"coin" p
             ]
-      , a $ huddleRule1 @"nullable" p (huddleRule @"guardrails_script_hash" p)
+      , a $ huddleRule @"guardrails_script_hash" p / VNil
       ]
 
 noConfidenceGroup ::
@@ -749,23 +749,7 @@ maybeTaggedNonemptyOset pname = mkMaybeTaggedSet pname 1
 -- for duplicate elements.
 maybeTaggedNonemptyList :: IsType0 a => Proxy "nonempty_list" -> a -> GRuleCall
 maybeTaggedNonemptyList pname = binding $ \x ->
-  withCBORGen (generator x) $
-    pname =.= tag 258 (arr [1 <+ a x]) / sarr [1 <+ a x]
-  where
-    generator ref = do
-      nElems <- liftAntiGen . Gen.sized $ \sz ->
-        let sz' = max 1 sz in antiChoose (1, sz') (0, sz')
-      elems <-
-        replicateMNorm nElems $
-          scale (`div` 2) $
-            unwrapSingleOrError <$> generateFromGRef ref
-      tagged <- arbitrary
-      term <- twiddleArray elems
-      let
-        taggedTerm
-          | tagged = TTagged 258 term
-          | otherwise = term
-      pure $ SingleTerm taggedTerm
+  pname =.= tag 258 (arr [1 <+ a x]) / sarr [1 <+ a x]
 
 instance HuddleRule "bounded_bytes" ConwayEra where
   huddleRuleNamed = boundedBytesRule
@@ -1448,25 +1432,10 @@ conwayAuxiliaryDataRule ::
   ) =>
   Proxy "auxiliary_data" -> Proxy era -> Rule
 conwayAuxiliaryDataRule pname p =
-  withCBORGen generator $
-    pname
-      =.= huddleRule @"metadata" p
-      / huddleRule @"auxiliary_data_array" p
-      / huddleRule @"auxiliary_data_map" p
-  where
-    -- We need a custom generator here, because a zap that removes the tag
-    -- from auxiliary_data_map can still be valid when interpreted as metadata
-    generator =
-      SingleTerm
-        <$> oneof
-          [ generateFromName "metadata"
-          , generateFromName "auxiliary_data_array"
-          , genAuxiliaryDataMap
-          ]
-    isTagged = \case
-      TTagged {} -> True
-      _ -> False
-    genAuxiliaryDataMap = generateFromName "auxiliary_data_map" `commitSuchThat` isTagged
+  pname
+    =.= huddleRule @"metadata" p
+    / huddleRule @"auxiliary_data_array" p
+    / huddleRule @"auxiliary_data_map" p
 
 instance HuddleRule "auxiliary_data" ConwayEra where
   huddleRuleNamed pname p =

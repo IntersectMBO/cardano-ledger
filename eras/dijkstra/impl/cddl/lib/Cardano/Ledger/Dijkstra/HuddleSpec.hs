@@ -50,22 +50,15 @@ import Cardano.Ledger.Huddle.Gen (
   RuleTerm (..),
   TermValidator,
   annotate,
-  antiChoose,
   commitSuchThat,
   elements,
   faultyBool,
   genNBytes,
   genRule,
-  generateFromGRef,
   generateFromName,
-  liftAntiGen,
   oneof,
-  replicateMNorm,
   scale,
-  toCanonical,
   twiddleArray,
-  twiddleMap,
-  unwrapSingleOrError,
   validateArrayTerm,
   validateBytesTerm,
   validateFromName,
@@ -84,7 +77,6 @@ import Data.Foldable (traverse_)
 import Data.Function ((&))
 import Data.Maybe (fromJust, isNothing, mapMaybe, maybeToList)
 import Data.Proxy (Proxy (..))
-import Data.Set qualified as Set
 import Data.String (fromString)
 import Data.Text ()
 import Data.Text qualified as T
@@ -136,27 +128,7 @@ nonemptySizedOMap maxEntries pname = binding2 $ \k v ->
         | and must be preserved. Duplicate keys are not allowed.
         | It also bounds the number of entries.
         |]
-    . withCBORGen (generator k v)
-    . withOverrideValidator validator
     $ pname =.= mp [1 <+ asKey k ==> v +> maxEntries]
-  where
-    hasNoDuplicates (TMapI kvs) = hasNoDuplicates $ TMap kvs
-    hasNoDuplicates (TMap kvs) = length kvs == length (Set.fromList $ toCanonical . fst <$> kvs)
-    hasNoDuplicates _ = False
-
-    generator kRef vRef = do
-      n <- liftAntiGen . Gen.sized $ \sz -> antiChoose (1, max 1 $ min (fromIntegral maxEntries) sz) (0, 0)
-      let genTerm ref = scale (`div` (n + 1)) $ unwrapSingleOrError <$> generateFromGRef ref
-      uniqueKeys <- nubOrd <$> replicateMNorm n (genTerm kRef)
-      repeatFirst <- liftAntiGen $ faultyBool False
-      let keys = if repeatFirst then uniqueKeys <> take 1 uniqueKeys else uniqueKeys
-      values <- replicateMNorm (length keys) (genTerm vRef)
-      SingleTerm <$> twiddleMap (zip keys values)
-
-    validator :: TermValidator -> TermValidator
-    validator oldValidator term = do
-      oldValidator term
-      unless (hasNoDuplicates term) $ fail "nonempty_omap has duplicate keys"
 
 instance HuddleRule "eb_references" DijkstraEra where
   huddleRuleNamed = ebReferencesRule
@@ -328,7 +300,7 @@ requiredTopLevelGuardsRule pname p =
     =.= mp
       [ 1
           <+ asKey (huddleRule @"credential" p)
-          ==> huddleRule1 @"nullable" p (huddleRule @"plutus_data" p)
+          ==> (huddleRule @"plutus_data" p / VNil)
       ]
 
 directDepositsRule ::
@@ -836,7 +808,7 @@ instance HuddleRule "constitution" DijkstraEra where
     pname
       =.= arr
         [ a (huddleRule @"anchor" p)
-        , a (huddleRule1 @"nullable" p (huddleRule @"guardrails_script_hash" p))
+        , a (huddleRule @"guardrails_script_hash" p / VNil)
         ]
 
 instance HuddleGroup "parameter_change_action" DijkstraEra where
@@ -1155,7 +1127,7 @@ instance HuddleRule "protocol_param_update" DijkstraEra where
         , opt (idx 50 ==> huddleRule @"positive_interval" p) //- "peras healing factor"
         , opt (idx 51 ==> VUInt `sized` (2 :: Word64)) //- "peras certificate boost"
         , opt (idx 52 ==> VUInt `sized` (2 :: Word64)) //- "peras target committee size"
-        , opt (idx 53 ==> huddleRule1 @"nullable" p (VUInt `sized` (4 :: Word64))) //- "peras bootstrap round"
+        , opt (idx 53 ==> VUInt `sized` (4 :: Word64) / VNil) //- "peras bootstrap round"
         , opt (idx 54 ==> huddleRule @"unit_interval" p) //- "peras quorum threshold safety margin"
         , opt (idx 55 ==> huddleRule @"coin" p) //- "minfee per multi-asset byte overhead in reference inputs"
         , opt (idx 56 ==> huddleRule @"coin" p) //- "minfee per datum byte in reference inputs"
@@ -1284,8 +1256,8 @@ instance HuddleRule "block_body" DijkstraEra where
       pname
         =.= arr
           [ "transactions" ==> arr [0 <+ a (huddleRule @"block_transaction" era) +> fromIntegral maxTxsPerBlock]
-          , "leios_certificate" ==> huddleRule1 @"nullable" era (huddleRule @"leios_certificate" era)
-          , "peras_certificate" ==> huddleRule1 @"nullable" era (huddleRule @"peras_certificate" era)
+          , "leios_certificate" ==> huddleRule @"leios_certificate" era / VNil
+          , "peras_certificate" ==> huddleRule @"peras_certificate" era / VNil
           ]
 
 blockBodyGen :: CBORGen RuleTerm

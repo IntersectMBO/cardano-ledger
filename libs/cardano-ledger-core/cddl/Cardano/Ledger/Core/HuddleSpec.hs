@@ -25,11 +25,8 @@ import Cardano.Ledger.Huddle.Gen (
   MonadGen (choose),
   RuleTerm (..),
   arbitrary,
-  commitSuchThat,
-  generateFromGRef,
   oneof,
   twiddleArray,
-  unwrapSingleOrError,
   vectorOf,
   withDefiniteOnly,
  )
@@ -313,17 +310,3 @@ instance Era era => HuddleRule "definite_bytes" era where
 
 instance Era era => HuddleRule "definite_text" era where
   huddleRuleNamed pname _ = withDefiniteOnly $ pname =.= VText
-
-instance Era era => HuddleRule1 "nullable" era where
-  huddleRule1Named name _ =
-    binding $ \x ->
-      withCBORGen (generator x) $
-        name =.= x / VNil
-    where
-      isNull TNull = True
-      isNull _ = False
-      generator x =
-        oneof
-          [ generateFromGRef x `commitSuchThat` (not . isNull . unwrapSingleOrError)
-          , pure $ SingleTerm TNull
-          ]

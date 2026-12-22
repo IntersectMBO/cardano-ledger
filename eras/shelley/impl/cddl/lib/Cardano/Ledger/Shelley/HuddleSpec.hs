@@ -246,9 +246,9 @@ singleHostAddrGroup pname p =
   pname
     =.~ grp
       [ 0
-      , a $ huddleRule1 @"nullable" p (huddleRule @"port" p)
-      , a $ huddleRule1 @"nullable" p (huddleRule @"ipv4" p)
-      , a $ huddleRule1 @"nullable" p (huddleRule @"ipv6" p)
+      , a $ huddleRule @"port" p / VNil
+      , a $ huddleRule @"ipv4" p / VNil
+      , a $ huddleRule @"ipv6" p / VNil
       ]
 
 singleHostNameGroup ::
@@ -258,7 +258,7 @@ singleHostNameGroup pname p =
   ( pname
       =.~ grp
         [ 1
-        , a $ huddleRule1 @"nullable" p (huddleRule @"port" p)
+        , a $ huddleRule @"port" p / VNil
         , a $ huddleRule @"dns_name" p
         ]
   )
