@@ -555,11 +555,7 @@ auxiliary_data_hash = hash32
 
 mint = {+ policy_id => {+ asset_name => nonzero_int64}}
 
-nonzero_int64 = negative_int64/ positive_int64
-
-negative_int64 = min_int64 .. -1
-
-positive_int64 = 1 .. max_int64
+nonzero_int64 = int64 .ne 0
 
 ; This is a hash of data which may affect evaluation of a script.
 ; This data consists of:
