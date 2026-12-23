@@ -220,7 +220,13 @@ data BinaryData era = BinaryData
   , bdPlutusBuiltinData :: BuiltinData
   -- ^ Decoded and converted version of Data, suitable for passing in plutus context. Lazy on purpose
   }
-  deriving (Show, Generic)
+  deriving (Generic)
+
+-- | Shows only the bytes, exactly like the `Show` instance for `ByteArray`. The decoded fields
+-- are not shown, so showing a `BinaryData` never decodes it.
+instance Show (BinaryData era) where
+  showsPrec d = showsPrec d . bdByteArray
+  showList = showList . map bdByteArray
 
 binaryDataToPlutusData :: BinaryData era -> PlutusData era
 binaryDataToPlutusData = bdPlutusData

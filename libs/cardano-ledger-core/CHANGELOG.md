@@ -2,6 +2,7 @@
 
 ## 1.25.1.0
 
+* Make the `Show` instance for `BinaryData` show only the bytes again, like it did before 1.25.0.0
 * Add `resetBinaryData`
 * Add `resetUTxOCache` method to `EraUTxO`, with `id` as the default
 * Fix `NoThunks` instance for `CostModel`
