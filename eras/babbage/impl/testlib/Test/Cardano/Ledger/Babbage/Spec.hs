@@ -13,6 +13,7 @@ instance EraSpec BabbageEra where
   type EraSpecConstraint BabbageEra = BabbageEraTest
   eraImpSpec era = do
     Imp.shelleyToBabbageSpec era
+    Imp.shelleyToConwaySpec era
     Imp.alonzoToConwaySpec era
     Imp.babbageOnlySpec era
     Imp.spec era

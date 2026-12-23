@@ -9,6 +9,7 @@
 module Test.Cardano.Ledger.Babbage.Imp (
   spec,
   Alonzo.shelleyToBabbageSpec,
+  Alonzo.shelleyToConwaySpec,
   Alonzo.alonzoToConwaySpec,
   babbageOnlySpec,
 ) where

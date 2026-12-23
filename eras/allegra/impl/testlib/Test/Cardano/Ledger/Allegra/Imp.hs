@@ -3,7 +3,11 @@
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE TypeOperators #-}
 
-module Test.Cardano.Ledger.Allegra.Imp (spec, Shelley.shelleyToBabbageSpec) where
+module Test.Cardano.Ledger.Allegra.Imp (
+  spec,
+  Shelley.shelleyToBabbageSpec,
+  Shelley.shelleyToConwaySpec,
+) where
 
 import Cardano.Ledger.Core
 import qualified Cardano.Ledger.Shelley.Rules as Shelley

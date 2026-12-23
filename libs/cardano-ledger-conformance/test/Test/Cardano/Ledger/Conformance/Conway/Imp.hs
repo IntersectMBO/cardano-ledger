@@ -53,7 +53,9 @@ spec = do
       ENACT.spec
 
       ShelleyEPOCH.spec
+      ShelleyEPOCH.shelleyToConwaySpec
       EPOCH.spec
+      EPOCH.conwayOnlySpec
 
       GOV.spec
       GOVCERT.spec

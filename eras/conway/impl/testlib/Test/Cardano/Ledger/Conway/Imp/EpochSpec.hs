@@ -10,7 +10,13 @@
 {-# LANGUAGE TypeOperators #-}
 {-# LANGUAGE UndecidableInstances #-}
 
-module Test.Cardano.Ledger.Conway.Imp.EpochSpec (spec) where
+module Test.Cardano.Ledger.Conway.Imp.EpochSpec (
+  spec,
+  conwayOnlySpec,
+  setupReRegisteredPoolNoConfidenceScenario,
+  setupRetiredVoterScenario,
+  expectStakePoolVotes,
+) where
 
 import Cardano.Ledger.Address (accountAddressCredentialL)
 import Cardano.Ledger.BaseTypes (EpochInterval (..), addEpochInterval)
@@ -23,6 +29,7 @@ import Cardano.Ledger.Conway.Rules (
   ConwayNewEpochEvent (..),
  )
 import Cardano.Ledger.Conway.State
+import Cardano.Ledger.Credential (Credential (..))
 import Cardano.Ledger.Shelley.LedgerState
 import qualified Cardano.Ledger.Shelley.Rules as Shelley
 import Cardano.Ledger.Val
@@ -39,6 +46,12 @@ import Lens.Micro
 import Test.Cardano.Ledger.Conway.ImpTest
 import Test.Cardano.Ledger.Core.Rational (IsRatio (..), (%!))
 import Test.Cardano.Ledger.Imp.Common
+import Test.Cardano.Ledger.Shelley.Imp.EpochSpec (
+  delegateStakeOf,
+  expectRetired,
+  registerFreshPool,
+  registerPoolTx,
+ )
 
 spec ::
   forall era.
@@ -53,6 +66,75 @@ spec = describe "EPOCH" $ do
   proposalsSpec
   dRepSpec
   eventsSpec
+
+conwayOnlySpec ::
+  forall era.
+  ConwayEraImp era =>
+  SpecWith (ImpInit (LedgerSpec era))
+conwayOnlySpec = describe "EPOCH" $ do
+  describe "Stake pools that re-register" $ do
+    disableInConformanceIt
+      "vote by default according to their new reward account from the next epoch boundary"
+      $ whenPostBootstrap
+      $ do
+        initialMembers <- setupReRegisteredPoolNoConfidenceScenario
+        passEpoch
+        getCommitteeMembers `shouldReturn` initialMembers
+        passEpoch
+        getCommitteeMembers `shouldReturn` mempty
+
+  describe "Stake pools that retire" $ do
+    it "get their votes back when they register again" $ do
+      (stakePoolParams, delegator, govActionId) <- setupRetiredVoterScenario
+      expectStakePoolVotes govActionId $ Map.singleton (sppId stakePoolParams) VoteYes
+      submitTx_ $ registerPoolTx stakePoolParams
+      delegateStake delegator (sppId stakePoolParams)
+      passEpoch
+      calculatePoolAcceptedRatio govActionId >>= (`shouldSatisfy` (> 0))
+
+-- | Elects a committee and proposes to remove it, with a stake pool whose re-registration
+-- moves it to a reward account that votes yes on that by default. Returns the members of the
+-- committee.
+setupReRegisteredPoolNoConfidenceScenario ::
+  (HasCallStack, ConwayEraImp era) => ImpTestM era (Set.Set (Credential ColdCommitteeRole))
+setupReRegisteredPoolNoConfidenceScenario = do
+  modifyPParams $ \pParams ->
+    pParams
+      & ppDRepVotingThresholdsL . dvtMotionNoConfidenceL .~ 0 %! 1
+      & ppPoolVotingThresholdsL . pvtMotionNoConfidenceL .~ 1 %! 2
+  (_, _, committeeGovId) <- electBasicCommittee
+  stakePoolParams <- registerFreshPool
+  _ <- delegateStakeOf (Coin 100_000_000_000) $ sppId stakePoolParams
+  passEpoch
+  accountAddress <- registerAccountAddress
+  _ <- delegateToDRep (accountAddress ^. accountAddressCredentialL) zero DRepAlwaysNoConfidence
+  submitTx_ $ registerPoolTx $ stakePoolParams & sppAccountAddressL .~ accountAddress
+  _ <- submitGovAction $ NoConfidence (SJust committeeGovId)
+  getCommitteeMembers
+
+-- | Sets up a stake pool with stake that votes yes on an info action and then retires.
+-- Returns its parameters, its delegator and the info action.
+setupRetiredVoterScenario ::
+  (HasCallStack, ConwayEraImp era) =>
+  ImpTestM era (StakePoolParams era, Credential Staking, GovActionId)
+setupRetiredVoterScenario = do
+  stakePoolParams <- registerFreshPool
+  delegator <- KeyHashObj <$> delegateStakeOf (Coin 1_000_000_000) (sppId stakePoolParams)
+  passEpoch
+  govActionId <- submitGovAction InfoAction
+  submitYesVote_ (StakePoolVoter (sppId stakePoolParams)) govActionId
+  calculatePoolAcceptedRatio govActionId >>= (`shouldSatisfy` (> 0))
+  retirePool (sppId stakePoolParams) (EpochInterval 1)
+  passEpoch
+  expectRetired $ sppId stakePoolParams
+  pure (stakePoolParams, delegator, govActionId)
+
+-- | The stake pool votes that a proposal has.
+expectStakePoolVotes ::
+  (HasCallStack, ConwayEraImp era) =>
+  GovActionId -> Map.Map (KeyHash StakePool) Vote -> ImpTestM era ()
+expectStakePoolVotes govActionId votes =
+  gasStakePoolVotes <$> getGovActionState govActionId `shouldReturn` votes
 
 proposalsSpec ::
   forall era.

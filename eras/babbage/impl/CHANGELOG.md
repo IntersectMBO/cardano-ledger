@@ -1,8 +1,10 @@
 # Version history for `cardano-ledger-babbage`
 
-## 1.16.0.1
+## 1.16.1.0
 
-*
+### `testlib`
+
+* Export `shelleyToConwaySpec`
 
 ## 1.16.0.0
 

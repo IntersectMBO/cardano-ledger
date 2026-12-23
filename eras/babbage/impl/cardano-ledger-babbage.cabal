@@ -1,6 +1,6 @@
 cabal-version: 3.0
 name: cardano-ledger-babbage
-version: 1.16.0.0
+version: 1.16.1.0
 license: Apache-2.0
 maintainer: operations@iohk.io
 author: IOHK
@@ -206,7 +206,7 @@ library testlib
     base,
     bytestring,
     cardano-data,
-    cardano-ledger-alonzo:{cardano-ledger-alonzo, testlib},
+    cardano-ledger-alonzo:{cardano-ledger-alonzo, testlib} >=1.19.1,
     cardano-ledger-babbage,
     cardano-ledger-binary:{cardano-ledger-binary, testlib},
     cardano-ledger-core:{cardano-ledger-core, testlib},

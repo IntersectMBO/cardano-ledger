@@ -9,6 +9,7 @@
 
 module Test.Cardano.Ledger.Conway.Imp (
   spec,
+  Babbage.shelleyToConwaySpec,
   Babbage.alonzoToConwaySpec,
   conwayOnlySpec,
 ) where
@@ -71,5 +72,6 @@ conwayOnlySpec :: Spec
 conwayOnlySpec = do
   describe "ConwayEra Specific" $ withImpInitEachEraVersion (Proxy @ConwayEra) $ do
     CERTS.conwayOnlySpec
+    EPOCH.conwayOnlySpec
     SNAP.conwayOnlySpec
     UTXO.conwayOnlySpec

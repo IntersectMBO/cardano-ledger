@@ -411,6 +411,17 @@ spec = describe "POOL" $ do
       khNew <- freshKeyHash
       poolParams khNew vrf >>= \pps -> submitAnyTx_ $ registerPoolTx pps
 
+    it "retire a pool that re-registered with a fresh VRF in the same epoch" $ do
+      (kh, vrf) <- registerNewPool
+      vrfNew <- freshKeyHashVRF
+      poolParams kh vrfNew >>= \pps -> submitAnyTx_ $ registerPoolTx pps
+      AnyLevelTx tx <- retirePoolTx kh (EpochInterval 1)
+      submitAnyTx_ tx
+      expectVRFs [vrf, vrfNew]
+      passEpoch
+      expectPool kh Nothing
+      expectVRFs []
+
     it "register a pool with the VRF of a retiring pool" $ do
       pv <- getsPParams ppProtocolVersionL
       (kh, vrf) <- registerNewPool

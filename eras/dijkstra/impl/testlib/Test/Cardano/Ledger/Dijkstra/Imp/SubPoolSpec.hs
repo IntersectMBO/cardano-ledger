@@ -492,6 +492,17 @@ spec = describe "SUBPOOL" $ do
       expectActiveBlsKey other (SJust key)
       expectBlsKeys [key]
 
+    it "both keys are released when their holder switches to a fresh one and retires" $ do
+      key <- freshBlsKey
+      kh <- registerBlsPool (SJust key)
+      newKey <- freshBlsKey
+      reregisterBlsPool kh (SJust newKey)
+      submitTx_ =<< retirePoolTx kh (EpochInterval 1)
+      expectBlsKeys [key, newKey]
+      passEpoch
+      expectNoPool kh
+      expectBlsKeys []
+
     it "only the public key counts, not the proof of possession" $ do
       key <- freshBlsKey
       _ <- registerBlsPool (SJust key)

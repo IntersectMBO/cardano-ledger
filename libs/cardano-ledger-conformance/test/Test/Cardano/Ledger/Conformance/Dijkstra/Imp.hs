@@ -30,6 +30,7 @@ import Test.Cardano.Ledger.Conway.Imp.UtxosSpec qualified as ConwayUTXOS
 import Test.Cardano.Ledger.Conway.Imp.UtxowSpec qualified as ConwayUTXOW
 import Test.Cardano.Ledger.Dijkstra.Imp.CertSpec qualified as CERT
 import Test.Cardano.Ledger.Dijkstra.Imp.EntitiesSpec qualified as ENTITIES
+import Test.Cardano.Ledger.Dijkstra.Imp.EpochSpec qualified as EPOCH
 import Test.Cardano.Ledger.Dijkstra.Imp.LedgerSpec qualified as LEDGER
 import Test.Cardano.Ledger.Dijkstra.Imp.MempoolSpec qualified as MEMPOOL
 import Test.Cardano.Ledger.Dijkstra.Imp.PoolSpec qualified as POOL
@@ -68,6 +69,7 @@ spec = do
 
       ShelleyEPOCH.spec
       ConwayEPOCH.spec
+      EPOCH.spec
 
       ConwayGOV.spec
       SUBGOV.spec
