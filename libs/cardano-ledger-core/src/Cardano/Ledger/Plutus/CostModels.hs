@@ -8,6 +8,7 @@
 {-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE UndecidableInstances #-}
@@ -100,7 +101,7 @@ import Data.Proxy (Proxy (..))
 import Data.Text as T (Text, pack)
 import Data.Word (Word8)
 import GHC.Generics (Generic)
-import NoThunks.Class (NoThunks (..))
+import NoThunks.Class (AllowThunksIn (..), NoThunks (..))
 import qualified PlutusLedgerApi.Common as P (
   CostModelApplyError (..),
   CostModelApplyWarn,
@@ -197,7 +198,10 @@ instance Show CostModel where
 instance Ord CostModel where
   compare (CostModel l1 x _) (CostModel l2 y _) = compare l1 l2 <> compare x y
 
-instance NoThunks CostModel
+deriving via
+  AllowThunksIn '["cmEvaluationContext"] CostModel
+  instance
+    NoThunks CostModel
 
 instance NFData CostModel where
   rnf (CostModel lang cm ectx) = lang `deepseq` cm `deepseq` rnf ectx
