@@ -81,9 +81,7 @@ import Data.Aeson (FromJSON (..), ToJSON (..), Value (Null), object, withObject,
 import qualified Data.Aeson as Aeson
 import Data.Aeson.Types (Parser)
 import Data.Array.Byte (ByteArray)
-import qualified Data.ByteString as BS
 import qualified Data.ByteString.Base16 as BS16
-import qualified Data.ByteString.Lazy as BSL
 import Data.Coerce (coerce)
 import Data.MemPack
 import Data.Text.Encoding (encodeUtf8)
@@ -258,10 +256,12 @@ instance Era era => MemPack (BinaryData era) where
 instance EncCBOR (BinaryData era) where
   encCBOR (BinaryData ba _ _) = encodeTag 24 <> encCBOR ba
 
+-- | Decoded `Data` is kept, so a transaction that needs it again (eg. for its own Plutus
+-- context) does not decode it twice. It is dropped with `resetBinaryData` before the output
+-- reaches the UTxO. Decoding is done from a copy, so the decoded `Data` never points into
+-- the buffer being decoded.
 instance Era era => DecCBOR (BinaryData era) where
-  decCBOR = do
-    pd :: BinaryData era <- makeBinaryDataFromByteStringM =<< decodeNestedCborBytes
-    pure $! unsafeMakeBinaryData (bdByteArray pd)
+  decCBOR = makeBinaryDataM . byteArrayFromByteString =<< decodeNestedCborBytes
 
 -- | Construct `BinaryData` from a buffer of bytes, while ensuring that it can be later
 -- safely converted to `Data` with `binaryDataToData`
@@ -285,20 +285,6 @@ makeBinaryDataM ba = do
   plutusData@(PlutusData d) <-
     either (fail . show) pure $
       decodeFullAnnotator (eraProtVerLow @era) "PlutusData" decCBOR (byteArrayToLazyByteString ba)
-  pure $
-    BinaryData
-      { bdByteArray = ba
-      , bdPlutusData = plutusData
-      , bdPlutusBuiltinData = dataToBuiltinData d
-      }
-
-makeBinaryDataFromByteStringM ::
-  forall era m. (MonadFail m, Era era) => BS.ByteString -> m (BinaryData era)
-makeBinaryDataFromByteStringM bs = do
-  let ba = byteArrayFromByteString bs
-  plutusData@(PlutusData d) <-
-    either (fail . show) pure $
-      decodeFullAnnotator (eraProtVerLow @era) "PlutusData" decCBOR (BSL.fromStrict bs)
   pure $
     BinaryData
       { bdByteArray = ba

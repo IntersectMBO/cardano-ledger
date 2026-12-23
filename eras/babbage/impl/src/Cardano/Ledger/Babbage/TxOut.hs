@@ -565,7 +565,9 @@ instance
       peekTokenType >>= \case
         TypeBytes -> decodeMemPack
         TypeBytesIndef -> decodeMemPack
-        _ -> decodeBabbageTxOut fromCborBackwardsBothAddr
+        -- Outputs decoded here go straight into the UTxO, so we must not keep the decoded
+        -- inline datum that `DecCBOR` for `BinaryData` keeps.
+        _ -> resetBabbageTxOutCache <$> decodeBabbageTxOut fromCborBackwardsBothAddr
     pure $! internBabbageTxOut (interns credsInterns) txOut
   {-# INLINEABLE decShareCBOR #-}
 

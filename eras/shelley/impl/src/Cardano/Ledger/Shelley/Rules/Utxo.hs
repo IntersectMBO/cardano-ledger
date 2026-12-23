@@ -607,8 +607,8 @@ updateUTxOState pp txBody certState depositChangeEvent utxoDiffEvent utxoState =
 -- | Apply the txBody's inputs/outputs to the UTxO map and to the instant stake,
 -- firing the diff event.
 --
--- Outputs are added with `resetUTxOCache`, since validating the transaction might have
--- forced data cached inside them (eg. decoded inline datums), which we don't want to keep
+-- Outputs are added with `resetUTxOCache`, since decoding and validating the transaction
+-- can leave data cached inside them (eg. decoded inline datums), which we don't want to keep
 -- in the UTxO.
 updateUTxOAndInstantStake ::
   ( EraUTxO era
