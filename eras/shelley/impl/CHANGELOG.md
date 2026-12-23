@@ -2,7 +2,7 @@
 
 ## 1.21.0.1
 
-*
+* Allow `cardano-ledger-core` 1.25
 
 ### `testlib`
 
