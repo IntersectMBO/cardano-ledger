@@ -68,7 +68,11 @@ import Cardano.Ledger.Binary.Coders (
   (<!),
  )
 import Cardano.Ledger.Mary.Value (MaryValue)
-import Cardano.Ledger.Plutus.Data (Datum (..), binaryDataToData, getPlutusData)
+import Cardano.Ledger.Plutus.Data (
+  Datum (..),
+  binaryDataToBuiltinData,
+  getPlutusData,
+ )
 import Cardano.Ledger.Plutus.ExUnits (ExUnits (..))
 import Cardano.Ledger.Plutus.Language (
   Language (..),
@@ -146,12 +150,7 @@ transTxOutV2 txOutSource txOut = do
           NoDatum -> PV2.NoOutputDatum
           DatumHash dh -> PV2.OutputDatumHash $ transDataHash dh
           Datum binaryData ->
-            PV2.OutputDatum
-              . PV2.Datum
-              . PV2.dataToBuiltinData
-              . getPlutusData
-              . binaryDataToData
-              $ binaryData
+            PV2.OutputDatum $ PV2.Datum $ binaryDataToBuiltinData binaryData
   case transAddr (txOut ^. addrTxOutL) of
     Nothing -> Left $ inject $ ByronTxOutInContext @era txOutSource
     Just addr ->
