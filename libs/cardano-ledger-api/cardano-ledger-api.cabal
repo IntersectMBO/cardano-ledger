@@ -82,6 +82,7 @@ library
     cardano-ledger-dijkstra >=0.6,
     cardano-ledger-mary >=1.12 && <1.13,
     cardano-ledger-shelley ^>=1.21,
+    cardano-slotting,
     cardano-strict-containers,
     containers,
     data-default,
@@ -138,6 +139,7 @@ test-suite cardano-ledger-api-test
   other-modules:
     Paths_cardano_ledger_api
     Test.Cardano.Ledger.Api.LeiosSpec
+    Test.Cardano.Ledger.Api.Scripts.ExUnits.ImpSpec
     Test.Cardano.Ledger.Api.State.Imp.QuerySpec
     Test.Cardano.Ledger.Api.State.QuerySpec
     Test.Cardano.Ledger.Api.Tx

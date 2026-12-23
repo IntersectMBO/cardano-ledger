@@ -14,6 +14,7 @@ import Data.Default (def)
 import Test.Cardano.Ledger.Allegra.Binary.Annotator ()
 import Test.Cardano.Ledger.Alonzo.Binary.Annotator ()
 import qualified Test.Cardano.Ledger.Api.LeiosSpec as Leios (spec)
+import qualified Test.Cardano.Ledger.Api.Scripts.ExUnits.ImpSpec as ImpExUnits (spec)
 import qualified Test.Cardano.Ledger.Api.State.Imp.QuerySpec as ImpQuery (spec, stakePoolStateSpec)
 import qualified Test.Cardano.Ledger.Api.State.QuerySpec as StateQuery (spec)
 import qualified Test.Cardano.Ledger.Api.Tx as Tx (spec)
@@ -43,6 +44,7 @@ apiSpec =
       StateQuery.spec
     describe "Imp" $ do
       ImpTx.spec
+      ImpExUnits.spec
       Leios.spec
       ImpQuery.spec @ConwayEra
       ImpQuery.spec @DijkstraEra

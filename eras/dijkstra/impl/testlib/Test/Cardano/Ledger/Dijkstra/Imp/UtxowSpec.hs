@@ -15,7 +15,7 @@ import Cardano.Base.Typeable (Typeable)
 import Cardano.Ledger.Alonzo.Plutus.Context (CollectError (..))
 import Cardano.Ledger.Alonzo.Plutus.Evaluate (
   TransactionScriptFailure (ContextError, RedeemerPointsToUnknownScriptHash),
-  evalTxExUnits,
+  evalStAnnTxExUnits,
  )
 import qualified Cardano.Ledger.Alonzo.Rules as Alonzo
 import Cardano.Ledger.Alonzo.Scripts (eraLanguages)
@@ -39,6 +39,7 @@ import Cardano.Ledger.Dijkstra.Rules (
  )
 import Cardano.Ledger.Dijkstra.Scripts
 import Cardano.Ledger.Dijkstra.TxInfo (DijkstraContextError (..))
+import Cardano.Ledger.Dijkstra.UTxO (DijkstraEraUTxO (..))
 import Cardano.Ledger.Plutus (
   Data (..),
   ExUnits (..),
@@ -50,6 +51,7 @@ import Cardano.Ledger.Plutus (
   hashPlutusScript,
   withSLanguage,
  )
+import Cardano.Ledger.Shelley.API.Mempool (ApplyTx (mkStAnnTx))
 import Cardano.Ledger.Shelley.LedgerState
 import Cardano.Ledger.Shelley.Scripts
 import Cardano.Ledger.TxIn (TxIn)
@@ -570,10 +572,7 @@ spec = describe "UTXOW" $ do
                     %~ Map.insert badPurpose (redeemerData, ExUnits 5000 5000)
           logToExpr txBorked
 
-          pp <- getsNES $ nesEsL . curPParamsEpochStateL
-          utxo <- getUTxO
-          Globals {epochInfo, systemStart} <- use impGlobalsL
-          let report = evalTxExUnits pp txBorked utxo epochInfo systemStart
+          report <- impEvalTxExUnits txBorked
           logToExpr report
           -- PlutusV4+ script purposes embed their script hash, so translating the dangling
           -- redeemer also fails the context of the valid one
@@ -585,24 +584,42 @@ spec = describe "UTXOW" $ do
         it "Calculate ExUnits for a top-level guard required by a sub-transaction" $ do
           datum <- arbitrary @(Data era)
           let overrideExUnits tx = do
-                pp <- getsNES $ nesEsL . curPParamsEpochStateL
-                utxo <- getUTxO
-                Globals {epochInfo, systemStart} <- use impGlobalsL
-                purposeUnits <-
-                  either (fail . show) pure . sequence $
-                    evalTxExUnits pp tx utxo epochInfo systemStart
-                pure $ tx & witsTxL . rdmrsTxWitsL . unRedeemersL %~ spliceUnits purposeUnits
-              spliceUnits =
-                Map.merge
-                  Map.dropMissing
-                  Map.preserveMissing
-                  (Map.zipWithMatched $ \_ -> set _2)
+                purposeUnits <- either (fail . show) pure . sequence =<< impEvalTxExUnits tx
+                pure $ tx & witsTxL . rdmrsTxWitsL . unRedeemersL %~ spliceExUnits purposeUnits
               guardCred = ScriptHashObj . hashPlutusScript $ purposeIsWellformedNoDatum slang
           withPostFixup (overrideExUnits >=> fixupPPHash >=> rederiveAddrTxWits) $
             submitTx_ $
               mkTopTxWithSubTxs
                 [mkBasicTx $ mkBasicTxBody & requiredTopLevelGuardsTxBodyL .~ [(guardCred, SJust datum)]]
                 & bodyTxL . guardsTxBodyL .~ [guardCred]
+
+        it "Calculate ExUnits for a script in a sub-transaction" $ do
+          txIn <- produceScript . hashPlutusScript $ alwaysSucceedsWithDatum slang
+          let overrideSubTxExUnits tx = do
+                pp <- getsNES $ nesEsL . curPParamsEpochStateL
+                utxo <- getUTxO
+                Globals {epochInfo, systemStart} <- use impGlobalsL
+                let stAnnTx = mkStAnnTx epochInfo systemStart pp utxo mempty tx
+                    maxUnits = pp ^. ppMaxTxExUnitsL
+                    costModels = pp ^. ppCostModelsL
+                evalStAnnTxExUnits stAnnTx maxUnits costModels `shouldBe` mempty
+                subTxsUnits <-
+                  either (fail . show) pure . traverse sequence . Map.fromList $
+                    [ (txIdTx (subStAnnTx ^. txStAnnTxG), evalStAnnTxExUnits subStAnnTx maxUnits costModels)
+                    | subStAnnTx <- subTransactionsStAnnTx stAnnTx
+                    ]
+                flip traverseSubTxs tx $ \subTx -> do
+                  let redeemers = subTx ^. witsTxL . rdmrsTxWitsL . unRedeemersL
+                  subTxUnits <- expectJust $ Map.lookup (txIdTx subTx) subTxsUnits
+                  Map.keysSet subTxUnits `shouldBe` Map.keysSet redeemers
+                  let estimated = spliceExUnits subTxUnits redeemers
+                  -- The builder starts from the maximum units, so the estimate must tighten them
+                  fmap snd estimated `shouldNotBe` fmap snd redeemers
+                  (fixupPPHash >=> rederiveAddrTxWits) $
+                    subTx & witsTxL . rdmrsTxWitsL . unRedeemersL .~ estimated
+          withPostFixup (overrideSubTxExUnits >=> rederiveAddrTxWits) $
+            submitTx_ $
+              mkTopTxWithSubTxs [mkBasicTx $ mkBasicTxBody & inputsTxBodyL .~ [txIn]]
 
   forM_ [l | l <- eraLanguages @era, l >= PlutusV4] $ \lang -> withSLanguage lang $ \slang ->
     describe "Sub-transaction Plutus evaluation" $ do
@@ -671,3 +688,12 @@ produceDatumHashOutput datumHash = do
         & bodyTxL . outputsTxBodyL
           .~ [mkBasicTxOut addr mempty & dataHashTxOutL .~ SJust datumHash]
   pure $ txInAt 0 referencedTx
+
+-- | Replace the execution units of the redeemers that have an estimate, keeping their data.
+spliceExUnits ::
+  Ord k => Map.Map k ExUnits -> Map.Map k (Data era, ExUnits) -> Map.Map k (Data era, ExUnits)
+spliceExUnits =
+  Map.merge
+    Map.dropMissing -- Ignore purposes not already in the redeemers
+    Map.preserveMissing -- Don't touch purposes not being updated
+    (Map.zipWithMatched $ \_ -> set _2) -- Replace the units, keep the datum
