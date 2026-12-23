@@ -207,8 +207,16 @@ getPlutusData (getMemoRawType -> PlutusData d) = d
 -- to the memory overhead of the ledger state. Constructor is intentionally not
 -- exported, in order to prevent invalid creation of data from arbitrary binary
 -- data. Use `makeBinaryData` for smart construction.
-newtype BinaryData era = BinaryData ByteArray
-  deriving newtype (Eq, Ord, Show, NoThunks, SafeToHash, MemPack)
+data BinaryData era = BinaryData !ByteArray PV2.OutputDatum
+  deriving 
+
+instance Eq (BinaryData era) where
+  BinaryData ba1 _ == BinaryData ba2 _ = ba1 == ba2
+
+instance Ord (BinaryData era) where
+  compare (BinaryData ba1) (BinaryData ba2) = compare ba1 ba2
+
+  deriving newtype (Show, NoThunks, SafeToHash, MemPack)
   deriving (Generic)
 
 instance HashAnnotated (BinaryData era) EraIndependentData
