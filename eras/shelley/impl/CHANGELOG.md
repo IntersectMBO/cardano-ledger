@@ -1,8 +1,9 @@
 # Version history for `cardano-ledger-shelley`
 
-## 1.21.1.1
+## 1.22.0.0
 
-*
+* Require `EraUTxO` instead of `EraTxBody` in `updateUTxOState` and `updateUTxOAndInstantStake`,
+  which now add the transaction outputs to the UTxO with `resetUTxOCache` applied
 
 ## 1.21.1.0
 

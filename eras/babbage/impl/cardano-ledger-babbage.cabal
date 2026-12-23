@@ -1,6 +1,6 @@
 cabal-version: 3.0
 name: cardano-ledger-babbage
-version: 1.16.0.1
+version: 1.17.0.0
 license: Apache-2.0
 maintainer: operations@iohk.io
 author: IOHK
@@ -94,9 +94,9 @@ library
     cardano-ledger-allegra ^>=1.11,
     cardano-ledger-alonzo ^>=1.19.1,
     cardano-ledger-binary >=1.9,
-    cardano-ledger-core:{cardano-ledger-core, internal} ^>=1.25,
+    cardano-ledger-core:{cardano-ledger-core, internal} ^>=1.25.1,
     cardano-ledger-mary ^>=1.13,
-    cardano-ledger-shelley ^>=1.21,
+    cardano-ledger-shelley ^>=1.22,
     cardano-strict-containers,
     containers,
     data-default,

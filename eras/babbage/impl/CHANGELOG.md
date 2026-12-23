@@ -1,8 +1,10 @@
 # Version history for `cardano-ledger-babbage`
 
-## 1.16.0.2
+## 1.17.0.0
 
-*
+* Add `resetBabbageTxOutCache` and `resetBabbageUTxOCache`
+* Add `EraUTxO` constraint to `updateUTxOState`, which now adds collateral return outputs to the
+  UTxO with `resetUTxOCache` applied
 
 ## 1.16.0.1
 

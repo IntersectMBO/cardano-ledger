@@ -39,6 +39,7 @@ module Cardano.Ledger.Plutus.Data (
   translateDatum,
   binaryDataToPlutusData,
   binaryDataToBuiltinData,
+  resetBinaryData,
 ) where
 
 import Cardano.Base.Bytes (
@@ -317,6 +318,18 @@ dataToBinaryData (MkData (Memo pd@(PlutusData d) ba)) = BinaryData ba pd (dataTo
 
 hashBinaryData :: BinaryData era -> DataHash
 hashBinaryData = hashAnnotated
+
+-- | Drop the decoded `Data` that may have been cached in `BinaryData`. The result shares
+-- the bytes with the original, but its decoded fields are fresh thunks, so forcing them
+-- never forces anything in the original. This lets a transaction decode a datum once
+-- without the decoded value staying behind in the UTxO.
+--
+-- This is safe because the bytes were already validated when the original was constructed.
+resetBinaryData :: Era era => BinaryData era -> BinaryData era
+resetBinaryData = unsafeMakeBinaryData . bdByteArray
+-- Not inlined, so GHC can't common up the result with an original that was built from the
+-- same bytes in the same scope, which would bring the shared cache back.
+{-# NOINLINE resetBinaryData #-}
 
 -- =============================================================================
 

@@ -66,7 +66,7 @@ import Cardano.Ledger.Rules.ValidationMode (lblStatic)
 import Cardano.Ledger.Shelley.API
 import Cardano.Ledger.Shelley.Rules (ledgerPpL, ledgerSlotNoL)
 import qualified Cardano.Ledger.Shelley.Rules as Shelley
-import Cardano.Ledger.State (EraUTxO (..), utxoG)
+import Cardano.Ledger.State (EraUTxO (..), txInsFilter, utxoG)
 import Cardano.Slotting.EpochInfo (EpochInfo)
 import Cardano.Slotting.EpochInfo.Extend (unsafeLinearExtendEpochInfo)
 import Cardano.Slotting.Time (SystemStart)
@@ -149,12 +149,16 @@ mkAlonzoStAnnTx ei sysStart pp utxo stAnnTxCache refScriptsSize tx =
     scriptsProvided = getScriptsProvided utxo tx
     (newStAnnTxCache, plutusScriptsUsed) =
       resolveNeededPlutusScriptsWithPurpose protVer scriptsProvided scriptsNeeded stAnnTxCache
+    -- Plutus contexts get private copies of the outputs this transaction reads, so whatever
+    -- they decode (eg. inline datums) is shared within this transaction, but never ends up in
+    -- the UTxO, where these outputs may be shared with the ledger tables.
+    txInfoUTxO = resetUTxOCache $ txInsFilter utxo (tx ^. bodyTxL . allInputsTxBodyF)
     ledgerTxInfo =
       LedgerTxInfo
         { ltiProtVer = protVer
         , ltiEpochInfo = ei
         , ltiSystemStart = sysStart
-        , ltiUTxO = utxo
+        , ltiUTxO = txInfoUTxO
         , ltiTx = tx
         , ltiScriptsUsed = plutusScriptsUsed
         , ltiScriptHashesUsed = toScriptHashByPurpose plutusScriptsUsed

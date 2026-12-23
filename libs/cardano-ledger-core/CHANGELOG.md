@@ -2,6 +2,8 @@
 
 ## 1.25.1.0
 
+* Add `resetBinaryData`
+* Add `resetUTxOCache` method to `EraUTxO`, with `id` as the default
 * Fix `NoThunks` instance for `CostModel`
 
 ## 1.25.0.0

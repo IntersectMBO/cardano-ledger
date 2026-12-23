@@ -1,8 +1,12 @@
 # Revision history for `cardano-ledger-dijkstra`
 
-## 0.6.0.2
+## 0.7.0.0
 
-*
+* Require `EraUTxO` instead of `EraTx` for `STS (SUBUTXO era)`
+* `mkDijkstraStAnnTopTx` now gives `LedgerTxInfo` of the transaction and all of its
+  sub-transactions only the outputs they read (`allInputsTxBodyF`), with `resetUTxOCache` applied
+* Require `cardano-ledger-core` 1.26, `cardano-ledger-shelley` 1.22 and
+  `cardano-ledger-babbage` 1.17
 
 ## 0.6.0.1
 

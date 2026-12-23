@@ -1,6 +1,6 @@
 cabal-version: 3.0
 name: cardano-ledger-mary
-version: 1.13.0.0
+version: 1.13.0.1
 license: Apache-2.0
 maintainer: operations@iohk.io
 author: IOHK
@@ -91,7 +91,7 @@ library
     cardano-ledger-allegra ^>=1.11,
     cardano-ledger-binary >=1.4,
     cardano-ledger-core:{cardano-ledger-core, internal} >=1.23,
-    cardano-ledger-shelley ^>=1.21,
+    cardano-ledger-shelley >=1.21 && <1.23,
     cardano-strict-containers,
     containers,
     deepseq,

@@ -41,6 +41,7 @@ module Cardano.Ledger.Babbage.TxOut (
   getEitherAddrBabbageTxOut,
   internBabbageTxOut,
   getTxOutsReferenceScripts,
+  resetBabbageTxOutCache,
 ) where
 
 import Cardano.Base.Typeable (TypeName (TypeName))
@@ -110,6 +111,7 @@ import Cardano.Ledger.Plutus.Data (
   Datum (..),
   binaryDataToData,
   dataToBinaryData,
+  resetBinaryData,
  )
 import Cardano.Ledger.Val (Val (..))
 import Control.DeepSeq (NFData (rnf), rwhnf)
@@ -145,6 +147,16 @@ getTxOutsReferenceScripts txOuts =
     | txOut <- toList txOuts
     , SJust script <- [txOut ^. referenceScriptTxOutL]
     ]
+
+-- | Drop the decoded datum that may be cached inside an inline datum (see
+-- `resetBinaryData`). Outputs without an inline datum are returned as is.
+resetBabbageTxOutCache :: Era era => BabbageTxOut era -> BabbageTxOut era
+resetBabbageTxOutCache = \case
+  TxOutCompactDatum addr cv binaryData ->
+    TxOutCompactDatum addr cv (resetBinaryData binaryData)
+  TxOutCompactRefScript addr cv (Datum binaryData) script ->
+    TxOutCompactRefScript addr cv (Datum (resetBinaryData binaryData)) script
+  txOut -> txOut
 
 data BabbageTxOut era
   = TxOutCompact'

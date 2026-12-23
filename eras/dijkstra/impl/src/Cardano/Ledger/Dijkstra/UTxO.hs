@@ -35,6 +35,7 @@ import Cardano.Ledger.Babbage.UTxO (
   getBabbageScriptsProvided,
   getBabbageSpendingDatum,
   getBabbageSupplementalDataHashes,
+  resetBabbageUTxOCache,
  )
 import Cardano.Ledger.BaseTypes (StrictMaybe (..), inject)
 import Cardano.Ledger.Coin (Coin)
@@ -176,6 +177,8 @@ instance EraUTxO DijkstraEra where
     assert (getMinFeeTxUtxo pp dsattTx dsattUTxO == minFee) minFee
     where
       minFee = getConwayMinFeeTx pp dsattTx dsattRefScriptsSize dsattExUnits
+
+  resetUTxOCache = resetBabbageUTxOCache
 
 -- | The pool owners are required to witness a transaction, unless the certificate
 -- is re-registering an already registered pool and matches the latest params
