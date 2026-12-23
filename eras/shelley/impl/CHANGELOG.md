@@ -1,6 +1,6 @@
 # Version history for `cardano-ledger-shelley`
 
-## 1.21.0.1
+## 1.21.1.0
 
 * Allow `cardano-ledger-core` 1.25
 

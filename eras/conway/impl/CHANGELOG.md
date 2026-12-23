@@ -4,6 +4,10 @@
 
 *
 
+### `testlib`
+
+* Require `cardano-ledger-shelley` 1.21.1
+
 ## 1.25.0.0
 
 * Export `mapProposals`

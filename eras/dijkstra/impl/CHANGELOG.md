@@ -4,6 +4,10 @@
 
 * Require `cardano-ledger-core` 1.25
 
+### `testlib`
+
+* Require `cardano-ledger-shelley` 1.21.1
+
 ## 0.6.0.0
 
 * Add `StartingAccountBalanceIntervalsNotSupported` and reject transactions with PlutusV1-V3 that have this field populated
