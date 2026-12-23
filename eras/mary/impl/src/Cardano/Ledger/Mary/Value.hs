@@ -212,10 +212,7 @@ pattern MultiAsset m = MkMultiAsset (MultiAssetInternal m)
 {-# COMPLETE MultiAsset #-}
 
 newtype MultiAssetInternal a = MultiAssetInternal (Map PolicyID (Map AssetName a))
-  deriving (Ord, Show, Generic, FromJSON, ToJSON, EncCBOR)
-
-instance (CM.CanonicalZero a, Eq a) => Eq (MultiAssetInternal a) where
-  MultiAssetInternal x == MultiAssetInternal y = CM.pointwise (CM.pointwise (==)) x y
+  deriving (Eq, Ord, Show, Generic, FromJSON, ToJSON, EncCBOR)
 
 instance NFData a => NFData (MultiAssetInternal a) where
   rnf (MultiAssetInternal m) = rnf m
@@ -257,19 +254,7 @@ pattern MaryValue c ma <-
 {-# COMPLETE MaryValue #-}
 
 data MaryValueInternal a = MaryValueInternal !a !(MultiAssetInternal a)
-  deriving (Show, Ord, Generic)
-
-instance (CM.CanonicalZero a, Eq a) => Eq (MaryValueInternal a) where
-  x == y = pointwiseMaryValueInternal (==) x y
-
-pointwiseMaryValueInternal ::
-  CM.CanonicalZero v =>
-  (v -> v -> Bool) ->
-  MaryValueInternal v ->
-  MaryValueInternal v ->
-  Bool
-pointwiseMaryValueInternal p (MaryValueInternal c (MultiAssetInternal x)) (MaryValueInternal d (MultiAssetInternal y)) =
-  p c d && CM.pointwise (CM.pointwise p) x y
+  deriving (Show, Eq, Ord, Generic)
 
 instance NFData MaryValue where
   rnf (MaryValue c m) = c `deepseq` rnf m
