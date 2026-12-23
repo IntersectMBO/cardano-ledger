@@ -39,7 +39,6 @@ import Cardano.Ledger.Mary.HuddleSpec
 import Control.Monad (unless, when)
 import Data.Bits (shiftR)
 import qualified Data.ByteString as BS
-import Data.Maybe (fromJust)
 import Data.Proxy (Proxy (..))
 import Data.Word (Word64)
 import Text.Heredoc
@@ -207,40 +206,19 @@ requiredSignersRule pname p = pname =.= huddleRule1 @"set" p (huddleRule @"addr_
 constr :: IsType0 a => Proxy "constr" -> a -> GRuleCall
 constr pname =
   binding $ \x ->
-    withCBORGen (generator x) $
-      pname
-        =.=
-        -- We use 'unType0 . toType0' to convert each 'Tagged ArrayChoice' to 'Choice Type2',
-        -- making the list homogeneous so that 'foldl1 (/)' can be used.
-        -- Ideally, we should have used `toChoice`, but it's not exported by `cuddle`.
-        foldl1
-          (/)
-          ( fmap
-              (unType0 . toType0)
-              ( tag 102 (arr [a VUInt, a $ arr [0 <+ a x]])
-                  : [tag t (arr [0 <+ a x]) | t <- [121 .. 127] ++ [1280 .. 1400]]
-              )
-          )
-  where
-    generator ref = do
-      t <-
-        liftAntiGen $
-          oneof [pure 102, choose (121, 127), choose (1280, 1400)]
-            |! oneof [choose (0, 101), choose (103, 120), choose (128, 1279), choose (1401, 0xffffffffffffffff)]
-      let
-        unwrapElems = traverse $ \case
-          SingleTerm e -> pure e
-          _ -> error "Expected single term"
-      elems <-
-        scale (`div` 2) $
-          if t == 102
-            then do
-              index <- TInteger <$> choose (0, toInteger (maxBound :: Word64))
-              fields <- twiddleArray =<< unwrapElems =<< listOf (generateFromGRef ref)
-              pure [SingleTerm index, SingleTerm fields]
-            else listOf $ generateFromGRef ref
-      singleElems <- unwrapElems elems
-      SingleTerm . TTagged t <$> twiddleArray singleElems
+    pname
+      =.=
+      -- We use 'unType0 . toType0' to convert each 'Tagged ArrayChoice' to 'Choice Type2',
+      -- making the list homogeneous so that 'foldl1 (/)' can be used.
+      -- Ideally, we should have used `toChoice`, but it's not exported by `cuddle`.
+      foldl1
+        (/)
+        ( fmap
+            (unType0 . toType0)
+            ( tag 102 (arr [a VUInt, a $ arr [0 <+ a x]])
+                : [tag t (arr [0 <+ a x]) | t <- [121 .. 127] ++ [1280 .. 1400]]
+            )
+        )
 
 instance HuddleGroup "operational_cert" AlonzoEra where
   huddleGroupNamed = shelleyOperationalCertGroup
@@ -618,42 +596,12 @@ instance
   HuddleRule "plutus_data" era
   where
   huddleRuleNamed pname p =
-    withCBORGen (SingleTerm <$> generator) $
-      pname
-        =.= huddleRule1 @"constr" p (huddleRule @"plutus_data" p)
-        / huddleRule1 @"assoc_map" p (huddleRule @"plutus_data" p)
-        / sarr [0 <+ a (huddleRule @"plutus_data" p)]
-        / huddleRule @"big_int" p
-        / huddleRule @"bounded_bytes" p
-    where
-      badGen = do
-        rule <- fromJust <$> lookupCddl "plutus_data"
-        unwrapSingleOrError <$> genMismatchingValue rule
-      generator = Gen.sized $ \case
-        sz
-          | sz > 1 -> oneof [leafGen, branchGen] ||! badGen
-          | otherwise -> leafGen ||! badGen
-      leafGen =
-        oneof
-          [ bigIntGen
-          , generateFromName "bounded_bytes"
-          ]
-      bigIntGen =
-        oneof
-          [ TInt <$> arbitrary
-          , generateFromName "big_uint"
-          , generateFromName "big_nint"
-          ]
-      genArray = Gen.sized $ \sz -> do
-        n <- choose (0, sz)
-        es <- replicateMNorm n (scale (`div` 2) generator)
-        twiddleArray es
-      branchGen =
-        oneof
-          [ generateFromName "%constr<plutus_data>"
-          , generateFromName "%assoc_map<plutus_data>"
-          , genArray
-          ]
+    pname
+      =.= huddleRule1 @"constr" p (huddleRule @"plutus_data" p)
+      / huddleRule1 @"assoc_map" p (huddleRule @"plutus_data" p)
+      / sarr [0 <+ a (huddleRule @"plutus_data" p)]
+      / huddleRule @"big_int" p
+      / huddleRule @"bounded_bytes" p
 
 instance Era era => HuddleRule1 "constr" era where
   huddleRule1Named pname _ = constr pname

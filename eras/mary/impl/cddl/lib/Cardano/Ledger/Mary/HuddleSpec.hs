@@ -23,13 +23,7 @@ module Cardano.Ledger.Mary.HuddleSpec (
 ) where
 
 import Cardano.Ledger.Allegra.HuddleSpec
-import Cardano.Ledger.Huddle.Gen (
-  RuleTerm (..),
-  Term (..),
-  generateFromName,
-  validateFromName,
-  (|!),
- )
+import Cardano.Ledger.Huddle.Gen (withDefiniteOnly)
 import Cardano.Ledger.Mary (MaryEra)
 import Data.Proxy (Proxy (..))
 import Data.Word (Word64)
@@ -64,21 +58,8 @@ maryValuePairRule ::
   HuddleRule1 "multiasset" era =>
   Proxy "value_pair" -> Proxy era -> Rule
 maryValuePairRule pname era =
-  withCBORGen generator $
-    withValidator validator $
-      pname =.= arr [a $ huddleRule @"coin" era, a $ huddleRule1 @"multiasset" era VUInt]
-  where
-    generator = do
-      coin <- generateFromName "coin"
-      multiasset <- generateFromName "%multiasset<uint>"
-      toListTerm <- pure TList |! pure TListI
-      pure $ SingleTerm $ toListTerm [coin, multiasset]
-    validator term = case term of
-      TList [coinTerm, maTerm] -> do
-        validateFromName "coin" coinTerm
-        validateFromName "%multiasset<uint>" maTerm
-      TList _ -> fail "Expected a list with two elements"
-      _ -> fail "Expected a definite length list"
+  withDefiniteOnly $
+    pname =.= arr [a $ huddleRule @"coin" era, a $ huddleRule1 @"multiasset" era VUInt]
 
 instance HuddleRule "value_pair" MaryEra where
   huddleRuleNamed = maryValuePairRule

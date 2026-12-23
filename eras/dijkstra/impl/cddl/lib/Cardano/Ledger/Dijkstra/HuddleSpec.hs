@@ -50,15 +50,21 @@ import Cardano.Ledger.Huddle.Gen (
   RuleTerm (..),
   TermValidator,
   annotate,
+  antiChoose,
   commitSuchThat,
   elements,
   faultyBool,
   genNBytes,
   genRule,
+  generateFromGRef,
   generateFromName,
+  liftAntiGen,
   oneof,
+  replicateMNorm,
   scale,
   twiddleArray,
+  twiddleMap,
+  unwrapSingleOrError,
   validateArrayTerm,
   validateBytesTerm,
   validateFromName,
@@ -128,7 +134,17 @@ nonemptySizedOMap maxEntries pname = binding2 $ \k v ->
         | and must be preserved. Duplicate keys are not allowed.
         | It also bounds the number of entries.
         |]
+    . withCBORGen (generator k v)
     $ pname =.= mp [1 <+ asKey k ==> v +> maxEntries]
+  where
+    generator kRef vRef = do
+      n <- liftAntiGen . Gen.sized $ \sz -> antiChoose (1, max 1 $ min (fromIntegral maxEntries) sz) (0, 0)
+      let genTerm ref = scale (`div` (n + 1)) $ unwrapSingleOrError <$> generateFromGRef ref
+      uniqueKeys <- nubOrd <$> replicateMNorm n (genTerm kRef)
+      repeatFirst <- liftAntiGen $ faultyBool False
+      let keys = if repeatFirst then uniqueKeys <> take 1 uniqueKeys else uniqueKeys
+      values <- replicateMNorm (length keys) (genTerm vRef)
+      SingleTerm <$> twiddleMap (zip keys values)
 
 instance HuddleRule "eb_references" DijkstraEra where
   huddleRuleNamed = ebReferencesRule
