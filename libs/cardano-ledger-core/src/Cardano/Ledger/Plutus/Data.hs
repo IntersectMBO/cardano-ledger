@@ -268,7 +268,7 @@ makeBinaryData :: Era era => ByteArray -> Either String (BinaryData era)
 makeBinaryData = runFail . makeBinaryDataM
 
 unsafeMakeBinaryData :: forall era. Era era => ByteArray -> BinaryData era
-unsafeMakeBinaryData ba = do
+unsafeMakeBinaryData ba =
   BinaryData
     { bdByteArray = ba
     , bdPlutusData = plutusData
