@@ -129,6 +129,13 @@ rewardsOfWellAndOverPledgedPools = do
   passNEpochs 3
   (,) <$> poolRewards (snd wellPledged) <*> poolRewards (snd overLeveraged)
 
+disableInConformanceDijkstraIt ::
+  ShelleyEraImp era =>
+  String ->
+  ImpTestM era () ->
+  SpecWith (ImpInit (LedgerSpec era))
+disableInConformanceDijkstraIt = disableInConformanceVersionsIt [natVersion @12 .. maxBound]
+
 spec :: forall era. DijkstraEraImp era => SpecWith (ImpInit (LedgerSpec era))
 spec = describe "POOL" $ do
   describe "Register and re-register pools" $ do
@@ -280,7 +287,8 @@ spec = describe "POOL" $ do
         -- and the shared VRF stays taken while any pool still uses it
         expectTaken vrf
 
-      it "stays taken across the epoch boundary when one holder moves away" $ do
+      -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+      disableInConformanceDijkstraIt "stays taken across the epoch boundary when one holder moves away" $ do
         -- When one holder switches to a fresh VRF, the other pool's reference to the
         -- shared VRF must survive the epoch boundary.
         (kh1, kh2, vrf) <- registerTwoPoolsSharingVRF
@@ -307,7 +315,8 @@ spec = describe "POOL" $ do
         -- no pool holds the shared VRF any more, so it is up for grabs again
         expectReleased vrf [(vrfNew1, 1), (vrfNew2, 1)]
 
-      it "is released once both holders have retired" $ do
+      -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+      disableInConformanceDijkstraIt "is released once both holders have retired" $ do
         (kh1, kh2, vrf) <- registerTwoPoolsSharingVRF
         -- retiring one of the two pools leaves the VRF in use by the other one ...
         AnyLevelTx retireTx1 <- retirePoolTx kh1 (EpochInterval 1)
@@ -434,7 +443,8 @@ spec = describe "POOL" $ do
         (registerPoolTx pps {sppBlsKey = SJust bogusKey})
         [injectFailure $ BlsKeyInvalidProofOfPossession (sppId pps) bogusKey]
 
-    it "re-registering with the same and different BLS key" $ do
+    -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+    disableInConformanceDijkstraIt "re-registering with the same and different BLS key" $ do
       (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
       registeredIn <- getsNES nesELL
@@ -470,7 +480,8 @@ spec = describe "POOL" $ do
       passEpoch
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState newVerKey (succ (succ registeredIn))))
 
-    it "changing other pool parameters does not renew the BLS key" $ do
+    -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+    disableInConformanceDijkstraIt "changing other pool parameters does not renew the BLS key" $ do
       (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
       registeredIn <- getsNES nesELL
@@ -480,24 +491,29 @@ spec = describe "POOL" $ do
       passEpoch
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState verKey registeredIn))
 
-    it "dropping the BLS key clears it" $ do
+    -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+    disableInConformanceDijkstraIt "dropping the BLS key clears it" $ do
       pps <- registerPoolWithBlsKey . SJust =<< freshBlsKey
       passEpoch
       submitAnyTx_ $ registerPoolTx pps {sppBlsKey = SNothing}
       passEpoch
       expectBlsKeyState (sppId pps) SNothing
 
-    it "dropping and re-registering the BLS key within one epoch does not renew it" $ do
-      (verKey, blsKey) <- freshBlsVerificationKeys
-      pps <- registerPoolWithBlsKey (SJust blsKey)
-      registeredIn <- getsNES nesELL
-      passEpoch
-      submitAnyTx_ $ registerPoolTx pps {sppBlsKey = SNothing}
-      submitAnyTx_ $ registerPoolTx pps
-      passEpoch
-      expectBlsKeyState (sppId pps) (SJust (BlsKeyState verKey registeredIn))
+    -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+    disableInConformanceDijkstraIt
+      "dropping and re-registering the BLS key within one epoch does not renew it"
+      $ do
+        (verKey, blsKey) <- freshBlsVerificationKeys
+        pps <- registerPoolWithBlsKey (SJust blsKey)
+        registeredIn <- getsNES nesELL
+        passEpoch
+        submitAnyTx_ $ registerPoolTx pps {sppBlsKey = SNothing}
+        submitAnyTx_ $ registerPoolTx pps
+        passEpoch
+        expectBlsKeyState (sppId pps) (SJust (BlsKeyState verKey registeredIn))
 
-    it "re-registering a dropped BLS key starts a fresh lifetime" $ do
+    -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+    disableInConformanceDijkstraIt "re-registering a dropped BLS key starts a fresh lifetime" $ do
       (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
       passEpoch
@@ -510,7 +526,8 @@ spec = describe "POOL" $ do
       passEpoch
       expectBlsKeyState (sppId pps) (SJust (BlsKeyState verKey (succ (succ reRegisteredIn))))
 
-    it "un-retiring a pool by re-registration does not renew its BLS key" $ do
+    -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+    disableInConformanceDijkstraIt "un-retiring a pool by re-registration does not renew its BLS key" $ do
       (verKey, blsKey) <- freshBlsVerificationKeys
       pps <- registerPoolWithBlsKey (SJust blsKey)
       registeredIn <- getsNES nesELL

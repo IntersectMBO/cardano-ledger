@@ -1,8 +1,10 @@
 # Version history for `cardano-ledger-api`
 
-## 1.16.0.1
+## 1.17.0.0
 
-*
+* Change the type of `qripsBls` to use `QueryResultBlsKeyState`
+* Change the types of `qrlcCurrentLeiosCommittee` and `qrlcFutureLeiosCommittee` to use `Vector`
+* Add `toQueryResultBlsKeyState`
 
 ## 1.16.0.0
 

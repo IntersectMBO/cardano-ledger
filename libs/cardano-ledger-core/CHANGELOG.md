@@ -1,8 +1,10 @@
 # Version history for `cardano-ledger-core`
 
-## 1.24.0.1
+## 1.25.0.0
 
-*
+* Add `msStakePoolDistrL`, `ssStakePoolDistrL` and `msLeiosCommitteeL`.
+* Change the type of `individualPoolStakeBls` to use `BlsKeyState`
+* Change the type of `leiosCandidates` to take a `PoolDistr` instead of a snaphot
 
 ## 1.24.0.0
 

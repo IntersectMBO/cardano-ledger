@@ -50,6 +50,13 @@ import Test.Cardano.Ledger.Conway.ImpTest
 import Test.Cardano.Ledger.Imp.Common
 import Test.Cardano.Ledger.Plutus.Examples (evenRedeemerNoDatum)
 
+disableInConformanceDijkstraIt ::
+  ShelleyEraImp era =>
+  String ->
+  ImpTestM era () ->
+  SpecWith (ImpInit (LedgerSpec era))
+disableInConformanceDijkstraIt = disableInConformanceVersionsIt [natVersion @12 .. maxBound]
+
 spec ::
   forall era.
   ConwayEraImp era =>
@@ -394,7 +401,8 @@ spec = describe "DELEG" $ do
       expectNotDelegatedVote cred
       expectNotDelegatedToAnyPool cred
 
-    it "Delegate vote and unregister after hardfork" $ do
+    -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+    disableInConformanceDijkstraIt "Delegate vote and unregister after hardfork" $ do
       let
         bootstrapVer = ProtVer (natVersion @9) 0
         setProtVer pv = modifyPParams $ ppProtocolVersionL .~ pv
@@ -443,7 +451,8 @@ spec = describe "DELEG" $ do
             .~ Withdrawals (Map.singleton accountAddress withdrawalAmount)
       expectStakeCredNotRegistered cred
       expectNotDelegatedVote cred
-    it "Delegate vote and undelegate after delegating to some stake pools" $ do
+    -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+    disableInConformanceDijkstraIt "Delegate vote and undelegate after delegating to some stake pools" $ do
       (khSPO, _, _) <- setupPoolWithStake $ Coin 1_000_000
       expectedDeposit <- getsNES $ nesEsL . curPParamsEpochStateL . ppKeyDepositL
       cred <- KeyHashObj <$> freshKeyHash

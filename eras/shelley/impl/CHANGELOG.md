@@ -4,6 +4,10 @@
 
 *
 
+### `testlib`
+
+* Add `disableInConformanceVersionsIt`
+
 ## 1.21.0.0
 
 * Add `NFData (TransitionConfig era)` constraint to `EraTransition`

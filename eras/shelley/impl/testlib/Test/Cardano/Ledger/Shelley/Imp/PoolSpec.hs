@@ -32,6 +32,13 @@ import Test.Cardano.Ledger.Core.KeyPair
 import Test.Cardano.Ledger.Imp.Common
 import Test.Cardano.Ledger.Shelley.ImpTest
 
+disableInConformanceDijkstraIt ::
+  ShelleyEraImp era =>
+  String ->
+  ImpTestM era () ->
+  SpecWith (ImpInit (LedgerSpec era))
+disableInConformanceDijkstraIt = disableInConformanceVersionsIt [natVersion @12 .. maxBound]
+
 spec ::
   forall era.
   ( ShelleyEraImp era
@@ -172,7 +179,8 @@ spec = describe "POOL" $ do
         fps' <- psFutureStakePoolParams <$> getPState
         Map.lookup kh fps' `shouldBe` Nothing
 
-    it "re-register a pool and change its delegations in the same epoch" $ do
+    -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+    disableInConformanceDijkstraIt "re-register a pool and change its delegations in the same epoch" $ do
       (poolKh, _) <- registerNewPool
       (poolKh2, _) <- registerNewPool
       stakeCred <- KeyHashObj <$> freshKeyHash
@@ -268,7 +276,8 @@ spec = describe "POOL" $ do
             (registerPoolTx pps)
             [injectFailure $ VRFKeyHashAlreadyRegistered khNew vrfNew]
 
-    it "after the epoch changes, reuse VRFs that get overwritten" $ do
+    -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+    disableInConformanceDijkstraIt "after the epoch changes, reuse VRFs that get overwritten" $ do
       (kh, vrf) <- registerNewPool
       vrf1 <- freshKeyHashVRF
       poolParams kh vrf1 >>= \pps -> submitAnyTx_ $ registerPoolTx pps

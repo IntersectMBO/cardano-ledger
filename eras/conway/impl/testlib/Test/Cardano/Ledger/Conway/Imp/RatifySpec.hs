@@ -5,6 +5,7 @@
 {-# LANGUAGE OverloadedLists #-}
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TypeApplications #-}
 
 module Test.Cardano.Ledger.Conway.Imp.RatifySpec (spec) where
 
@@ -34,6 +35,13 @@ import Test.Cardano.Ledger.Conway.ImpTest
 import Test.Cardano.Ledger.Core.KeyPair
 import Test.Cardano.Ledger.Core.Rational ((%!))
 import Test.Cardano.Ledger.Imp.Common
+
+disableInConformanceDijkstraIt ::
+  ShelleyEraImp era =>
+  String ->
+  ImpTestM era () ->
+  SpecWith (ImpInit (LedgerSpec era))
+disableInConformanceDijkstraIt = disableInConformanceVersionsIt [natVersion @12 .. maxBound]
 
 spec ::
   forall era.
@@ -810,48 +818,52 @@ votingSpec =
           passNEpochs 2
           -- The same vote should now successfully ratify the proposal
           getLastEnactedCommittee `shouldReturn` SJust (GovPurposeId addCCGaid)
-        it "Rewards contribute to active voting stake even in the absence of StakeDistr" $ whenPostBootstrap $ do
-          let govActionLifetime = 5
-              govActionDeposit = Coin 1_000_000
-              poolDeposit = Coin 858_000
-          -- Only modify the applicable thresholds
-          modifyPParams $ \pp ->
-            pp
-              & ppGovActionDepositL .~ govActionDeposit
-              & ppPoolDepositL .~ poolDeposit
-              & ppEMaxL .~ EpochInterval govActionLifetime
-              & ppGovActionLifetimeL .~ EpochInterval govActionLifetime
-          -- Setup DRep delegation #1
-          (drepKH1, stakingKH1) <- setupDRepWithoutStake
-          -- Add rewards to delegation #1
-          submitAndExpireProposalToMakeReward $ KeyHashObj stakingKH1
-          getBalance (KeyHashObj stakingKH1) `shouldReturn` govActionDeposit
-          -- Setup DRep delegation #2
-          (_drepKH2, stakingKH2) <- setupDRepWithoutStake
-          (spoC, _, _) <- setupPoolWithStake $ Coin 42_000_000
-          -- Add rewards to delegation #2
-          submitAndExpireProposalToMakeReward $ KeyHashObj stakingKH2
-          getBalance (KeyHashObj stakingKH2) `shouldReturn` govActionDeposit
-          -- Submit a committee proposal
-          cc <- KeyHashObj <$> freshKeyHash
-          Positive extra <- arbitrary
-          let lifetime = EpochInterval (extra + 2 * govActionLifetime)
-          addCCGaid <- submitUpdateCommittee Nothing mempty [(cc, lifetime)] (75 %! 100)
-          -- Submit the vote
-          submitVote_ VoteYes (DRepVoter $ KeyHashObj drepKH1) addCCGaid
-          submitYesVote_ (StakePoolVoter spoC) addCCGaid
-          passNEpochs 2
-          -- The vote should not result in a ratification
-          isDRepAccepted addCCGaid `shouldReturn` False
-          getLastEnactedCommittee `shouldReturn` SNothing
-          -- Increase the rewards of the delegator to this DRep
-          -- to barely make the threshold (65 %! 100)
-          registerAndRetirePoolToMakeReward $ KeyHashObj stakingKH1
-          getBalance (KeyHashObj stakingKH1) `shouldReturn` poolDeposit <> govActionDeposit
-          isDRepAccepted addCCGaid `shouldReturn` True
-          -- The same vote should now successfully ratify the proposal
-          passEpoch
-          getLastEnactedCommittee `shouldReturn` SJust (GovPurposeId addCCGaid)
+        -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+        disableInConformanceDijkstraIt
+          "Rewards contribute to active voting stake even in the absence of StakeDistr"
+          $ whenPostBootstrap
+          $ do
+            let govActionLifetime = 5
+                govActionDeposit = Coin 1_000_000
+                poolDeposit = Coin 858_000
+            -- Only modify the applicable thresholds
+            modifyPParams $ \pp ->
+              pp
+                & ppGovActionDepositL .~ govActionDeposit
+                & ppPoolDepositL .~ poolDeposit
+                & ppEMaxL .~ EpochInterval govActionLifetime
+                & ppGovActionLifetimeL .~ EpochInterval govActionLifetime
+            -- Setup DRep delegation #1
+            (drepKH1, stakingKH1) <- setupDRepWithoutStake
+            -- Add rewards to delegation #1
+            submitAndExpireProposalToMakeReward $ KeyHashObj stakingKH1
+            getBalance (KeyHashObj stakingKH1) `shouldReturn` govActionDeposit
+            -- Setup DRep delegation #2
+            (_drepKH2, stakingKH2) <- setupDRepWithoutStake
+            (spoC, _, _) <- setupPoolWithStake $ Coin 42_000_000
+            -- Add rewards to delegation #2
+            submitAndExpireProposalToMakeReward $ KeyHashObj stakingKH2
+            getBalance (KeyHashObj stakingKH2) `shouldReturn` govActionDeposit
+            -- Submit a committee proposal
+            cc <- KeyHashObj <$> freshKeyHash
+            Positive extra <- arbitrary
+            let lifetime = EpochInterval (extra + 2 * govActionLifetime)
+            addCCGaid <- submitUpdateCommittee Nothing mempty [(cc, lifetime)] (75 %! 100)
+            -- Submit the vote
+            submitVote_ VoteYes (DRepVoter $ KeyHashObj drepKH1) addCCGaid
+            submitYesVote_ (StakePoolVoter spoC) addCCGaid
+            passNEpochs 2
+            -- The vote should not result in a ratification
+            isDRepAccepted addCCGaid `shouldReturn` False
+            getLastEnactedCommittee `shouldReturn` SNothing
+            -- Increase the rewards of the delegator to this DRep
+            -- to barely make the threshold (65 %! 100)
+            registerAndRetirePoolToMakeReward $ KeyHashObj stakingKH1
+            getBalance (KeyHashObj stakingKH1) `shouldReturn` poolDeposit <> govActionDeposit
+            isDRepAccepted addCCGaid `shouldReturn` True
+            -- The same vote should now successfully ratify the proposal
+            passEpoch
+            getLastEnactedCommittee `shouldReturn` SJust (GovPurposeId addCCGaid)
         describe "Proposal deposits contribute to active voting stake" $ do
           it "Directly" $ whenPostBootstrap $ do
             -- Only modify the applicable thresholds
@@ -1118,8 +1130,11 @@ votingSpec =
           passNEpochs 2
           -- The same vote should now successfully ratify the proposal
           getLastEnactedCommittee `shouldReturn` SJust (GovPurposeId addCCGaid)
-        it "Rewards contribute to active voting stake even in the absence of StakeDistr" $
-          whenPostBootstrap $ do
+        -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+        disableInConformanceDijkstraIt
+          "Rewards contribute to active voting stake even in the absence of StakeDistr"
+          $ whenPostBootstrap
+          $ do
             let govActionLifetime = 5
                 govActionDeposit = Coin 1_000_000
                 poolDeposit = Coin 200_000
@@ -1224,7 +1239,8 @@ votingSpec =
             passNEpochs 2
             -- The same vote should now successfully ratify the proposal
             getLastEnactedCommittee `shouldReturn` SJust (GovPurposeId addCCGaid)
-          it "After switching delegations" $ whenPostBootstrap $ do
+          -- See https://github.com/IntersectMBO/formal-ledger-specifications/issues/1402
+          disableInConformanceDijkstraIt "After switching delegations" $ whenPostBootstrap $ do
             -- Only modify the applicable thresholds
             modifyPParams $ \pp ->
               pp
