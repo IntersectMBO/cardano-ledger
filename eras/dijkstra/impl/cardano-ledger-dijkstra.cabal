@@ -1,6 +1,6 @@
 cabal-version: 3.0
 name: cardano-ledger-dijkstra
-version: 0.6.0.0
+version: 0.6.0.1
 license: Apache-2.0
 maintainer: operations@iohk.io
 author: IOHK
@@ -230,7 +230,7 @@ library testlib
     cardano-ledger-core:{cardano-ledger-core, testlib},
     cardano-ledger-dijkstra,
     cardano-ledger-mary:{cardano-ledger-mary, testlib},
-    cardano-ledger-shelley:{cardano-ledger-shelley, testlib},
+    cardano-ledger-shelley:{cardano-ledger-shelley, testlib} >=1.21.1,
     cardano-slotting,
     cardano-strict-containers,
     containers,

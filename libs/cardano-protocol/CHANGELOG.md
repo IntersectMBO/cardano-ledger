@@ -2,7 +2,7 @@
 
 ## 0.3.0.1
 
-*
+* Allow `cardano-ledger-core` 1.25
 
 ## 0.3.0.0
 
