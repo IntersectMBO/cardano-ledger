@@ -165,6 +165,7 @@ module Test.Cardano.Ledger.Shelley.ImpTest (
   modifyImpInitPostEpochBoundaryHook,
   enableImpInitRunningInConformance,
   disableInConformanceIt,
+  disableInConformanceVersionsIt,
   iteExpectedConformanceFailureL,
   impConformanceFailureL,
   minorFollow,
@@ -912,14 +913,27 @@ disableInConformanceIt ::
   String ->
   ImpTestM era () ->
   SpecWith (ImpInit (LedgerSpec era))
-disableInConformanceIt s test =
-  it (s ++ " [disabled in conformance]") $ do
-    runningInConformance <- view iteRunningInConformanceL
-    local (iteExpectedConformanceFailureL .~ True) $ do
-      test
-      conformanceFailure <- use impConformanceFailureL
-      when (runningInConformance && not conformanceFailure) $
-        assertFailure "Expected conformance divergence but impl and spec agree"
+disableInConformanceIt = disableInConformanceVersionsIt [minBound .. maxBound]
+
+disableInConformanceVersionsIt ::
+  ShelleyEraImp era =>
+  [Version] ->
+  String ->
+  ImpTestM era () ->
+  SpecWith (ImpInit (LedgerSpec era))
+disableInConformanceVersionsIt versions s test = do
+  it (s <> " [disabled in conformance]") $ do
+    pv <- pvMajor <$> getProtVer
+    if pv `elem` versions
+      then do
+        runningInConformance <- view iteRunningInConformanceL
+        local (iteExpectedConformanceFailureL .~ True) $ do
+          test
+          conformanceFailure <- use impConformanceFailureL
+          when (runningInConformance && not conformanceFailure) $
+            assertFailure "Expected conformance divergence but impl and spec agree"
+      else
+        test
 
 impLedgerEnv :: EraGov era => NewEpochState era -> ImpTestM era (LedgerEnv era)
 impLedgerEnv nes = do
