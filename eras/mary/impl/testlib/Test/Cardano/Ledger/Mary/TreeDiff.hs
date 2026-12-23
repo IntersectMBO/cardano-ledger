@@ -20,7 +20,11 @@ import Test.Cardano.Ledger.Allegra.TreeDiff
 -- Value
 instance ToExpr CompactValue
 
+instance ToExpr a => ToExpr (MaryValueInternal a)
+
 instance ToExpr MaryValue
+
+instance ToExpr a => ToExpr (MultiAssetInternal a)
 
 instance ToExpr MultiAsset
 

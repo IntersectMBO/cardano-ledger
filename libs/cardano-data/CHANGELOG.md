@@ -1,8 +1,8 @@
 # Version history for `cardano-data`
 
-## 1.4.1.1
+## 1.4.2.0
 
-*
+* Add `replicateDistinctAscM`, `replicateDistinctDescM`, `traverseAscWithKey_` and `traverseDescWithKey_`
 
 ## 1.4.1.0
 

@@ -25,6 +25,7 @@ module Cardano.Ledger.Alonzo.TxOut (
   Addr28Extra,
   DataHash32,
   getAdaOnly,
+  getAdaOnlyCompact,
   decodeDataHash32,
   encodeDataHash32,
   encodeAddress28,
@@ -302,6 +303,16 @@ getAdaOnly _ v = do
   guard $ isAdaOnly v
   toCompact $ coin v
 
+getAdaOnlyCompact ::
+  forall era.
+  Val (Value era) =>
+  Proxy era ->
+  CompactForm (Value era) ->
+  Maybe (CompactForm Coin)
+getAdaOnlyCompact _ cv = do
+  guard $ isAdaOnlyCompact cv
+  Just $ coinCompact cv
+
 pattern AlonzoTxOut ::
   forall era.
   (Era era, Val (Value era), HasCallStack) =>
@@ -312,25 +323,8 @@ pattern AlonzoTxOut ::
 pattern AlonzoTxOut addr vl dh <-
   (viewTxOut -> (addr, vl, dh))
   where
-    AlonzoTxOut (Addr network paymentCred stakeRef) vl SNothing
-      | StakeRefBase stakeCred <- stakeRef
-      , Just adaCompact <- getAdaOnly (Proxy @era) vl =
-          let addr28Extra = encodeAddress28 network paymentCred
-           in TxOut_AddrHash28_AdaOnly stakeCred addr28Extra adaCompact
-    AlonzoTxOut (Addr network paymentCred stakeRef) vl (SJust dh)
-      | StakeRefBase stakeCred <- stakeRef
-      , Just adaCompact <- getAdaOnly (Proxy @era) vl =
-          let
-            addr28Extra = encodeAddress28 network paymentCred
-            dataHash32 = encodeDataHash32 dh
-           in
-            TxOut_AddrHash28_AdaOnly_DataHash32 stakeCred addr28Extra adaCompact dataHash32
-    AlonzoTxOut addr vl mdh =
-      let v = fromMaybe (error $ "Illegal value in TxOut: " ++ show vl) $ toCompact vl
-          a = compactAddr addr
-       in case mdh of
-            SNothing -> TxOutCompact' a v
-            SJust dh -> TxOutCompactDH' a v dh
+    AlonzoTxOut addr vl dh = mkTxOut addr (compactAddr addr) vl dh
+{-# INLINE AlonzoTxOut #-}
 
 {-# COMPLETE AlonzoTxOut #-}
 
@@ -463,6 +457,7 @@ pattern TxOutCompact addr vl <-
   (viewCompactTxOut -> (addr, vl, SNothing))
   where
     TxOutCompact cAddr cVal = mkTxOutCompact (decompactAddr cAddr) cAddr cVal SNothing
+{-# INLINE TxOutCompact #-}
 
 pattern TxOutCompactDH ::
   (Era era, Val (Value era), HasCallStack) =>
@@ -474,20 +469,49 @@ pattern TxOutCompactDH addr vl dh <-
   (viewCompactTxOut -> (addr, vl, SJust dh))
   where
     TxOutCompactDH cAddr cVal dh = mkTxOutCompact (decompactAddr cAddr) cAddr cVal (SJust dh)
+{-# INLINE TxOutCompactDH #-}
 
 {-# COMPLETE TxOutCompact, TxOutCompactDH #-}
 
+mkTxOut ::
+  (Val (Value era), HasCallStack) =>
+  Addr ->
+  CompactAddr ->
+  Value era ->
+  StrictMaybe DataHash ->
+  AlonzoTxOut era
+mkTxOut addr cAddr vl = mkTxOutCompact addr cAddr cvl
+  where
+    cvl = fromMaybe (error $ "Illegal value in TxOut: " ++ show vl) $ toCompact vl
+{-# INLINE mkTxOut #-}
+
 mkTxOutCompact ::
-  (Era era, HasCallStack, Val (Value era)) =>
+  forall era.
+  Val (Value era) =>
   Addr ->
   CompactAddr ->
   CompactForm (Value era) ->
   StrictMaybe DataHash ->
   AlonzoTxOut era
-mkTxOutCompact addr cAddr cVal mdh
-  | isAdaOnlyCompact cVal = AlonzoTxOut addr (fromCompact cVal) mdh
-  | SJust dh <- mdh = TxOutCompactDH' cAddr cVal dh
-  | otherwise = TxOutCompact' cAddr cVal
+mkTxOutCompact addr _cAddr cvl SNothing
+  | Just adaCompact <- getAdaOnlyCompact (Proxy @era) cvl
+  , Addr network paymentCred stakeRef <- addr
+  , StakeRefBase stakeCred <- stakeRef =
+      let addr28Extra = encodeAddress28 network paymentCred
+       in TxOut_AddrHash28_AdaOnly stakeCred addr28Extra adaCompact
+mkTxOutCompact addr _cAddr cvl (SJust dh)
+  | Just adaCompact <- getAdaOnlyCompact (Proxy @era) cvl
+  , Addr network paymentCred stakeRef <- addr
+  , StakeRefBase stakeCred <- stakeRef =
+      let
+        addr28Extra = encodeAddress28 network paymentCred
+        dataHash32 = encodeDataHash32 dh
+       in
+        TxOut_AddrHash28_AdaOnly_DataHash32 stakeCred addr28Extra adaCompact dataHash32
+mkTxOutCompact _addr cAddr cvl mdh
+  | SJust dh <- mdh = TxOutCompactDH' cAddr cvl dh
+  | otherwise = TxOutCompact' cAddr cvl
+{-# INLINE mkTxOutCompact #-}
 
 getAlonzoTxOutDataHash ::
   forall era.

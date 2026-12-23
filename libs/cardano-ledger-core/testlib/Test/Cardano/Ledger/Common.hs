@@ -79,6 +79,7 @@ import qualified Data.ByteString.Lazy as BSL
 import Data.Typeable
 import qualified Debug.Trace as Debug
 import Test.Cardano.Ledger.Binary.Golden (toPackageGolden)
+import Test.Cardano.Ledger.Binary.Random ()
 import Test.Cardano.Ledger.Binary.TreeDiff (
   ToExpr (..),
   ansiExpr,

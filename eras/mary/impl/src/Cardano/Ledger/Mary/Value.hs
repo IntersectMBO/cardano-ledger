@@ -1,4 +1,5 @@
 {-# LANGUAGE BangPatterns #-}
+{-# LANGUAGE BinaryLiterals #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE DerivingVia #-}
@@ -6,13 +7,17 @@
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 {-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE MagicHash #-}
 {-# LANGUAGE MultiParamTypeClasses #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
+{-# LANGUAGE UnboxedTuples #-}
+{-# LANGUAGE ViewPatterns #-}
 
 module Cardano.Ledger.Mary.Value (
   PolicyID (..),
@@ -20,29 +25,29 @@ module Cardano.Ledger.Mary.Value (
   mkAssetName,
   assetNameToByteArray,
   assetNameToByteString,
-  MaryValue (..),
-  MultiAsset (..),
+  MaryValue (MaryValue),
+  MultiAsset (MultiAsset),
   insertMultiAsset,
   lookupMultiAsset,
   multiAssetFromList,
   policies,
   mapMaybeMultiAsset,
   filterMultiAsset,
-  pruneZeroMultiAsset,
   representationSize,
-  showValue,
   flattenMultiAsset,
   valueFromList,
   CompactValue (..),
   CompactForm (CompactValue),
   isMultiAssetSmallEnough,
   assetNameToTextAsHex,
+  MaryValueInternal,
+  -- Constructor for this internal type is only exported for the sake of constrained-generators
+  MultiAssetInternal (..),
 ) where
 
 import Cardano.Base.Bytes (
   byteArrayFromByteString,
   byteArrayToByteString,
-  byteArrayToShortByteString,
  )
 import qualified Cardano.Crypto.Hash.Class as Hash
 import Cardano.Ledger.BaseTypes (Inject (..), KeyValuePairs (..), ToKeyValuePairs (..))
@@ -59,7 +64,7 @@ import Cardano.Ledger.Binary (
   peekTokenType,
  )
 import Cardano.Ledger.Binary.Coders (
-  Decode (D, From, RecD),
+  Decode (D, RecD),
   Encode (Rec, To),
   decode,
   encode,
@@ -67,17 +72,19 @@ import Cardano.Ledger.Binary.Coders (
   (<!),
  )
 import Cardano.Ledger.Binary.Version (natVersion)
-import Cardano.Ledger.Coin (Coin (..), CompactForm (..), integerToWord64)
+import Cardano.Ledger.Coin (Coin (..), CompactForm (..))
 import Cardano.Ledger.Compactible (Compactible (..))
 import Cardano.Ledger.Core
 import Cardano.Ledger.Val (Val (..))
 import Control.DeepSeq (NFData (..), deepseq, rwhnf)
-import Control.Exception (assert)
-import Control.Monad (forM_, guard, unless, when)
-import Control.Monad.ST (runST)
+import Control.Exception (Exception, handle, throwIO)
+import Control.Monad (guard, unless, when)
+import Control.Monad.ST
+import Control.Monad.ST.Unsafe (unsafeIOToST, unsafeSTToIO)
 import Data.Aeson (FromJSON, FromJSONKey (..), ToJSON (..), (.:), (.=))
 import qualified Data.Aeson as Aeson
 import Data.Aeson.Types (ToJSONKey (..), toJSONKeyText)
+import Data.Bits
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Base16 as BS16
 import Data.CanonicalMaps (
@@ -88,22 +95,25 @@ import qualified Data.CanonicalMaps as CM
 import Data.Foldable (foldMap')
 import Data.Group (Abelian, Group (..))
 import Data.Int (Int64)
-import Data.List (sortOn)
 import Data.Map (Map)
 import Data.Map.Internal (link, link2)
 import Data.Map.Strict (assocs)
 import qualified Data.Map.Strict as Map
-import Data.Maybe (fromJust)
+import Data.MapExtras (
+  replicateDistinctDescM,
+  traverseDescWithKey_,
+ )
 import Data.MemPack
+import Data.MemPack.Buffer
 import Data.Monoid (Sum (..))
-import Data.Ord (comparing)
 import qualified Data.Primitive.ByteArray as BA
-import Data.Proxy (Proxy (..))
 import Data.Set (Set)
 import qualified Data.Set as Set
 import Data.Text (Text)
 import Data.Text.Encoding (decodeLatin1, encodeUtf8)
-import Data.Word (Word16, Word32, Word64)
+import Data.Typeable
+import Data.Word (Word16, Word32, Word64, Word8)
+import GHC.Exts
 import GHC.Generics (Generic)
 import NoThunks.Class (NoThunks (..), OnlyCheckWhnfNamed (..))
 import Prelude hiding (lookup)
@@ -171,52 +181,85 @@ newtype PolicyID = PolicyID {policyID :: ScriptHash}
     , FromJSONKey
     )
 
+-- GNTD doesn't add INLINE pragmas, so we have to define this instance manually
+instance MemPack PolicyID where
+  sizedPackM (PolicyID (ScriptHash pid)) = sizedPackM (Hash.hashToPackedBytes pid)
+  {-# INLINE sizedPackM #-}
+  unpackM = PolicyID . ScriptHash . Hash.hashFromPackedBytes <$> unpackM
+  {-# INLINE unpackM #-}
+
 -- | The MultiAssets map
 --
 -- Note that the `Ord` instance isn't semantically meaningful and is used only
 -- to satisfy constraints on Haskell containers such as `Set` and `Map`.
 -- Do not use it for any purpose that would directly affect chain behavior.
-newtype MultiAsset = MultiAsset (Map PolicyID (Map AssetName Integer))
-  deriving (Show, Ord, Generic, FromJSON, ToJSON, EncCBOR)
+newtype MultiAsset = MkMultiAsset {unMultiAsset :: MultiAssetInternal Integer}
+  deriving newtype
+    (Eq, Ord, Show, FromJSON, ToJSON, EncCBOR, NFData, NoThunks, Semigroup, Monoid, Group)
+  deriving (Generic)
 
-instance Eq MultiAsset where
-  MultiAsset x == MultiAsset y = CM.pointwise (CM.pointwise (==)) x y
+-- GNTD doesn't add INLINE pragmas, so we have to define this instance manually
+instance MemPack MultiAsset where
+  sizedPackM (MkMultiAsset mai) = sizedPackM mai
+  {-# INLINE sizedPackM #-}
+  unpackM = MkMultiAsset <$> unpackM
+  {-# INLINE unpackM #-}
 
-instance NFData MultiAsset where
-  rnf (MultiAsset m) = rnf m
+pattern MultiAsset :: Map PolicyID (Map AssetName Integer) -> MultiAsset
+pattern MultiAsset m = MkMultiAsset (MultiAssetInternal m)
+{-# INLINE MultiAsset #-}
 
-instance NoThunks MultiAsset
+{-# COMPLETE MultiAsset #-}
 
-instance Semigroup MultiAsset where
-  MultiAsset m1 <> MultiAsset m2 =
-    MultiAsset (canonicalMapUnion (canonicalMapUnion (+)) m1 m2)
+newtype MultiAssetInternal a = MultiAssetInternal (Map PolicyID (Map AssetName a))
+  deriving (Eq, Ord, Show, Generic, FromJSON, ToJSON, EncCBOR)
 
-instance Monoid MultiAsset where
-  mempty = MultiAsset mempty
+instance NFData a => NFData (MultiAssetInternal a) where
+  rnf (MultiAssetInternal m) = rnf m
 
-instance Group MultiAsset where
-  invert (MultiAsset m) =
-    MultiAsset (canonicalMap (canonicalMap ((-1 :: Integer) *)) m)
+instance NoThunks a => NoThunks (MultiAssetInternal a)
 
+instance (CM.CanonicalZero a, Num a) => Semigroup (MultiAssetInternal a) where
+  MultiAssetInternal m1 <> MultiAssetInternal m2 =
+    MultiAssetInternal (canonicalMapUnion (canonicalMapUnion (+)) m1 m2)
+
+instance (CM.CanonicalZero a, Num a) => Monoid (MultiAssetInternal a) where
+  mempty = MultiAssetInternal mempty
+
+instance Group (MultiAssetInternal Integer) where
+  invert (MultiAssetInternal m) =
+    MultiAssetInternal (canonicalMap (canonicalMap ((-1 :: Integer) *)) m)
+
+-- | Decoder for the `mintTxBodyL` field.
 instance DecCBOR MultiAsset where
-  decCBOR = decodeMultiAsset decodeIntegerBounded64
+  decCBOR = MkMultiAsset <$> decodeMultiAssetInternal decodeIntegerBounded64
 
 -- | The Value representing MultiAssets
 --
 -- Note that the `Ord` instance isn't semantically meaningful and is used only
 -- to satisfy constraints on Haskell containers such as `Set` and `Map`.
 -- Do not use it for any purpose that would directly affect chain behavior.
-data MaryValue = MaryValue !Coin !MultiAsset
-  deriving (Show, Ord, Generic)
+newtype MaryValue = MkMaryValue {unMaryValue :: MaryValueInternal Integer}
+  deriving newtype (Show, Ord, Eq, NoThunks)
+  deriving (Generic)
   deriving (ToJSON) via KeyValuePairs MaryValue
 
-instance Eq MaryValue where
-  x == y = pointwise (==) x y
+pattern MaryValue :: Coin -> MultiAsset -> MaryValue
+pattern MaryValue c ma <-
+  ((\(MkMaryValue (MaryValueInternal ci mai)) -> (Coin ci, MkMultiAsset mai)) -> (c, ma))
+  where
+    MaryValue (Coin ci) (MkMultiAsset mai) = MkMaryValue (MaryValueInternal ci mai)
+{-# INLINE MaryValue #-}
+
+{-# COMPLETE MaryValue #-}
+
+data MaryValueInternal a = MaryValueInternal !a !(MultiAssetInternal a)
+  deriving (Show, Eq, Ord, Generic)
 
 instance NFData MaryValue where
   rnf (MaryValue c m) = c `deepseq` rnf m
 
-instance NoThunks MaryValue
+instance NoThunks a => NoThunks (MaryValueInternal a)
 
 instance Semigroup MaryValue where
   MaryValue c1 m1 <> MaryValue c2 m2 =
@@ -279,15 +322,15 @@ instance Val MaryValue where
 
   coinCompact = \case
     CompactValue (CompactValueAdaOnly cc) -> cc
-    CompactValue (CompactValueMultiAsset cc _ _) -> cc
+    CompactValue (CompactValueMultiAsset cc _) -> cc
 
   injectCompact = CompactValue . CompactValueAdaOnly
 
   modifyCompactCoin f = \case
     CompactValue (CompactValueAdaOnly cc) ->
       CompactValue (CompactValueAdaOnly (f cc))
-    CompactValue (CompactValueMultiAsset cc n sbs) ->
-      CompactValue (CompactValueMultiAsset (f cc) n sbs)
+    CompactValue (CompactValueMultiAsset cc ba) ->
+      CompactValue (CompactValueMultiAsset (f cc) ba)
 
 -- space (in Word64s) taken up by the ada amount
 adaWords :: Int
@@ -312,54 +355,64 @@ roundupBytesToWords b = quot (b + wordLength - 1) wordLength
 -- ==============================================================
 -- CBOR
 
-decodeMaryValue :: Decoder s MaryValue
-decodeMaryValue = do
+decodeMaryValueInternal ::
+  (Eq a, Num a, Typeable a) => (forall t. Decoder t a) -> Decoder s (MaryValueInternal a)
+decodeMaryValueInternal decodeAmount = do
   tt <- peekTokenType
   case tt of
-    TypeUInt -> inject . Coin . toInteger <$> decodeWord64
-    TypeUInt64 -> inject . Coin . toInteger <$> decodeWord64
-    TypeListLen -> decodeValuePair (toInteger <$> decodeWord64)
-    TypeListLen64 -> decodeValuePair (toInteger <$> decodeWord64)
-    TypeListLenIndef -> decodeValuePair (toInteger <$> decodeWord64)
+    TypeUInt -> MaryValueInternal <$> decodeAmount <*> pure (MultiAssetInternal mempty)
+    TypeUInt64 -> MaryValueInternal <$> decodeAmount <*> pure (MultiAssetInternal mempty)
+    TypeListLen -> decodeMaryValueInternalPair decodeAmount
+    TypeListLen64 -> decodeMaryValueInternalPair decodeAmount
+    TypeListLenIndef -> decodeMaryValueInternalPair decodeAmount
     _ -> fail $ "MaryValue: expected array or int, got " ++ show tt
 
-decodeValuePair :: (forall t. Decoder t Integer) -> Decoder s MaryValue
-decodeValuePair decodeMultiAssetAmount =
+decodeMaryValueInternalPair ::
+  (Eq a, Num a, Typeable a) => (forall t. Decoder t a) -> Decoder s (MaryValueInternal a)
+decodeMaryValueInternalPair decodeAmount =
   ifDecoderVersionAtLeast (natVersion @12) decodeMaryValue' $
     decode $
-      RecD MaryValue
-        <! From
-        <! D (decodeMultiAsset decodeMultiAssetAmount)
+      RecD MaryValueInternal
+        <! D decodeAmount
+        <! D (decodeMultiAssetInternal decodeAmount)
   where
     decodeMaryValue' =
       decodeRecordNamed "MaryValue" (const 2) $
-        MaryValue
-          <$> decCBOR
-          <*> decodeMultiAsset decodeMultiAssetAmount
+        MaryValueInternal
+          <$> decodeAmount
+          <*> (decodeMultiAssetInternal decodeAmount)
+
+decodeMaryValue :: Decoder s MaryValue
+decodeMaryValue = do
+  MaryValueInternal ci mai <- decodeMaryValueInternal (toInteger <$> decodeWord64)
+  pure $ MaryValue (Coin ci) (MkMultiAsset mai)
 
 -- | `MultiAsset` can be used in two different circumstances:
 --
 -- 1. In `MaryValue` while sending, where amounts must be positive.
 -- 2. During minting, both negative and positive are allowed, but not zero.
 --
--- In both cases MultiAsset cannot be too big for compact representation and it must not
--- contain empty Maps.
-decodeMultiAsset :: (forall t. Decoder t Integer) -> Decoder s MultiAsset
-decodeMultiAsset decodeAmount = do
-  ma <-
-    ifDecoderVersionAtLeast
-      (natVersion @12)
-      decodeDijkstra
-      $ ifDecoderVersionAtLeast
-        (natVersion @9)
-        decodeConway
-        decodeWithPrunning
-  ma <$ unless (isMultiAssetSmallEnough ma) (fail "MultiAsset is too big to compact")
+-- In both cases MultiAsset cannot contain empty Maps or zero quantities. Pre PV12 they also cannot
+-- be too big for compact representation
+decodeMultiAssetInternal ::
+  (Num a, Eq a) => (forall t. Decoder t a) -> Decoder s (MultiAssetInternal a)
+decodeMultiAssetInternal decodeAmount = do
+  ifDecoderVersionAtLeast
+    (natVersion @12)
+    decodeDijkstra
+    $ do
+      ma <-
+        ifDecoderVersionAtLeast
+          (natVersion @9)
+          decodeConway
+          decodeWithPrunning
+      ma <$ unless (isMultiAssetSmallEnoughInternal ma) (fail "MultiAsset is too big to compact")
   where
-    decodeConway = MultiAsset <$> decodeMap decCBOR (decodeNonEmptyMap decodeNonZeroAmount)
-    decodeDijkstra = MultiAsset <$> decodeNonEmptyMap (decodeNonEmptyMap decodeNonZeroAmount)
+    decodeConway = MultiAssetInternal <$> decodeMap decCBOR (decodeNonEmptyMap decodeNonZeroAmount)
+    decodeDijkstra = MultiAssetInternal <$> decodeNonEmptyMap (decodeNonEmptyMap decodeNonZeroAmount)
     decodeWithPrunning =
-      pruneZeroMultiAsset . MultiAsset <$> decodeMap decCBOR (decodeMap decCBOR decodeAmount)
+      pruneZeroMultiAssetInternal . MultiAssetInternal
+        <$> decodeMap decCBOR (decodeMap decCBOR decodeAmount)
     decodeNonZeroAmount = do
       amount <- decodeAmount
       amount <$ when (amount == 0) (fail "MultiAsset cannot contain zeros")
@@ -442,28 +495,23 @@ instance FromJSONKey AssetName where
 instance Compactible MaryValue where
   newtype CompactForm MaryValue = CompactValue CompactValue
     deriving (Eq, Ord, Show, NoThunks, EncCBOR, DecCBOR, NFData, MemPack)
-  toCompact x = CompactValue <$> to x
-  fromCompact (CompactValue x) = uncompactMaryValue x
+  toCompact = coerce compactMaryValue
+  {-# INLINE toCompact #-}
+  fromCompact = coerce uncompactMaryValue
+  {-# INLINE fromCompact #-}
 
 instance EncCBOR CompactValue where
   encCBOR = encCBOR . uncompactMaryValue
 
 instance DecCBOR CompactValue where
-  decCBOR = do
-    v <- decodeMaryValue
-    case to v of
-      Nothing ->
-        fail
-          "impossible failure: decoded nonnegative value that cannot be compacted"
-      Just x -> pure x
+  decCBOR = compactMaryValueInternal64 <$> decodeMaryValueInternal decodeWord64
 
 data CompactValue
   = CompactValueAdaOnly {-# UNPACK #-} !(CompactForm Coin)
   | CompactValueMultiAsset
       {-# UNPACK #-} !(CompactForm Coin) -- ada
-      {-# UNPACK #-} !Word32 -- number of ma's
-      {-# UNPACK #-} !BA.ByteArray -- rep
-  deriving (Generic, Show)
+      {-# UNPACK #-} !BA.ByteArray -- packed `MultiAsset` as per `MemPack` instance
+  deriving (Generic, Show, Eq, Ord)
 
 -- | We need to manually pack/unpack `CompactForm Coin` here because its MemPack instance can't be
 -- used due to the requirement of it being compatible with the first case of
@@ -473,10 +521,9 @@ instance MemPack CompactValue where
   packedByteCount = \case
     CompactValueAdaOnly c ->
       packedTagByteCount + compactCoinByteCount c
-    CompactValueMultiAsset c numMA rep -> do
+    CompactValueMultiAsset c rep -> do
       packedTagByteCount
         + compactCoinByteCount c
-        + packedByteCount (VarLen numMA)
         + packedByteCount rep
     where
       compactCoinByteCount (CompactCoin c) = packedByteCount (VarLen c)
@@ -484,8 +531,8 @@ instance MemPack CompactValue where
   packM = \case
     CompactValueAdaOnly c ->
       packTagM 0 >> packCompactCoinM c
-    CompactValueMultiAsset c numMA rep -> do
-      packTagM 1 >> packCompactCoinM c >> packM (VarLen numMA) >> packM rep
+    CompactValueMultiAsset c rep -> do
+      packTagM 1 >> packCompactCoinM c >> packM rep
     where
       -- See note on the instance for why `MemPack` instance for `CompactForm Coin` can't be used.
       packCompactCoinM (CompactCoin c) = packM (VarLen c)
@@ -494,7 +541,7 @@ instance MemPack CompactValue where
   unpackM = do
     unpackTagM >>= \case
       0 -> CompactValueAdaOnly <$> unpackCompactCoinM
-      1 -> CompactValueMultiAsset <$> unpackCompactCoinM <*> (unVarLen <$> unpackM) <*> unpackM
+      1 -> CompactValueMultiAsset <$> unpackCompactCoinM <*> unpackM
       n -> unknownTagM @CompactValue n
     where
       unpackCompactCoinM = CompactCoin . unVarLen <$> unpackM
@@ -504,244 +551,16 @@ instance MemPack CompactValue where
 instance NFData CompactValue where
   rnf = rwhnf
 
-instance Eq CompactValue where
-  a == b = uncompactMaryValue a == uncompactMaryValue b
-
-instance Ord CompactValue where
-  compare = comparing uncompactMaryValue
-
 deriving via
   OnlyCheckWhnfNamed "CompactValue" CompactValue
   instance
     NoThunks CompactValue
 
-{-
-The MaryValue surface type uses a nested map. For the compact version we use a
-flattened representation, equivalent to a list of triples:
-  [(PolicyID, AssetName, Quantity)]
-
-Example:
-  [ ("0xa519f84e...", "",       42)  -- empty asset name
-  , ("0xf820a82c...", "Snark",  1)
-  , ("0xf820a82c...", "Boojum", 1)   -- shared policy id, different name
-  ]
-
-We start by sorting in /descending/ order by asset name. Note that descending
-order puts empty strings last:
-  [ ("0xf820a82c...", "Snark",  1)
-  , ("0xf820a82c...", "Boojum", 1)
-  , ("0xa519f84e...", "",      42)
-  ]
-
-This example will be serialised as:
-  ┏━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
-A)┃             1 ┃             1 ┃            42 ┃ Word64 quantities
-  ┣━━━┳━━━┳━━━┳━━━┻━━━━━━━━━━━━━━━┻━━━━━━━━━━━━━━━┛
-B)┃ 36┃ 36┃ 64┃                                     Word16 policyId offsets
-  ┣━━━╋━━━╋━━━┫
-C)┃ 92┃ 98┃103┃                                     Word16 asset name offsets
-  ┣━┯━╇━┯━╇━┯━╇━┯━┯━┯━┯━┯━┯━┯━┯━┯━┯━┯━┯━┯━┯━┯━┯━┯━┯━┯━┯━┯━┓
-D)┃f820a82c.. ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┃ 28 byte policyId #1
-  ┣━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━┫
-  ┃a519f84e.. ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┊ ┃ 28 byte policyId #2
-  ┣━┿━┿━┿━┿━┿━┿━┿━┿━┿━┿━╈━╈━┷━┷━┷━┷━┷━┷━┷━┷━┷━┷━┷━┷━┷━┷━┷━┛
-E)┃S┊n┊a┊r┊k┊B┊o┊o┊j┊u┊m┃◀╂─padding to word size    Asset names, plus padding
-  ┗━┷━┷━┷━┷━┷━┷━┷━┷━┷━┷━┻━┛
-   ▲         ▲           ▲
-   92-offset 97-offset   103-offset, end of string
-
-Note that the asset name offsets end up sorted in ascending order, with empty
-asset names pointing to the offset past the end of the concatenated names.
-
-The serialised representation consists of five parts, concatenated together:
-  A) A sequence of Word64s representing asset quantities.
-
-  B) A sequence of Word16s representing policyId string offsets within D.
-     We do not need to store a length because policyIds are fixed size.
-
-  C) A sequence of Word16s representing asset name string offsets within E.
-     We store only the starting offset and not a end offset or length. We can
-     do this because we keep the assets in A,B,C sorted by the asset name, so
-     the offsets in C are sorted. This means the next distinct entry gives the
-     (exclusive) end offset of the asset name string. As a special case for
-     empty asset names, the index points to the end of the string E.
-
-     Note: If there are duplicate asset names, this can yield a sequence of
-     multiple of the same offset. For example, if the assets are named
-     "Snark","Snark","Boojum", region E would contain "SnarkBoojum",
-     and region C would contain 92, 92, 97. For the decoder to determine the
-     length of the first asset, it would subtract 92 from 97 (and not from the
-     duplicate 92).
-
-  D) a blob of policyIDs, without duplicates, concatenated.
-
-  E) a blob of asset names, sorted, without duplicates, concatenated.
-
-The size of the regions A,B,C are known based on the number of values. The
-string offsets in B and C are relative to the whole of the representation, not
-relative to the start of D & E (since D is variable size depending on whether
-there were duplicate policyIDs)
-
-The encoding strategy is
- - Collect all (unique) policy Ids.
- - Collect all (unique) asset names.
- - Determine the sizes of the regions and allocate them.
-   - size A = 8 * numassets
-   - size B = 2 * numassets
-   - size C = 2 * numassets
-   - size D = length (concat policyIds)
-   - size E = length (concat assetNames)
-   - sum = 12*numassets
-         + length (concat policyIds)
-         + length (concat assetNames)
- - Write the policyIds to region D
- - Write the asset names to region E
- - For each asset entry
-   - Locate the corresponding asset name and policyId
-   - Write quantity, policyId location, and asset name location to corresponding
-     regions
-   - For the special case of 0 length asset names, the location is the end of
-     region E
-
-The decoding strategy is
- - Use length information to determine the beginnings of regions A,B,C
-   (We do not need to do this for regions D and E because the policyId
-   and asset name locations are relative to the beginning of entire rep.)
- - For each integer in 0..(numassets -1)
-   - Read corresponding quantity, pid offset, and asset name offset from regions
-     A, B, and C, respectively.
-   - Read (pid length) bytes from pid offset. assume it points into region D
-   - Determine asset name lengths using the difference between the offset and
-     the next greater offset (if it exists). If there is no next greater offset,
-     use the difference from the end of the rep. (Note: for the special case of
-     0 length asset names, this calculation results in 0 because we are
-     subtracting the end of the rep from itself.)
-   - Read (asset name length) bytes from asset name offset. assume it points
-     into region E.
- -}
-
-to ::
-  MaryValue ->
-  -- The Nothing case of the return value corresponds to a quantity that is outside
-  -- the bounds of a Word64. x < 0 or x > (2^64 - 1)
-  Maybe CompactValue
-to (MaryValue ada (MultiAsset m))
-  | Map.null m = CompactValueAdaOnly <$> toCompact ada
-to v@(MaryValue _ ma) = do
-  c <- assert (isMultiAssetSmallEnough ma) (toCompact ada)
-  -- Here we convert the (pid, assetName, quantity) triples into
-  -- (Int, (Word16,Word16,Word64))
-  -- These represent the index, pid offset, asset name offset, and quantity.
-  -- If any of the quantities out of bounds, this will produce Nothing.
-  -- The triples are ordered by asset name in descending order.
-  preparedTriples <-
-    zip [0 ..] . sortOn (\(_, x, _) -> x) <$> traverse prepare triples
-  pure $
-    CompactValueMultiAsset c (fromIntegral numTriples) $
-      runST $ do
-        byteArray <- BA.newByteArray repSize
-        forM_ preparedTriples $ \(i, (pidoff, anoff, q)) ->
-          do
-            -- For each triple, we write the quantity to region A,
-            -- the pid offset to region B, and the asset name offset to region C.
-            -- We can calculate the sizes (and therefore the starts) of each region
-            -- using the number of triples.
-            -- A:
-            --   size: (#triples * 8) bytes
-            --   start: offset 0
-            -- B:
-            --   size: (#triples * 2) bytes
-            --   start: size(A) = #triples * 8
-            -- C:
-            --   size: (#triples * 2) bytes
-            --   start: size(A) + size(B) = #triples * 10
-            --
-            -- The position argument to writeByteArray is an index in terms of the
-            -- size of the value being written. So writeByteArray of a Word64 at
-            -- position 1 writes at offset 8.
-            --
-            -- For the following, the byte offsets calculated above are converted to
-            -- ByteArray positions by division.
-            --
-            -- The byte offset of the ith...
-            --   quantity: 8i
-            --   pid offset: 8n + 2i
-            --   asset name offset: 8n + 2n + 2i
-            -- Dividing by the respective sizes (8,2,2) yields the indices below.
-            BA.writeByteArray byteArray i q
-            BA.writeByteArray byteArray (4 * numTriples + i) pidoff
-            BA.writeByteArray byteArray (5 * numTriples + i) anoff
-
-        forM_ (Map.toList pidOffsetMap) $
-          \(PolicyID (ScriptHash sh), offset) ->
-            let pidBytes = Hash.hashToByteArray sh
-             in BA.copyByteArray
-                  byteArray
-                  (fromIntegral offset)
-                  pidBytes
-                  0
-                  pidSize
-
-        forM_ (Map.toList assetNameOffsetMap) $
-          \(AssetName anameBytes, offset) ->
-            BA.copyByteArray
-              byteArray
-              (fromIntegral offset)
-              anameBytes
-              0
-              (BA.sizeofByteArray anameBytes)
-        BA.unsafeFreezeByteArray byteArray
-  where
-    (ada, triples) = gettriples v
-    numTriples = length triples
-
-    -- abcRegionSize is the combined size of regions A, B, and C
-    abcRegionSize = numTriples * 12
-
-    pidSize = fromIntegral (Hash.hashSize (Proxy :: Proxy ADDRHASH))
-
-    -- pids is the collection of all distinct pids
-    pids = Set.fromList $ (\(pid, _, _) -> pid) <$> triples
-
-    pidOffsetMap :: Map PolicyID Word16
-    pidOffsetMap =
-      -- the pid offsets are:
-      --   X, X + s, X + 2s, X + 3s, ...
-      -- where X is the start of block D and s is the size of a pid
-      let offsets =
-            enumFromThen (fromIntegral abcRegionSize) (fromIntegral (abcRegionSize + pidSize))
-       in Map.fromList (zip (Set.toList pids) offsets)
-
-    pidOffset pid = fromJust (Map.lookup pid pidOffsetMap)
-
-    pidBlockSize = Set.size pids * pidSize
-
-    -- Putting asset names in descending order ensures that the empty string
-    -- is last, so the associated offset is pointing to the end of the array
-    assetNames = Set.toDescList $ Set.fromList $ (\(_, an, _) -> an) <$> triples
-
-    assetNameLengths = fromIntegral . BA.sizeofByteArray . assetNameBytes <$> assetNames
-
-    assetNameOffsetMap :: Map AssetName Word16
-    assetNameOffsetMap =
-      -- The asset name offsets are the running sum of the asset lengths,
-      -- but starting with the offset of the start of block E.
-      let offsets = scanl (+) (abcRegionSize + pidBlockSize) assetNameLengths
-       in fromIntegral <$> Map.fromList (zip assetNames offsets)
-
-    assetNameOffset aname = fromJust (Map.lookup aname assetNameOffsetMap)
-
-    anameBlockSize = sum assetNameLengths
-
-    -- size = size(A+B+C)      + size(D)      + size(E)
-    repSize = abcRegionSize + pidBlockSize + anameBlockSize
-
-    prepare (pid, aname, q) = do
-      q' <- integerToWord64 q
-      pure (pidOffset pid, assetNameOffset aname, q')
-
--- | Unlike `representationSize`, this function cheaply checks whether
--- any offset within a MultiAsset compact representation is likely to overflow Word16.
+-- | This is a historical artefact of the old compaction mechanism and will be removed, once we
+-- enter Dijkstra era.
+--
+-- Unlike `representationSize`, this function cheaply checks whether any offset within a MultiAsset
+-- compact representation is likely to overflow Word16.
 --
 -- compact form inequality:
 --   8n (Word64) + 2n (Word16) + 2n (Word16) + 28p (policy ids) + sum of lengths of unique asset names <= 65535
@@ -749,8 +568,38 @@ to v@(MaryValue _ ma) = do
 -- 8n + 2n + 2n + 28p + 32n <= 65535
 -- where: n = total number of assets, p = number of unique policy ids
 isMultiAssetSmallEnough :: MultiAsset -> Bool
-isMultiAssetSmallEnough (MultiAsset ma) =
+isMultiAssetSmallEnough (MkMultiAsset ma) = isMultiAssetSmallEnoughInternal ma
+
+isMultiAssetSmallEnoughInternal :: MultiAssetInternal a -> Bool
+isMultiAssetSmallEnoughInternal (MultiAssetInternal ma) =
   44 * getSum (foldMap' (Sum . length) ma) + 28 * length ma <= 65535
+
+compactMaryValue :: MaryValue -> Maybe CompactValue
+compactMaryValue (MaryValue c ma@(MultiAsset m))
+  | Map.null m = CompactValueAdaOnly <$> toCompact c
+  | otherwise = do
+      cc <- toCompact c
+      runST $
+        handleST (\_ -> pure Nothing) $
+          case sizedPackM ma of
+            (# byteCount, packerM #) ->
+              Just . CompactValueMultiAsset cc
+                <$> ( BA.unsafeFreezeByteArray
+                        =<< packWithMutableByteArray False "MultiAsset" byteCount packerM
+                    )
+{-# INLINE compactMaryValue #-}
+
+compactMaryValueInternal64 :: MaryValueInternal Word64 -> CompactValue
+compactMaryValueInternal64 (MaryValueInternal cc64 ma@(MultiAssetInternal m))
+  | Map.null m = CompactValueAdaOnly (CompactCoin cc64)
+  | otherwise = CompactValueMultiAsset (CompactCoin cc64) $ pack ma
+{-# INLINE compactMaryValueInternal64 #-}
+
+uncompactMaryValue :: CompactValue -> MaryValue
+uncompactMaryValue = \case
+  CompactValueAdaOnly c -> MaryValue (fromCompact c) (MultiAsset Map.empty)
+  CompactValueMultiAsset c ba -> MaryValue (fromCompact c) (unpackError ba)
+{-# INLINE uncompactMaryValue #-}
 
 representationSize ::
   [(PolicyID, AssetName, Integer)] ->
@@ -767,57 +616,6 @@ representationSize xs = abcRegionSize + pidBlockSize + anameBlockSize
     assetNames = Set.fromList $ (\(_, an, _) -> an) <$> xs
     anameBlockSize =
       getSum $ foldMap' (Sum . BA.sizeofByteArray . assetNameBytes) assetNames
-
-uncompactMaryValue :: CompactValue -> MaryValue
-uncompactMaryValue = \case
-  CompactValueAdaOnly c -> MaryValue (fromCompact c) (MultiAsset Map.empty)
-  CompactValueMultiAsset c numAssets ba ->
-    let mv@(MaryValue _ ma) =
-          MaryValue (fromCompact c) $
-            MultiAsset $
-              goFirst (n - 1) (BA.sizeofByteArray ba) mempty
-     in assert (isMultiAssetSmallEnough ma) mv
-    where
-      n = fromIntegral @Word32 @Int numAssets
-      blockOffsetPolicyID = 4 * n
-      blockOffsetAssetName = 5 * n
-      readAndInsertMultiAsset i offsetAssetName offsetEndAssetName ma =
-        let
-          !amount = toInteger @Word64 $ BA.indexByteArray ba i
-          !hashIx = fromIntegral @Word16 @Int $ BA.indexByteArray ba (blockOffsetPolicyID + i)
-          !policyId =
-            PolicyID $
-              ScriptHash $
-                fromJust $
-                  Hash.hashFromOffsetBytesShort (byteArrayToShortByteString ba) hashIx
-          !aName =
-            AssetName $
-              BA.cloneByteArray ba offsetAssetName (offsetEndAssetName - offsetAssetName)
-         in
-          Map.insertWith (<>) policyId (Map.singleton aName amount) ma
-      {-# INLINE readAndInsertMultiAsset #-}
-      goFirst i offsetEndAssetName !acc
-        | i < 0 = acc
-        | otherwise =
-            let
-              !offsetAssetName =
-                fromIntegral @Word16 @Int $ BA.indexByteArray ba (blockOffsetAssetName + i)
-             in
-              goNext (i - 1) offsetAssetName offsetEndAssetName $
-                readAndInsertMultiAsset i offsetAssetName offsetEndAssetName acc
-      goNext i offsetPrevAssetName offsetEndAssetName !acc
-        | i < 0 = acc
-        | otherwise =
-            let
-              !offsetAssetName =
-                fromIntegral @Word16 @Int $ BA.indexByteArray ba (blockOffsetAssetName + i)
-              !offsetEndActualAssetName =
-                if offsetPrevAssetName == offsetAssetName
-                  then offsetEndAssetName
-                  else offsetPrevAssetName
-             in
-              goNext (i - 1) offsetAssetName offsetEndActualAssetName $
-                readAndInsertMultiAsset i offsetAssetName offsetEndActualAssetName acc
 
 -- ========================================================================
 -- Operations on Values
@@ -881,8 +679,22 @@ insertMultiAsset combine pid aid new (MultiAsset m1) =
 -- ========================================================
 
 -- | Remove all assets with that have zero amount specified
-pruneZeroMultiAsset :: MultiAsset -> MultiAsset
-pruneZeroMultiAsset = filterMultiAsset (\_ _ -> (/= 0))
+pruneZeroMultiAssetInternal :: (Num a, Eq a) => MultiAssetInternal a -> MultiAssetInternal a
+pruneZeroMultiAssetInternal = filterMultiAssetInternal (\_ _ -> (/= 0))
+
+-- | Filter multi assets. Canonical form is preserved.
+filterMultiAssetInternal ::
+  -- | Predicate that needs to return `True` whenever an asset should be retained.
+  (PolicyID -> AssetName -> a -> Bool) ->
+  MultiAssetInternal a ->
+  MultiAssetInternal a
+filterMultiAssetInternal f (MultiAssetInternal ma) =
+  MultiAssetInternal $ Map.mapMaybeWithKey modifyAsset ma
+  where
+    modifyAsset policyId assetMap = do
+      let newAssetMap = Map.filterWithKey (f policyId) assetMap
+      guard (not (null newAssetMap))
+      Just newAssetMap
 
 -- | Filter multi assets. Canonical form is preserved.
 filterMultiAsset ::
@@ -890,13 +702,7 @@ filterMultiAsset ::
   (PolicyID -> AssetName -> Integer -> Bool) ->
   MultiAsset ->
   MultiAsset
-filterMultiAsset f (MultiAsset ma) =
-  MultiAsset $ Map.mapMaybeWithKey modifyAsset ma
-  where
-    modifyAsset policyId assetMap = do
-      let newAssetMap = Map.filterWithKey (f policyId) assetMap
-      guard (not (null newAssetMap))
-      Just newAssetMap
+filterMultiAsset f (MkMultiAsset ma) = MkMultiAsset $ filterMultiAssetInternal f ma
 
 -- | Map a function over each multi asset value while optionally filtering values
 -- out. Canonical form is preserved.
@@ -924,18 +730,6 @@ multiAssetFromList = foldr (\(p, n, i) ans -> insertMultiAsset (+) p n i ans) me
 valueFromList :: Coin -> [(PolicyID, AssetName, Integer)] -> MaryValue
 valueFromList ada triples = MaryValue ada (multiAssetFromList triples)
 
--- | Display a MaryValue as a String, one token per line
-showValue :: MaryValue -> String
-showValue v = show c ++ "\n" ++ unlines (map trans ts)
-  where
-    (c, ts) = gettriples v
-    trans (PolicyID x, hash, cnt) =
-      show x
-        ++ ",  "
-        ++ show hash
-        ++ ",  "
-        ++ show cnt
-
 -- | Turn the nested 'MaryValue' map-of-maps representation into a flat sequence
 -- of policyID, asset name and quantity, plus separately the ada quantity.
 gettriples :: MaryValue -> (Coin, [(PolicyID, AssetName, Integer)])
@@ -947,3 +741,186 @@ flattenMultiAsset (MultiAsset m) =
   | (policyId, m2) <- assocs m
   , (aname, amount) <- assocs m2
   ]
+
+instance MemPack MaryValue where
+  sizedPackM (MaryValue (Coin c) ma@(MultiAsset m))
+    | Map.null m =
+        (#
+          packedTagByteCount + coinByteCount
+          , packTagM 0 >> packM (VarLen (fromIntegral @Integer @Word64 c))
+        #)
+    | otherwise =
+        (#
+          packedTagByteCount
+            + coinByteCount
+            + packedByteCount (Length byteCountMultiAsset)
+            + byteCountMultiAsset
+          , packTagM 1
+              >> packM (VarLen (fromIntegral @Integer @Word64 c))
+              >> packM (Length byteCountMultiAsset)
+              >> packM ma
+        #)
+    where
+      byteCountMultiAsset = packedByteCount ma
+      coinByteCount = packedByteCount (VarLen (fromIntegral @Integer @Word64 c))
+  {-# INLINE sizedPackM #-}
+  unpackM =
+    unpackTagM >>= \case
+      0 -> do
+        VarLen c <- unpackM
+        pure $ MaryValue (Coin (toInteger @Word64 c)) mempty
+      1 -> do
+        VarLen c <- unpackM
+        Length _ <- unpackM -- This is only for sake of compatibility with CompactValue
+        ma <- unpackM
+        pure $ MaryValue (Coin (toInteger @Word64 c)) ma
+      n -> unknownTagM @MaryValue n
+  {-# INLINE unpackM #-}
+
+-- | Depending on the size of the value, `sizeBucket` places it in one of the four buckets:
+-- x1: 0x 0000 0000 0000 00ff - asset name header: 0bXXXXXX00
+-- x2: 0x 0000 0000 0000 ffff - asset name header: 0bXXXXXX01
+-- x3: 0x 0000 0000 ffff ffff - asset name header: 0bXXXXXX10
+-- x4: 0x ffff ffff ffff ffff - asset name header: 0bXXXXXX11
+sizeBucket :: Word64 -> a -> a -> a -> a -> a
+sizeBucket value x1 x2 x3 x4 =
+  let numZeros = countLeadingZeros value
+   in if numZeros >= 48
+        then
+          if numZeros >= 56
+            then x1
+            else x2
+        else
+          if numZeros >= 32
+            then x3
+            else x4
+{-# INLINE sizeBucket #-}
+
+-- | MemPack format for MultiAsset:
+--
+-- - 1-2 bytes: number of policies
+-- - per policy (stored in descending order):
+--   - 28 bytes: policyID
+--   - 1-2 bytes: number of asset names
+--   - per asset name (stored in descending order):
+--     - 1 byte: header indicating length of the asset name and the width of the upcoming quantity
+--     - [0-32] bytes: number of bytes for the asset name
+--     - 1-8 bytes: amount, size depends on the value
+instance MemPack (MultiAssetInternal Integer) where
+  packedByteCount = packedByteCountMultiAsset
+  {-# INLINE packedByteCount #-}
+  packM = packMultiAssetM fromIntegerST
+  {-# INLINE packM #-}
+  unpackM = unpackMultiAssetM toInteger
+  {-# INLINE unpackM #-}
+
+instance MemPack (MultiAssetInternal Word64) where
+  packedByteCount = packedByteCountMultiAsset
+  {-# INLINE packedByteCount #-}
+  packM = packMultiAssetM pure
+  {-# INLINE packM #-}
+  unpackM = unpackMultiAssetM id
+  {-# INLINE unpackM #-}
+
+data IntegerOverflowException = IntegerOverflowException
+  deriving (Eq, Show)
+
+instance Exception IntegerOverflowException
+
+fromIntegerST :: Integer -> ST s Word64
+fromIntegerST i
+  | i < 0 || i > toInteger (maxBound :: Word64) = throwST IntegerOverflowException
+  | otherwise = pure $! fromInteger i
+{-# INLINE fromIntegerST #-}
+
+-- | Calculate the size of a packed version of a MultiAsset. Must not be applied to MultiAssets
+-- that can hold negative values, such as the mint field.
+packedByteCountMultiAsset :: forall a. Integral a => MultiAssetInternal a -> Int
+packedByteCountMultiAsset (MultiAssetInternal ma) =
+  packedByteCount (Length policyIdCount) + 28 * policyIdCount + totalAssetCountBytes
+  where
+    toAssetCountBytes (AssetName assetName) assetAmount =
+      Sum $
+        1 + sizeBucket (fromIntegral @a @Word64 assetAmount) 1 2 4 8 + BA.sizeofByteArray assetName
+    {-# INLINE toAssetCountBytes #-}
+    policyIdCount = Map.size ma
+    Sum totalAssetCountBytes =
+      foldMap'
+        (\m -> Sum (packedByteCount (Length (Map.size m))) <> Map.foldMapWithKey toAssetCountBytes m)
+        ma
+{-# INLINE packedByteCountMultiAsset #-}
+
+packMultiAssetM :: (a -> ST s Word64) -> MultiAssetInternal a -> Pack s ()
+packMultiAssetM toWord64 (MultiAssetInternal ma) = do
+  let
+    packAsset (AssetName assetName) assetAmount = do
+      assetAmount64 <- packLiftST $ toWord64 assetAmount
+      let
+        -- Asset name is at most 32 bytes, so its length is guaranteed to fit into 6 bits.
+        !assetNameLen = fromIntegral @Int @Word8 $ BA.sizeofByteArray assetName
+        -- Asset name header format is: 0bXXXXXXYY
+        -- - Top most 6 bits are for the AssetName length,
+        -- - while the bottom 2 bits indicate the number of bytes used for the amount:
+        --   - 0b00: - 1 byte
+        --   - 0b01: - 2 bytes
+        --   - 0b10: - 4 bytes
+        --   - 0b11: - 8 bytes
+        packHeader amountSize = packM (assetNameLen `shiftL` 2 .|. amountSize)
+        {-# INLINE packHeader #-}
+      sizeBucket
+        assetAmount64
+        (packHeader 0b00 >> packM (fromIntegral @Word64 @Word8 assetAmount64))
+        (packHeader 0b01 >> packM (fromIntegral @Word64 @Word16 assetAmount64))
+        (packHeader 0b10 >> packM (fromIntegral @Word64 @Word32 assetAmount64))
+        (packHeader 0b11 >> packM assetAmount64)
+      packByteArrayM assetName
+    {-# INLINE packAsset #-}
+    packPolicy pid assetMap = do
+      packM pid
+      packM $ Length $ Map.size assetMap
+      traverseDescWithKey_ packAsset assetMap
+    {-# INLINE packPolicy #-}
+
+  -- PolicyIDs
+  packM $ Length $ Map.size ma
+  traverseDescWithKey_ packPolicy ma
+{-# INLINE packMultiAssetM #-}
+
+unpackMultiAssetM :: Buffer b => (Word64 -> a) -> Unpack s b (MultiAssetInternal a)
+unpackMultiAssetM fromWord64 = do
+  Length policyIdCount <- unpackM
+  ma <- replicateDistinctDescM policyIdCount $ do
+    pid <- unpackM
+    Length assetCount <- unpackM
+    assets <-
+      replicateDistinctDescM assetCount $ do
+        header :: Word8 <- unpackM
+        let
+          !assetNameLen = fromIntegral @Word8 @Int (header `shiftR` 2)
+          !width = header .&. 0b11
+        assetQuantity64 <-
+          if width <= 0b01
+            then
+              if width == 0b00
+                then fromIntegral @Word8 @Word64 <$> unpackM
+                else fromIntegral @Word16 @Word64 <$> unpackM
+            else
+              if width == 0b10
+                then fromIntegral @Word32 @Word64 <$> unpackM
+                else unpackM
+        let !assetQuantity = fromWord64 assetQuantity64
+        assetName <- unpackByteArrayM False assetNameLen
+        pure (AssetName assetName, assetQuantity)
+    pure (pid, assets)
+  pure $ MultiAssetInternal ma
+{-# INLINE unpackMultiAssetM #-}
+
+throwST :: Exception e => e -> ST s a
+throwST = unsafeIOToST . throwIO
+
+-- | It safe to handle exceptions in ST, provided exception that is being caught is not visible to
+-- the outside world (i.e. nobody else can throw it)
+handleST :: (IntegerOverflowException -> ST s a) -> ST s a -> ST s a
+handleST handler st =
+  unsafeIOToST (handle (unsafeSTToIO . handler) (unsafeSTToIO st))
+{-# INLINE handleST #-}
