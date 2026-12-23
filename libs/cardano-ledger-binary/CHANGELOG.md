@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-binary`
 
+## 1.10.3.1
+
+*
+
 ## 1.10.3.0
 
 *

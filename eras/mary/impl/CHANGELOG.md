@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-mary`
 
+## 1.13.0.1
+
+*
+
 ## 1.13.0.0
 
 * Stop enforcing `isMultiAssetSmallEnough` limit, starting with protocol version 12.
