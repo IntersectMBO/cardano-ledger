@@ -1,5 +1,9 @@
 # Version history for `cardano-protocol`
 
+## 0.3.0.2
+
+*
+
 ## 0.3.0.1
 
 * Allow `cardano-ledger-core` 1.25

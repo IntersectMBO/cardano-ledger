@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-core`
 
+## 1.25.1.0
+
+* Fix `NoThunks` instance for `CostModel`
+
 ## 1.25.0.0
 
 * Add `binaryDataToPlutusData` and `binaryDataToBuiltinData`

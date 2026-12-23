@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-api`
 
+## 1.17.0.1
+
+*
+
 ## 1.17.0.0
 
 * Change the type of `qripsBls` to use `QueryResultBlsKeyState`
