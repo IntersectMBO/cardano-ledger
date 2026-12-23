@@ -83,7 +83,7 @@ import Data.Text.Encoding (encodeUtf8)
 import qualified Data.Text.Encoding as Text (decodeUtf8)
 import Data.Typeable (Typeable)
 import GHC.Generics (Generic)
-import NoThunks.Class (NoThunks)
+import NoThunks.Class (AllowThunksIn (..), NoThunks (..))
 import qualified PlutusLedgerApi.V1 as PV1
 
 -- ============================================================================
@@ -207,8 +207,14 @@ getPlutusData (getMemoRawType -> PlutusData d) = d
 -- to the memory overhead of the ledger state. Constructor is intentionally not
 -- exported, in order to prevent invalid creation of data from arbitrary binary
 -- data. Use `makeBinaryData` for smart construction.
-data BinaryData era = BinaryData !ByteArray PV2.OutputDatum
-  deriving 
+data BinaryData era = BinaryData
+  { bdByteArray :: !ByteArray
+  , bdPlutusDatum :: PV2.OutputDatum
+  -- ^ Decoded version of Data, suitable for passing plutus context. Lazy on purpose
+  }
+  deriving (Show)
+  deriving newtype (MemPack)
+  deriving (Generic)
 
 instance Eq (BinaryData era) where
   BinaryData ba1 _ == BinaryData ba2 _ = ba1 == ba2
@@ -216,8 +222,13 @@ instance Eq (BinaryData era) where
 instance Ord (BinaryData era) where
   compare (BinaryData ba1) (BinaryData ba2) = compare ba1 ba2
 
-  deriving newtype (Show, NoThunks, SafeToHash, MemPack)
-  deriving (Generic)
+deriving via
+  AllowThunksIn '["bdPlutusDatum"] (BinaryData era)
+  instance
+    Typeable l => NoThunks (BinaryData era)
+
+instance SafeToHash (SafeToHash era) where
+  originalByteArray = bdByteArray
 
 instance HashAnnotated (BinaryData era) EraIndependentData
 
