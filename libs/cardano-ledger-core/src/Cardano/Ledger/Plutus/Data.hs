@@ -82,7 +82,7 @@ import Data.Aeson.Types (Parser)
 import Data.Array.Byte (ByteArray)
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Base16 as BS16
-import qualified Data.ByteString.Lazy as LBS
+import qualified Data.ByteString.Lazy as BSL
 import Data.Coerce (coerce)
 import Data.MemPack
 import Data.Text.Encoding (encodeUtf8)
@@ -258,7 +258,9 @@ instance EncCBOR (BinaryData era) where
   encCBOR (BinaryData ba _ _) = encodeTag 24 <> encCBOR ba
 
 instance Era era => DecCBOR (BinaryData era) where
-  decCBOR = makeBinaryDataFromBytStringM =<< decodeNestedCborBytes
+  decCBOR = do
+    pd :: BinaryData era <- makeBinaryDataFromByteStringM =<< decodeNestedCborBytes
+    pure $! unsafeMakeBinaryData (bdByteArray pd)
 
 -- | Construct `BinaryData` from a buffer of bytes, while ensuring that it can be later
 -- safely converted to `Data` with `binaryDataToData`
@@ -289,15 +291,16 @@ makeBinaryDataM ba = do
       , bdPlutusBuiltinData = dataToBuiltinData d
       }
 
-makeBinaryDataFromBytStringM ::
+makeBinaryDataFromByteStringM ::
   forall era m. (MonadFail m, Era era) => BS.ByteString -> m (BinaryData era)
-makeBinaryDataFromBytStringM bs = do
+makeBinaryDataFromByteStringM bs = do
+  let ba = byteArrayFromByteString bs
   plutusData@(PlutusData d) <-
     either (fail . show) pure $
-      decodeFullAnnotator (eraProtVerLow @era) "PlutusData" decCBOR (LBS.fromStrict bs)
+      decodeFullAnnotator (eraProtVerLow @era) "PlutusData" decCBOR (BSL.fromStrict bs)
   pure $
     BinaryData
-      { bdByteArray = byteArrayFromByteString bs
+      { bdByteArray = ba
       , bdPlutusData = plutusData
       , bdPlutusBuiltinData = dataToBuiltinData d
       }
