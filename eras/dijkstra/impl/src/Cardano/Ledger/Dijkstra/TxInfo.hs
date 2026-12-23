@@ -93,6 +93,7 @@ import Cardano.Ledger.Dijkstra.TxCert (DijkstraTxCert)
 import Cardano.Ledger.Dijkstra.UTxO ()
 import Cardano.Ledger.Mary.Value (MaryValue, filterMultiAsset)
 import Cardano.Ledger.Plutus (
+  Data,
   Datum (..),
   Language (..),
   PlutusArgs (..),
@@ -100,9 +101,8 @@ import Cardano.Ledger.Plutus (
   SLanguage (..),
   TxOutSource (..),
   assocMapKeys,
-  binaryDataToData,
+  binaryDataToBuiltinData,
   decodePlutusRunnable,
-  getPlutusData,
   plutusLanguage,
   plutusSLanguage,
   transAccountAddress,
@@ -116,7 +116,6 @@ import Cardano.Ledger.Plutus (
   transScriptHash,
   transTxIx,
  )
-import Cardano.Ledger.Plutus.Data (Data)
 import Cardano.Ledger.Plutus.ToPlutusData (ToPlutusData (..))
 import Cardano.Ledger.State (StakePoolParams (..), UTxO)
 import Cardano.Ledger.TxIn (TxId, TxIn (..), txIdToHex)
@@ -675,13 +674,7 @@ transTxOutV4 txOutSource txOut = do
       case txOut ^. datumTxOutF of
         NoDatum -> PV2.NoOutputDatum
         DatumHash dh -> PV2.OutputDatumHash $ transDataHash dh
-        Datum binaryData ->
-          PV2.OutputDatum
-            . PV2.Datum
-            . PV2.dataToBuiltinData
-            . getPlutusData
-            . binaryDataToData
-            $ binaryData
+        Datum binaryData -> PV2.OutputDatum $ PV2.Datum $ binaryDataToBuiltinData binaryData
 
   addr <-
     case txOut ^. addrTxOutL of

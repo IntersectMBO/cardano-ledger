@@ -733,7 +733,7 @@ getEitherAddrBabbageTxOut = \case
 {-# INLINE getEitherAddrBabbageTxOut #-}
 
 -- TODO: Switch to using `getDatumBabbageTxOut`
-getDataBabbageTxOut :: Era era => BabbageTxOut era -> StrictMaybe (Data era)
+getDataBabbageTxOut :: BabbageTxOut era -> StrictMaybe (Data era)
 getDataBabbageTxOut = \case
   TxOutCompact' {} -> SNothing
   TxOutCompactDH' {} -> SNothing

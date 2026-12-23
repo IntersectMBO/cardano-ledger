@@ -37,14 +37,18 @@ module Cardano.Ledger.Plutus.Data (
   mkHashedDatum,
   datumDataHash,
   translateDatum,
+  binaryDataToPlutusData,
+  binaryDataToBuiltinData,
 ) where
 
-import Cardano.Base.Bytes (byteArrayFromByteString, byteArrayToByteString)
+import Cardano.Base.Bytes (
+  byteArrayFromByteString,
+  byteArrayToLazyByteString,
+ )
 import Cardano.Ledger.BaseTypes (StrictMaybe (..))
 import Cardano.Ledger.Binary (
   Annotator,
   DecCBOR (..),
-  DecoderError (..),
   EncCBOR (..),
   ToCBOR (..),
   decodeFullAnnotator,
@@ -71,10 +75,12 @@ import qualified Codec.Serialise as Cborg (Serialise (..))
 import Control.Applicative (asum, (<|>))
 import Control.DeepSeq (NFData)
 import Control.Monad ((<$!>))
+import Control.Monad.Trans.Fail (runFail)
 import Data.Aeson (FromJSON (..), ToJSON (..), Value (Null), object, withObject, (.:), (.=))
 import qualified Data.Aeson as Aeson
 import Data.Aeson.Types (Parser)
 import Data.Array.Byte (ByteArray)
+import qualified Data.ByteString as BS
 import qualified Data.ByteString.Base16 as BS16
 import qualified Data.ByteString.Lazy as LBS
 import Data.Coerce (coerce)
@@ -83,7 +89,8 @@ import Data.Text.Encoding (encodeUtf8)
 import qualified Data.Text.Encoding as Text (decodeUtf8)
 import Data.Typeable (Typeable)
 import GHC.Generics (Generic)
-import NoThunks.Class (NoThunks)
+import NoThunks.Class (AllowThunksIn (..), NoThunks (..))
+import PlutusLedgerApi.Common (BuiltinData, dataToBuiltinData)
 import qualified PlutusLedgerApi.V1 as PV1
 
 -- ============================================================================
@@ -207,48 +214,103 @@ getPlutusData (getMemoRawType -> PlutusData d) = d
 -- to the memory overhead of the ledger state. Constructor is intentionally not
 -- exported, in order to prevent invalid creation of data from arbitrary binary
 -- data. Use `makeBinaryData` for smart construction.
-newtype BinaryData era = BinaryData ByteArray
-  deriving newtype (Eq, Ord, Show, NoThunks, SafeToHash, MemPack)
-  deriving (Generic)
+data BinaryData era = BinaryData
+  { bdByteArray :: !ByteArray
+  , bdPlutusData :: PlutusData era
+  -- ^ Decoded version of Data. Lazy on purpose
+  , bdPlutusBuiltinData :: BuiltinData
+  -- ^ Decoded and converted version of Data, suitable for passing in plutus context. Lazy on purpose
+  }
+  deriving (Show, Generic)
+
+binaryDataToPlutusData :: BinaryData era -> PlutusData era
+binaryDataToPlutusData = bdPlutusData
+
+binaryDataToBuiltinData :: BinaryData era -> BuiltinData
+binaryDataToBuiltinData = bdPlutusBuiltinData
+
+instance Eq (BinaryData era) where
+  BinaryData ba1 _ _ == BinaryData ba2 _ _ = ba1 == ba2
+
+instance Ord (BinaryData era) where
+  compare (BinaryData ba1 _ _) (BinaryData ba2 _ _) = compare ba1 ba2
+
+deriving via
+  AllowThunksIn '["bdPlutusData", "bdPlutusBuiltinData"] (BinaryData era)
+  instance
+    Typeable era => NoThunks (BinaryData era)
+
+instance SafeToHash (BinaryData era) where
+  originalByteArray = bdByteArray
+  originalBytesSize = originalBytesSize . bdByteArray
 
 instance HashAnnotated (BinaryData era) EraIndependentData
 
+instance Era era => MemPack (BinaryData era) where
+  packedByteCount = packedByteCount . bdByteArray
+  {-# INLINE packedByteCount #-}
+  packM = packM . bdByteArray
+  {-# INLINE packM #-}
+  unpackM = unsafeMakeBinaryData <$> unpackM
+  {-# INLINE unpackM #-}
+
 instance EncCBOR (BinaryData era) where
-  encCBOR (BinaryData ba) = encodeTag 24 <> encCBOR ba
+  encCBOR (BinaryData ba _ _) = encodeTag 24 <> encCBOR ba
 
 instance Era era => DecCBOR (BinaryData era) where
-  decCBOR = do
-    bs <- decodeNestedCborBytes
-    either fail pure $! makeBinaryData (byteArrayFromByteString bs)
+  decCBOR = makeBinaryDataFromBytStringM =<< decodeNestedCborBytes
 
 -- | Construct `BinaryData` from a buffer of bytes, while ensuring that it can be later
 -- safely converted to `Data` with `binaryDataToData`
 makeBinaryData :: Era era => ByteArray -> Either String (BinaryData era)
-makeBinaryData ba = do
-  let binaryData = BinaryData ba
-  -- We need to verify that binary data is indeed valid Plutus Data.
-  case decodeBinaryData binaryData of
-    Left e -> Left $ "Invalid CBOR for Data: " <> show e
-    Right _d -> Right binaryData
+makeBinaryData = runFail . makeBinaryDataM
 
-decodeBinaryData :: forall era. Era era => BinaryData era -> Either DecoderError (Data era)
-decodeBinaryData (BinaryData ba) = do
-  let bs = byteArrayToByteString ba
-  plutusData <- decodeFullAnnotator (eraProtVerLow @era) "PlutusData" decCBOR $ LBS.fromStrict bs
-  pure (MkData (mkMemoBytesByteArray plutusData ba))
+unsafeMakeBinaryData :: forall era. Era era => ByteArray -> BinaryData era
+unsafeMakeBinaryData ba = do
+  BinaryData
+    { bdByteArray = ba
+    , bdPlutusData = plutusData
+    , bdPlutusBuiltinData = dataToBuiltinData d
+    }
+  where
+    plutusData@(PlutusData d) =
+      either (error . show) id $
+        decodeFullAnnotator (eraProtVerLow @era) "PlutusData" decCBOR (byteArrayToLazyByteString ba)
+
+makeBinaryDataM :: forall era m. (MonadFail m, Era era) => ByteArray -> m (BinaryData era)
+makeBinaryDataM ba = do
+  plutusData@(PlutusData d) <-
+    either (fail . show) pure $
+      decodeFullAnnotator (eraProtVerLow @era) "PlutusData" decCBOR (byteArrayToLazyByteString ba)
+  pure $
+    BinaryData
+      { bdByteArray = ba
+      , bdPlutusData = plutusData
+      , bdPlutusBuiltinData = dataToBuiltinData d
+      }
+
+makeBinaryDataFromBytStringM ::
+  forall era m. (MonadFail m, Era era) => BS.ByteString -> m (BinaryData era)
+makeBinaryDataFromBytStringM bs = do
+  plutusData@(PlutusData d) <-
+    either (fail . show) pure $
+      decodeFullAnnotator (eraProtVerLow @era) "PlutusData" decCBOR (LBS.fromStrict bs)
+  pure $
+    BinaryData
+      { bdByteArray = byteArrayFromByteString bs
+      , bdPlutusData = plutusData
+      , bdPlutusBuiltinData = dataToBuiltinData d
+      }
 
 -- | It is safe to convert `BinaryData` to `Data` because the only way to
 -- construct `BinaryData` is through the smart constructor `makeBinaryData` that
 -- takes care of validation.
-binaryDataToData :: Era era => BinaryData era -> Data era
+binaryDataToData :: BinaryData era -> Data era
 binaryDataToData binaryData =
-  case decodeBinaryData binaryData of
-    Left errMsg ->
-      error $ "Impossible: incorrectly encoded data: " ++ show errMsg
-    Right d -> d
+  MkData (mkMemoBytesByteArray (bdPlutusData binaryData) (bdByteArray binaryData))
 
 dataToBinaryData :: Data era -> BinaryData era
-dataToBinaryData (MkData (Memo _ ba)) = BinaryData ba
+dataToBinaryData (MkData (Memo pd@(PlutusData d) ba)) = BinaryData ba pd (dataToBuiltinData d)
 
 hashBinaryData :: BinaryData era -> DataHash
 hashBinaryData = hashAnnotated

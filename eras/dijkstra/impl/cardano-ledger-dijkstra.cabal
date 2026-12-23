@@ -128,7 +128,7 @@ library
     cardano-ledger-babbage ^>=1.16,
     cardano-ledger-binary ^>=1.10.2,
     cardano-ledger-conway ^>=1.25,
-    cardano-ledger-core:{cardano-ledger-core, internal} >=1.24 && <1.26,
+    cardano-ledger-core:{cardano-ledger-core, internal} ^>=1.25,
     cardano-ledger-mary,
     cardano-ledger-shelley ^>=1.21,
     cardano-slotting,
