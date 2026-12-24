@@ -46,7 +46,6 @@ import Cardano.Ledger.Shelley.API.Mempool (
   ValidatedTx,
   extractValidatedTx,
   getValidatedTxProtocolVersion,
-  getValidatedTxStAnnTx,
   mkMempoolEnv,
  )
 import Cardano.Ledger.Shelley.LedgerState (
@@ -200,13 +199,11 @@ snocValidatedTxEbBuilderDijkstra globals EbBuilderState {..} validatedTx
     tx = extractValidatedTx validatedTx
     pp = ebbsNewEpochState ^. nesEsL . curPParamsEpochStateL
     ledgerState = ebbsNewEpochState ^. nesEsL . esLStateL
-    (validationPolicy, stAnnTx)
+    stAnnTx = mkStAnnTx (epochInfo globals) (systemStart globals) pp (ledgerState ^. utxoG) mempty tx
+    validationPolicy
       | pvMajor (getValidatedTxProtocolVersion validatedTx) == pvMajor (pp ^. ppProtocolVersionL) =
-          (ValidateSuchThat (notElem lblStatic), getValidatedTxStAnnTx validatedTx)
-      | otherwise =
-          ( ValidateAll
-          , mkStAnnTx (epochInfo globals) (systemStart globals) pp (ledgerState ^. utxoG) mempty tx
-          )
+          ValidateSuchThat (notElem lblStatic)
+      | otherwise = ValidateAll
     opts =
       ApplySTSOpts
         { asoAssertions = globalAssertionPolicy

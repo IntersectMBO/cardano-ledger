@@ -98,26 +98,12 @@ instance ApplyTx AlonzoEra where
      in first AlonzoApplyTxError $
           ruleApplyTxValidation @"LEDGER" validationPolicy globals env state stAnnTx
 
-  internalReapplyValidatedTx globals env state vtx
-    | getValidatedTxSlotNo vtx == env ^. ledgerSlotNoL =
-        fst
-          <$> first
-            AlonzoApplyTxError
-            ( ruleApplyTxValidation @"LEDGER"
-                (ValidateSuchThat (notElem lblStatic))
-                globals
-                env
-                state
-                (getValidatedTxStAnnTx vtx)
-            )
-    | otherwise =
-        fst
-          <$> internalApplyTxWithValidation
-            ValidateAll
-            globals
-            env
-            state
-            (getValidatedTxStAnnTx vtx ^. txStAnnTxG)
+  internalReapplyValidatedTx globals env state vtx =
+    fst <$> internalApplyTxWithValidation validationLevel globals env state (extractValidatedTx vtx)
+    where
+      validationLevel
+        | getValidatedTxSlotNo vtx == env ^. ledgerSlotNoL = ValidateSuchThat (notElem lblStatic)
+        | otherwise = ValidateAll
 
 instance ApplyTick AlonzoEra
 

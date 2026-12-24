@@ -1,8 +1,10 @@
 # Version history for `cardano-ledger-shelley`
 
-## 1.22.0.1
+## 1.23.0.0
 
-*
+* Remove deprecated `applyTxValidation`, `applyTx`, `reapplyTx`, `Validated`, `extractTx`, `coerceValidated`, `translateValidated` and `unsafeMakeValidated`
+* Remove `StAnnTx` from `ValidatedTx`, which also requires removal of `getValidatedTxStAnnTx` and `unsafeMakeValidatedTxFromStAnnTx`
+* Change arguments to `unsafeMakeValidatedTx`
 
 ## 1.22.0.0
 
