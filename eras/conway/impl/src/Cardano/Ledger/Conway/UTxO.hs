@@ -42,6 +42,7 @@ import Cardano.Ledger.Babbage.UTxO (
   getBabbageSpendingDatum,
   getBabbageSupplementalDataHashes,
   getReferenceScriptsNonDistinct,
+  resetBabbageUTxOCache,
  )
 import Cardano.Ledger.BaseTypes (StrictMaybe (..))
 import Cardano.Ledger.Coin (Coin)
@@ -146,6 +147,8 @@ instance EraUTxO ConwayEra where
     assert (getMinFeeTxUtxo pp asatTx asatUTxO == minFee) minFee
     where
       minFee = getConwayMinFeeTx pp asatTx asatRefScriptsSize asatExUnits
+
+  resetUTxOCache = resetBabbageUTxOCache
 
 instance AlonzoEraUTxO ConwayEra where
   getSupplementalDataHashes = getBabbageSupplementalDataHashes

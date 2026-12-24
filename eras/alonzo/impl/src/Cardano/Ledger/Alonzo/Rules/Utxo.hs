@@ -756,6 +756,7 @@ allegraToAlonzoUtxoPredFailure = \case
 updateUTxOState ::
   forall era.
   ( AlonzoEraTx era
+  , EraUTxO era
   , EraStake era
   , EraCertState era
   , Event (EraRule "UTXO" era) ~ AlonzoUtxoEvent era

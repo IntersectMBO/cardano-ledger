@@ -2,7 +2,8 @@
 
 ## 1.19.1.1
 
-*
+* `mkAlonzoStAnnTx` now gives `LedgerTxInfo` only the outputs the transaction reads
+  (`allInputsTxBodyF`), with `resetUTxOCache` applied
 
 ## 1.19.1.0
 

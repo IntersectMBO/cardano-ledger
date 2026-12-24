@@ -39,6 +39,7 @@ module Cardano.Ledger.Plutus.Data (
   translateDatum,
   binaryDataToPlutusData,
   binaryDataToBuiltinData,
+  resetBinaryData,
 ) where
 
 import Cardano.Base.Bytes (
@@ -80,9 +81,7 @@ import Data.Aeson (FromJSON (..), ToJSON (..), Value (Null), object, withObject,
 import qualified Data.Aeson as Aeson
 import Data.Aeson.Types (Parser)
 import Data.Array.Byte (ByteArray)
-import qualified Data.ByteString as BS
 import qualified Data.ByteString.Base16 as BS16
-import qualified Data.ByteString.Lazy as LBS
 import Data.Coerce (coerce)
 import Data.MemPack
 import Data.Text.Encoding (encodeUtf8)
@@ -221,7 +220,13 @@ data BinaryData era = BinaryData
   , bdPlutusBuiltinData :: BuiltinData
   -- ^ Decoded and converted version of Data, suitable for passing in plutus context. Lazy on purpose
   }
-  deriving (Show, Generic)
+  deriving (Generic)
+
+-- | Shows only the bytes, exactly like the `Show` instance for `ByteArray`. The decoded fields
+-- are not shown, so showing a `BinaryData` never decodes it.
+instance Show (BinaryData era) where
+  showsPrec d = showsPrec d . bdByteArray
+  showList = showList . map bdByteArray
 
 binaryDataToPlutusData :: BinaryData era -> PlutusData era
 binaryDataToPlutusData = bdPlutusData
@@ -257,8 +262,12 @@ instance Era era => MemPack (BinaryData era) where
 instance EncCBOR (BinaryData era) where
   encCBOR (BinaryData ba _ _) = encodeTag 24 <> encCBOR ba
 
+-- | Decoded `Data` is kept, so a transaction that needs it again (eg. for its own Plutus
+-- context) does not decode it twice. It is dropped with `resetBinaryData` before the output
+-- reaches the UTxO. Decoding is done from a copy, so the decoded `Data` never points into
+-- the buffer being decoded.
 instance Era era => DecCBOR (BinaryData era) where
-  decCBOR = makeBinaryDataFromBytStringM =<< decodeNestedCborBytes
+  decCBOR = makeBinaryDataM . byteArrayFromByteString =<< decodeNestedCborBytes
 
 -- | Construct `BinaryData` from a buffer of bytes, while ensuring that it can be later
 -- safely converted to `Data` with `binaryDataToData`
@@ -266,7 +275,7 @@ makeBinaryData :: Era era => ByteArray -> Either String (BinaryData era)
 makeBinaryData = runFail . makeBinaryDataM
 
 unsafeMakeBinaryData :: forall era. Era era => ByteArray -> BinaryData era
-unsafeMakeBinaryData ba = do
+unsafeMakeBinaryData ba =
   BinaryData
     { bdByteArray = ba
     , bdPlutusData = plutusData
@@ -289,19 +298,6 @@ makeBinaryDataM ba = do
       , bdPlutusBuiltinData = dataToBuiltinData d
       }
 
-makeBinaryDataFromBytStringM ::
-  forall era m. (MonadFail m, Era era) => BS.ByteString -> m (BinaryData era)
-makeBinaryDataFromBytStringM bs = do
-  plutusData@(PlutusData d) <-
-    either (fail . show) pure $
-      decodeFullAnnotator (eraProtVerLow @era) "PlutusData" decCBOR (LBS.fromStrict bs)
-  pure $
-    BinaryData
-      { bdByteArray = byteArrayFromByteString bs
-      , bdPlutusData = plutusData
-      , bdPlutusBuiltinData = dataToBuiltinData d
-      }
-
 -- | It is safe to convert `BinaryData` to `Data` because the only way to
 -- construct `BinaryData` is through the smart constructor `makeBinaryData` that
 -- takes care of validation.
@@ -314,6 +310,18 @@ dataToBinaryData (MkData (Memo pd@(PlutusData d) ba)) = BinaryData ba pd (dataTo
 
 hashBinaryData :: BinaryData era -> DataHash
 hashBinaryData = hashAnnotated
+
+-- | Drop the decoded `Data` that may have been cached in `BinaryData`. The result shares
+-- the bytes with the original, but its decoded fields are fresh thunks, so forcing them
+-- never forces anything in the original. This lets a transaction decode a datum once
+-- without the decoded value staying behind in the UTxO.
+--
+-- This is safe because the bytes were already validated when the original was constructed.
+resetBinaryData :: Era era => BinaryData era -> BinaryData era
+resetBinaryData = unsafeMakeBinaryData . bdByteArray
+-- Not inlined, so GHC can't common up the result with an original that was built from the
+-- same bytes in the same scope, which would bring the shared cache back.
+{-# NOINLINE resetBinaryData #-}
 
 -- =============================================================================
 

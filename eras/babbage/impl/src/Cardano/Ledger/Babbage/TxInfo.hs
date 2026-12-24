@@ -125,8 +125,9 @@ transTxOutV1 ::
 transTxOutV1 txOutSource txOut = do
   when (isSJust (txOut ^. referenceScriptTxOutL)) $ do
     Left $ inject $ ReferenceScriptsNotSupported @era txOutSource
-  when (isSJust (txOut ^. dataTxOutL)) $ do
-    Left $ inject $ InlineDatumsNotSupported @era txOutSource
+  case txOut ^. datumTxOutL of
+    Datum _ -> Left $ inject $ InlineDatumsNotSupported @era txOutSource
+    _ -> pure ()
   case Alonzo.transTxOut txOut of
     Nothing -> Left $ inject $ ByronTxOutInContext @era txOutSource
     Just plutusTxOut -> Right plutusTxOut

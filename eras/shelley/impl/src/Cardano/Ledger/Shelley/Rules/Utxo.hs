@@ -587,7 +587,7 @@ validateMaxTxSizeUTxO pp tx =
 -- be called on the @deposit - refund@ change, which is normally used to emit the
 -- `TotalDeposits` event.
 updateUTxOState ::
-  ( EraTxBody era
+  ( EraUTxO era
   , EraStake era
   , EraCertState era
   , Monad m
@@ -606,8 +606,12 @@ updateUTxOState pp txBody certState depositChangeEvent utxoDiffEvent utxoState =
 
 -- | Apply the txBody's inputs/outputs to the UTxO map and to the instant stake,
 -- firing the diff event.
+--
+-- Outputs are added with `resetUTxOCache`, since decoding and validating the transaction
+-- can leave data cached inside them (eg. decoded inline datums), which we don't want to keep
+-- in the UTxO.
 updateUTxOAndInstantStake ::
-  ( EraTxBody era
+  ( EraUTxO era
   , EraStake era
   , Monad m
   ) =>
@@ -616,7 +620,7 @@ updateUTxOAndInstantStake ::
   UTxOState era ->
   m (UTxOState era)
 updateUTxOAndInstantStake txBody utxoDiffEvent utxoState = do
-  let !utxoAdd = txouts txBody
+  let !utxoAdd = resetUTxOCache $ txouts txBody
       {- utxoDel  = txins txb ◁ utxo -}
       !(utxoWithout, utxoDel) = extractKeys (unUTxO (utxoState ^. utxoL)) (txBody ^. inputsTxBodyL)
       {- newUTxO = (txins txb ⋪ utxo) ∪ outs txb -}

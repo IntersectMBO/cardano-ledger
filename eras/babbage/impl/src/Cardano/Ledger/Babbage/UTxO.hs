@@ -2,6 +2,7 @@
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE TypeFamilies #-}
+{-# LANGUAGE TypeOperators #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
 module Cardano.Ledger.Babbage.UTxO (
@@ -10,6 +11,7 @@ module Cardano.Ledger.Babbage.UTxO (
   getBabbageScriptsProvided,
   getReferenceScripts,
   getReferenceScriptsNonDistinct,
+  resetBabbageUTxOCache,
 ) where
 
 import Cardano.Ledger.Alonzo.Tx (
@@ -34,7 +36,11 @@ import Cardano.Ledger.Alonzo.UTxO (
 import Cardano.Ledger.Babbage.Core
 import Cardano.Ledger.Babbage.Era (BabbageEra)
 import Cardano.Ledger.Babbage.State ()
-import Cardano.Ledger.Babbage.TxOut (getTxOutsReferenceScripts)
+import Cardano.Ledger.Babbage.TxOut (
+  BabbageTxOut,
+  getTxOutsReferenceScripts,
+  resetBabbageTxOutCache,
+ )
 import Cardano.Ledger.BaseTypes (StrictMaybe (..), strictMaybeToMaybe)
 import Cardano.Ledger.Binary (sizedValue)
 import Cardano.Ledger.Mary.UTxO (getConsumedMaryValue, getProducedMaryValue)
@@ -72,6 +78,12 @@ instance EraUTxO BabbageEra where
     assert (getMinFeeTxUtxo pp asatTx asatUTxO == minFee) minFee
     where
       minFee = alonzoMinFeeTx pp asatTx asatExUnits
+
+  resetUTxOCache = resetBabbageUTxOCache
+
+-- | `resetUTxOCache` for all eras that use `BabbageTxOut`.
+resetBabbageUTxOCache :: (Era era, TxOut era ~ BabbageTxOut era) => UTxO era -> UTxO era
+resetBabbageUTxOCache = UTxO . Map.map resetBabbageTxOutCache . unUTxO
 
 instance AlonzoEraUTxO BabbageEra where
   getSupplementalDataHashes = getBabbageSupplementalDataHashes

@@ -1,8 +1,8 @@
 # Version history for `cardano-ledger-api`
 
-## 1.17.0.1
+## 1.17.1.0
 
-*
+* `EraUTxO` has new function `resetUTxOCache`
 
 ## 1.17.0.0
 

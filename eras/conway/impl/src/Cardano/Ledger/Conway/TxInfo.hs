@@ -74,7 +74,6 @@ import Cardano.Ledger.BaseTypes (
   SlotNo,
   StrictMaybe (..),
   getVersion32,
-  isSJust,
   kindObjectValue,
   strictMaybe,
   txIxToInt,
@@ -111,7 +110,7 @@ import Cardano.Ledger.Conway.UTxO ()
 import Cardano.Ledger.Credential (Credential)
 import Cardano.Ledger.Mary (MaryValue)
 import Cardano.Ledger.Mary.Value (MultiAsset)
-import Cardano.Ledger.Plutus.Data (Data)
+import Cardano.Ledger.Plutus.Data (Data, Datum (..))
 import Cardano.Ledger.Plutus.Language (
   Language (..),
   PlutusArgs (..),
@@ -335,8 +334,9 @@ transTxOutV1 ::
   TxOut era ->
   Either (ContextError era) PV1.TxOut
 transTxOutV1 txOutSource txOut = do
-  when (isSJust (txOut ^. dataTxOutL)) $ do
-    Left $ inject $ Babbage.InlineDatumsNotSupported @era txOutSource
+  case txOut ^. datumTxOutL of
+    Datum _ -> Left $ inject $ Babbage.InlineDatumsNotSupported @era txOutSource
+    _ -> pure ()
   case Alonzo.transTxOut txOut of
     Nothing -> Left $ inject $ Babbage.ByronTxOutInContext @era txOutSource
     Just plutusTxOut -> Right plutusTxOut

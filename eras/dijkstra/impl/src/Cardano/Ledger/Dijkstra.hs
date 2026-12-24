@@ -180,11 +180,17 @@ mkDijkstraStAnnTopTx ei sysStart pp utxo stAnnTxCache tx =
     scriptsProvided = getScriptsProvided utxo tx
     (newStAnnTxCache, plutusScriptsUsed) =
       resolveNeededPlutusScriptsWithPurpose protVer scriptsProvided scriptsNeeded stAnnTxCache
+    -- Plutus contexts of this transaction and all of its sub-transactions get private copies
+    -- of the outputs they read, so whatever they decode (eg. inline datums) is shared within
+    -- this transaction, but never ends up in the UTxO, where these outputs may be shared with
+    -- the ledger tables. `allInputsTxBodyF` includes inputs of all sub-transactions.
+    txInfoUTxO = resetUTxOCache $ txInsFilter utxo (txBody ^. allInputsTxBodyF)
     -- We do not need to fold over sub-transactions in order to get updated cache, since
-    -- `getScriptsProvided` is recursive and will collect all scripts from sub-transactions
+    -- `getScriptsProvided` is recursive and will collect all scripts from sub-transactions.
+    -- Sub-transactions only need the outputs they read, so they get `txInfoUTxO`.
     stAnnSubTxs =
       zipWith
-        (mkDijkstraStAnnSubTx ei sysStart pp utxo scriptsProvided newStAnnTxCache)
+        (mkDijkstraStAnnSubTx ei sysStart pp txInfoUTxO scriptsProvided newStAnnTxCache)
         [TxIx 0 ..]
         (toList (txBody ^. subTransactionsTxBodyL))
     ledgerTxInfo =
@@ -192,7 +198,7 @@ mkDijkstraStAnnTopTx ei sysStart pp utxo stAnnTxCache tx =
         { ltiProtVer = protVer
         , ltiEpochInfo = ei
         , ltiSystemStart = sysStart
-        , ltiUTxO = utxo
+        , ltiUTxO = txInfoUTxO
         , ltiTx = tx
         , ltiScriptsUsed = plutusScriptsUsed
         , ltiScriptHashesUsed = toScriptHashByPurpose plutusScriptsUsed
@@ -232,6 +238,8 @@ mkDijkstraStAnnSubTx ::
   EpochInfo (Either Text) ->
   SystemStart ->
   PParams era ->
+  -- | Only needs the outputs that the sub-transaction reads. `mkDijkstraStAnnTopTx` passes
+  -- the copy it gives to the Plutus contexts, after `resetUTxOCache`.
   UTxO era ->
   ScriptsProvided era ->
   Map.Map ScriptHash (SupportedPlutusRunnable era) ->

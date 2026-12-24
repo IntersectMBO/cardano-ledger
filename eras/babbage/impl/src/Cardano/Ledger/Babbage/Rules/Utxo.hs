@@ -457,6 +457,7 @@ updateUTxOState ::
   forall era.
   ( AlonzoEraTx era
   , BabbageEraTxBody era
+  , EraUTxO era
   , EraStake era
   , EraCertState era
   , Event (EraRule "UTXO" era) ~ Alonzo.AlonzoUtxoEvent era
@@ -482,7 +483,7 @@ updateUTxOState pp certState tx utxoState =
           {- utxoKeep = txBody ^. collateralInputsTxBodyL ⋪ utxo -}
           {- utxoDel  = txBody ^. collateralInputsTxBodyL ◁ utxo -}
           let !(utxoKeep, utxoDel) = extractKeys (unUTxO utxo) (txBody ^. collateralInputsTxBodyL)
-              UTxO collouts = collOuts txBody
+              UTxO collouts = resetUTxOCache $ collOuts txBody
               DeltaCoin collateralFees = collAdaBalance txBody utxoDel -- NEW to Babbage
            in pure $!
                 utxoState {- (collInputs txb ⋪ utxo) ∪ collouts tx -}

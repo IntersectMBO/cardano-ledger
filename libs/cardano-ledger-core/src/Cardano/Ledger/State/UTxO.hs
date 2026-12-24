@@ -290,3 +290,11 @@ class EraTx era => EraUTxO era where
   -- Must agree with `getMinFeeTxUtxo` on the same transaction. That one is reserved for
   -- tooling and testing, where no annotation is available.
   calcMinFeeStAnnTx :: PParams era -> StAnnTx TopTx era -> Coin
+
+  -- | Drop anything decoded and cached inside the outputs, such as inline datums. The
+  -- result is equal to the original, but forcing anything in it never forces what is
+  -- shared with the original. This is used to keep data decoded while validating a
+  -- transaction from staying behind in the UTxO. Default is `id`, for eras that don't
+  -- cache anything in their outputs.
+  resetUTxOCache :: UTxO era -> UTxO era
+  resetUTxOCache = id

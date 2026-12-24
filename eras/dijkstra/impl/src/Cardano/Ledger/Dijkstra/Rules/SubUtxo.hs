@@ -186,7 +186,7 @@ deriving instance (Era era, Eq (TxOut era)) => Eq (DijkstraSubUtxoEvent era)
 instance (Era era, NFData (TxOut era)) => NFData (DijkstraSubUtxoEvent era)
 
 instance
-  ( EraTx era
+  ( EraUTxO era
   , EraStake era
   , EraCertState era
   , DijkstraEraTxBody era
@@ -212,7 +212,7 @@ instance
 
 dijkstraSubUtxoTransition ::
   forall era.
-  ( EraTx era
+  ( EraUTxO era
   , EraStake era
   , DijkstraEraTxBody era
   , AlonzoEraTxWits era
