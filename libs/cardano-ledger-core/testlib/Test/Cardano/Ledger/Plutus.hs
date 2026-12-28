@@ -31,6 +31,7 @@ module Test.Cardano.Ledger.Plutus (
   plutusLanguageOf,
   showPlcVersion,
   applyPlutusParams,
+  viaBuiltinData,
 ) where
 
 import Cardano.Base.Bytes (byteArrayFromShortByteString, byteArrayToShortByteString)
@@ -72,6 +73,12 @@ import Test.Cardano.Ledger.Plutus.ScriptTestContext (
   ScriptTestContext (..),
  )
 import qualified UntypedPlutusCore as UPLC
+
+-- | Convert between the types of @PlutusLedgerApi.Data.*@, which the ledger uses, and those of
+-- @PlutusLedgerApi.V*@. The tests keep their expected values in the latter, so that they are built
+-- independently of the types under test.
+viaBuiltinData :: (PV1.ToData a, PV1.UnsafeFromData b) => a -> b
+viaBuiltinData = PV1.unsafeFromBuiltinData . PV1.toBuiltinData
 
 -- | Construct a test cost model where all parameters are set to the same value
 mkCostModelConst :: HasCallStack => Language -> Int64 -> CostModel

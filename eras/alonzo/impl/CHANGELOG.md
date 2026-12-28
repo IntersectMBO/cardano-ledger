@@ -1,8 +1,10 @@
 # Version history for `cardano-ledger-alonzo`
 
-## 1.19.1.2
+## 1.20.0.0
 
-*
+* Use the types from `PlutusLedgerApi.Data.V*` instead of `PlutusLedgerApi.V*` in `PlutusTxInfo`,
+  `PlutusTxCert`, `PlutusScriptPurpose` and `PlutusTxInInfo`
+* Change `transTxBodyCerts` and `transTxBodyReqSignerHashes` to return `PlutusTx.Data.List.List`
 
 ## 1.19.1.1
 

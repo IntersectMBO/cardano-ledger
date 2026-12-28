@@ -46,7 +46,12 @@ import qualified PlutusLedgerApi.V3 as PV3
 import qualified PlutusLedgerApi.V4 as PV4
 import Test.Cardano.Ledger.Common
 import Test.Cardano.Ledger.Core.Arbitrary ()
-import Test.Cardano.Ledger.Plutus (plutusLanguageOf, showPlcVersion, testingEvaluationContext)
+import Test.Cardano.Ledger.Plutus (
+  plutusLanguageOf,
+  showPlcVersion,
+  testingEvaluationContext,
+  viaBuiltinData,
+ )
 import Test.Cardano.Ledger.Plutus.ToPlutusData (roundTripPlutusDataSpec, sameAsToBuiltinDataSpec)
 import UntypedPlutusCore (DeBruijn (..), Program (Program), Term (..))
 import UntypedPlutusCore.MkUPlc (UVarDecl (..), mkIterLamAbs)
@@ -287,15 +292,15 @@ evaluationSpecTestScripts arity =
 testPlutusArgs :: SLanguage l -> (PlutusArgs l, [P.Data])
 testPlutusArgs = \case
   SPlutusV1 ->
-    ( PlutusV1Args (LegacyPlutusArgs2 redeemer scriptContextV1)
+    ( PlutusV1Args (LegacyPlutusArgs2 redeemer (viaBuiltinData scriptContextV1))
     , [redeemer, PV1.toData scriptContextV1]
     )
   SPlutusV2 ->
-    ( PlutusV2Args (LegacyPlutusArgs2 redeemer scriptContextV2)
+    ( PlutusV2Args (LegacyPlutusArgs2 redeemer (viaBuiltinData scriptContextV2))
     , [redeemer, PV2.toData scriptContextV2]
     )
-  SPlutusV3 -> (PlutusV3Args scriptContextV3, [PV3.toData scriptContextV3])
-  SPlutusV4 -> (PlutusV4Args scriptContextV4, [PV4.toData scriptContextV4])
+  SPlutusV3 -> (PlutusV3Args (viaBuiltinData scriptContextV3), [PV3.toData scriptContextV3])
+  SPlutusV4 -> (PlutusV4Args (viaBuiltinData scriptContextV4), [PV4.toData scriptContextV4])
   where
     redeemer = PV1.I 0
     currencySymbol = PV1.CurrencySymbol ""

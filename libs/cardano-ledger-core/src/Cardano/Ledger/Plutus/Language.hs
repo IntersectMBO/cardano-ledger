@@ -129,10 +129,10 @@ import qualified PlutusLedgerApi.Common as P (
   VerboseMode,
   mkTermToEvaluate,
  )
-import qualified PlutusLedgerApi.V1 as PV1
-import qualified PlutusLedgerApi.V2 as PV2
-import qualified PlutusLedgerApi.V3 as PV3
-import qualified PlutusLedgerApi.V4 as PV4
+import qualified PlutusLedgerApi.Data.V1 as PV1
+import qualified PlutusLedgerApi.Data.V2 as PV2
+import qualified PlutusLedgerApi.Data.V3 as PV3
+import qualified PlutusLedgerApi.Data.V4 as PV4
 import Prettyprinter (Doc, Pretty (..), align, indent, line, vsep, (<+>))
 import System.Random.Stateful
 import qualified UntypedPlutusCore as UPLC
@@ -410,6 +410,24 @@ instance NFData PV3.ScriptContext where
 
 instance NFData PV4.ScriptContext where
   rnf = rnf . PV4.toData
+
+instance Eq PV2.TxInfo where
+  x == y = PV2.toData x == PV2.toData y
+
+instance Eq PV2.ScriptContext where
+  x == y = PV2.toData x == PV2.toData y
+
+instance Eq PV3.TxInfo where
+  x == y = PV3.toData x == PV3.toData y
+
+instance Eq PV3.ScriptContext where
+  x == y = PV3.toData x == PV3.toData y
+
+instance Eq PV4.TxInfo where
+  x == y = PV4.toData x == PV4.toData y
+
+instance Eq PV4.ScriptContext where
+  x == y = PV4.toData x == PV4.toData y
 
 instance PV3.ToData (PlutusScriptContext l) => EncCBOR (LegacyPlutusArgs l) where
   encCBOR = encCBOR . legacyPlutusArgsToData

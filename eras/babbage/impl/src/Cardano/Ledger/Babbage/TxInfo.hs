@@ -100,8 +100,9 @@ import qualified Data.Set as Set
 import qualified Data.Text as T
 import GHC.Generics
 import Lens.Micro
-import qualified PlutusLedgerApi.V1 as PV1
-import qualified PlutusLedgerApi.V2 as PV2
+import qualified PlutusLedgerApi.Data.V1 as PV1
+import qualified PlutusLedgerApi.Data.V2 as PV2
+import qualified PlutusTx.Data.List as List
 
 transReferenceScript ::
   forall era.
@@ -214,6 +215,7 @@ transRedeemerPointerV2V3 proxy lti@LedgerTxInfo {ltiTx} (ptr, (d, _)) =
 -- to a `PV2.Redeemer`
 transTxRedeemers ::
   ( EraPlutusTxInfo l era
+  , PV2.ToData (PlutusScriptPurpose l)
   , AlonzoEraTxBody era
   , EraTx era
   , AlonzoEraTxWits era
@@ -223,7 +225,7 @@ transTxRedeemers ::
   LedgerTxInfo level era ->
   Either (ContextError era) (PV2.Map (PlutusScriptPurpose l) PV2.Redeemer)
 transTxRedeemers proxy lti@LedgerTxInfo {ltiTx} =
-  PV2.unsafeFromList
+  PV2.unsafeFromSOPList
     <$> mapM
       (transRedeemerPointerV2V3 proxy lti)
       (Map.toList $ ltiTx ^. witsTxL . rdmrsTxWitsL . unRedeemersL)
@@ -380,15 +382,15 @@ instance EraPlutusTxInfo 'PlutusV1 BabbageEra where
       txCerts <- Alonzo.transTxBodyCerts proxy ltiProtVer txBody
       Right $
         PV1.TxInfo
-          { PV1.txInfoInputs = inputs
-          , PV1.txInfoOutputs = outputs
+          { PV1.txInfoInputs = List.fromSOP inputs
+          , PV1.txInfoOutputs = List.fromSOP outputs
           , PV1.txInfoFee = transCoinToValue (txBody ^. feeTxBodyL)
           , PV1.txInfoMint = Alonzo.transMintValue (txBody ^. mintTxBodyL)
           , PV1.txInfoDCert = txCerts
-          , PV1.txInfoWdrl = Alonzo.transTxBodyWithdrawals txBody
+          , PV1.txInfoWdrl = List.fromSOP $ Alonzo.transTxBodyWithdrawals txBody
           , PV1.txInfoValidRange = timeRange
           , PV1.txInfoSignatories = Alonzo.transTxBodyReqSignerHashes txBody
-          , PV1.txInfoData = Alonzo.transTxWitsDatums (tx ^. witsTxL)
+          , PV1.txInfoData = List.fromSOP $ Alonzo.transTxWitsDatums (tx ^. witsTxL)
           , PV1.txInfoId = Alonzo.transTxBodyId txBody
           }
 
@@ -417,17 +419,17 @@ instance EraPlutusTxInfo 'PlutusV2 BabbageEra where
       plutusRedeemers <- transTxRedeemers proxy lti
       Right
         PV2.TxInfo
-          { PV2.txInfoInputs = inputs
-          , PV2.txInfoOutputs = outputs
-          , PV2.txInfoReferenceInputs = refInputs
+          { PV2.txInfoInputs = List.fromSOP inputs
+          , PV2.txInfoOutputs = List.fromSOP outputs
+          , PV2.txInfoReferenceInputs = List.fromSOP refInputs
           , PV2.txInfoFee = transCoinToValue (txBody ^. feeTxBodyL)
           , PV2.txInfoMint = Alonzo.transMintValue (txBody ^. mintTxBodyL)
           , PV2.txInfoDCert = txCerts
-          , PV2.txInfoWdrl = PV2.unsafeFromList $ Alonzo.transTxBodyWithdrawals txBody
+          , PV2.txInfoWdrl = PV2.unsafeFromSOPList $ Alonzo.transTxBodyWithdrawals txBody
           , PV2.txInfoValidRange = timeRange
           , PV2.txInfoSignatories = Alonzo.transTxBodyReqSignerHashes txBody
           , PV2.txInfoRedeemers = plutusRedeemers
-          , PV2.txInfoData = PV2.unsafeFromList $ Alonzo.transTxWitsDatums (tx ^. witsTxL)
+          , PV2.txInfoData = PV2.unsafeFromSOPList $ Alonzo.transTxWitsDatums (tx ^. witsTxL)
           , PV2.txInfoId = Alonzo.transTxBodyId txBody
           }
 

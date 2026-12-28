@@ -18,13 +18,14 @@ import Cardano.Ledger.Plutus.ExUnits
 import Cardano.Ledger.Plutus.Language
 import Cardano.Ledger.Plutus.ToPlutusData
 import Cardano.Ledger.Plutus.TxInfo
-import qualified PlutusTx.AssocMap as AssocMap
+import qualified PlutusLedgerApi.Data.V1 as PV1
+import qualified PlutusTx.Data.AssocMap as AssocMap
 
-assocMapToList :: AssocMap.Map k v -> [(k, v)]
-assocMapToList = AssocMap.toList
+assocMapToList :: (PV1.UnsafeFromData k, PV1.UnsafeFromData v) => AssocMap.Map k v -> [(k, v)]
+assocMapToList = AssocMap.toSOPList
 
-assocMapKeys :: AssocMap.Map k v -> [k]
+assocMapKeys :: (PV1.UnsafeFromData k, PV1.UnsafeFromData v) => AssocMap.Map k v -> [k]
 assocMapKeys = map fst . assocMapToList
 
-assocMapElems :: AssocMap.Map k v -> [v]
+assocMapElems :: (PV1.UnsafeFromData k, PV1.UnsafeFromData v) => AssocMap.Map k v -> [v]
 assocMapElems = map snd . assocMapToList

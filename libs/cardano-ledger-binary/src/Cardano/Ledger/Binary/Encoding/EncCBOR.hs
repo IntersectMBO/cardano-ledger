@@ -110,10 +110,10 @@ import qualified Data.Vector.Unboxed as VU
 import Data.Void (Void, absurd)
 import Data.Word (Word16, Word32, Word64, Word8)
 import Numeric.Natural (Natural)
-import qualified PlutusLedgerApi.V1 as PV1
-import qualified PlutusLedgerApi.V2 as PV2
-import qualified PlutusLedgerApi.V3 as PV3
-import qualified PlutusLedgerApi.V4 as PV4
+import qualified PlutusLedgerApi.Data.V1 as PV1
+import qualified PlutusLedgerApi.Data.V2 as PV2
+import qualified PlutusLedgerApi.Data.V3 as PV3
+import qualified PlutusLedgerApi.Data.V4 as PV4
 import Prelude hiding (encodeFloat, (.))
 
 class EncCBOR a where

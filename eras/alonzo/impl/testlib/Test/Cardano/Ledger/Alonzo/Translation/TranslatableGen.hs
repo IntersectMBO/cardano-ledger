@@ -47,6 +47,7 @@ import Test.Cardano.Ledger.Alonzo.Translation.TranslationInstance (
   VersionedTxInfo (..),
  )
 import Test.Cardano.Ledger.Common
+import Test.Cardano.Ledger.Plutus (viaBuiltinData)
 
 class
   ( EraUTxO era
@@ -80,10 +81,10 @@ translationInstances size seed =
 toVersionedTxInfo :: SLanguage l -> PlutusTxInfo l -> VersionedTxInfo
 toVersionedTxInfo slang txInfo =
   case slang of
-    SPlutusV1 -> TxInfoPV1 txInfo
-    SPlutusV2 -> TxInfoPV2 txInfo
-    SPlutusV3 -> TxInfoPV3 txInfo
-    SPlutusV4 -> TxInfoPV4 txInfo
+    SPlutusV1 -> TxInfoPV1 (viaBuiltinData txInfo)
+    SPlutusV2 -> TxInfoPV2 (viaBuiltinData txInfo)
+    SPlutusV3 -> TxInfoPV3 (viaBuiltinData txInfo)
+    SPlutusV4 -> TxInfoPV4 (viaBuiltinData txInfo)
 
 genTranslationInstance ::
   forall era.
