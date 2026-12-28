@@ -3,8 +3,11 @@
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE FlexibleContexts #-}
+{-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 {-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE TupleSections #-}
@@ -44,7 +47,14 @@ module Cardano.Ledger.Shelley.API.Mempool (
 ) where
 
 import Cardano.Ledger.BaseTypes
-import Cardano.Ledger.Binary (DecCBOR, EncCBOR)
+import Cardano.Ledger.Binary (
+  Annotator,
+  DecCBOR (..),
+  EncCBOR (..),
+  ToCBOR (..),
+  decodeRecordNamed,
+  encodeListLen,
+ )
 import Cardano.Ledger.Core
 import Cardano.Ledger.MempoolTx.Internal (MempoolTx (UnsafeMkMempoolTx), unwrapMempoolTx)
 import Cardano.Ledger.Rules.ValidationMode (lblStatic)
@@ -89,6 +99,25 @@ deriving instance Show (Tx TopTx era) => Show (ValidatedTx era)
 instance NFData (Tx TopTx era) => NFData (ValidatedTx era)
 
 instance NoThunks (Tx TopTx era) => NoThunks (ValidatedTx era)
+
+instance (Era era, EncCBOR (Tx TopTx era)) => ToCBOR (ValidatedTx era) where
+  toCBOR = toEraCBOR @era
+
+instance (Era era, EncCBOR (Tx TopTx era)) => EncCBOR (ValidatedTx era) where
+  encCBOR vTx@(ValidatedTx _ _ _) =
+    let ValidatedTx {..} = vTx
+     in encodeListLen 3
+          <> encCBOR vtTx
+          <> encCBOR vtProtocolVersion
+          <> encCBOR vtSlotNo
+
+instance (Era era, DecCBOR (Annotator (Tx TopTx era))) => DecCBOR (Annotator (ValidatedTx era)) where
+  decCBOR =
+    decodeRecordNamed "ValidatedTx" (const 3) $ do
+      annTx <- decCBOR
+      pv <- decCBOR
+      slotNo <- decCBOR
+      pure $ ValidatedTx <$> annTx <*> pure pv <*> pure slotNo
 
 -- | Recover the mempool representation of a transaction validated by the ledger.
 getValidatedMempoolTx :: ValidatedTx era -> MempoolTx era
