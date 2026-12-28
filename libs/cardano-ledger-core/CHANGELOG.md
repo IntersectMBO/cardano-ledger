@@ -1,8 +1,15 @@
 # Version history for `cardano-ledger-core`
 
-## 1.25.1.1
+## 1.26.0.0
 
-*
+* Use the types from `PlutusLedgerApi.Data.V*` instead of `PlutusLedgerApi.V*` in `PlutusArgs` and
+  `Cardano.Ledger.Plutus.TxInfo`
+* Add `Eq` instances for `TxInfo` and `ScriptContext` of PlutusV2, PlutusV3 and PlutusV4
+* Change `assocMapToList`, `assocMapKeys` and `assocMapElems` to work on `PlutusTx.Data.AssocMap`
+
+### `testlib`
+
+* Add `viaBuiltinData`
 
 ## 1.25.1.0
 

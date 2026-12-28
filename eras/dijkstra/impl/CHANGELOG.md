@@ -1,8 +1,10 @@
 # Revision history for `cardano-ledger-dijkstra`
 
-## 0.7.0.1
+## 0.8.0.0
 
-*
+* Use the types from `PlutusLedgerApi.Data.V*` instead of `PlutusLedgerApi.V*` in
+  `Cardano.Ledger.Dijkstra.TxInfo`
+* Change `transTxBodyGuards` to return `PlutusTx.Data.List.List`
 
 ## 0.7.0.0
 

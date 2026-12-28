@@ -63,6 +63,7 @@ import qualified PlutusLedgerApi.V1 as PV1
 import Test.Cardano.Ledger.Alonzo.Era (mkTestLedgerTxInfo)
 import Test.Cardano.Ledger.Alonzo.ImpTest
 import Test.Cardano.Ledger.Imp.Common
+import Test.Cardano.Ledger.Plutus (viaBuiltinData)
 import Test.Cardano.Ledger.Plutus.Examples (
   alwaysFailsWithDatum,
   alwaysSucceedsWithDatum,
@@ -94,7 +95,7 @@ spec = describe "UTXOS" $ do
       case toPlutusTxInfoForPurpose SPlutusV1 lti (SpendingPurpose AsPurpose) of
         Left e -> assertFailure $ "No translation error was expected, but got: " <> show e
         Right txInfo ->
-          PV1.txInfoValidRange txInfo
+          PV1.txInfoValidRange (viaBuiltinData txInfo)
             `shouldBe` PV1.Interval
               (PV1.LowerBound PV1.NegInf True)
               ( PV1.UpperBound

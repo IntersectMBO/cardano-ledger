@@ -139,10 +139,12 @@ import qualified Data.Set.NonEmpty as NES
 import Data.Text (Text)
 import GHC.Generics (Generic)
 import Lens.Micro ((^.))
-import qualified PlutusLedgerApi.V1 as PV1
-import qualified PlutusLedgerApi.V2 as PV2
-import qualified PlutusLedgerApi.V3 as PV3
-import qualified PlutusLedgerApi.V4 as PV4
+import qualified PlutusLedgerApi.Data.V1 as PV1
+import qualified PlutusLedgerApi.Data.V2 as PV2
+import qualified PlutusLedgerApi.Data.V3 as PV3
+import qualified PlutusLedgerApi.Data.V4 as PV4
+import PlutusTx.Data.List (List)
+import qualified PlutusTx.Data.List as List
 
 data DijkstraContextError era
   = ConwayContextError (Conway.ConwayContextError era)
@@ -353,15 +355,15 @@ instance EraPlutusTxInfo 'PlutusV1 DijkstraEra where
       txCerts <- Alonzo.transTxBodyCerts proxy ltiProtVer txBody
       Right
         PV1.TxInfo
-          { PV1.txInfoInputs = inputs
-          , PV1.txInfoOutputs = outputs
+          { PV1.txInfoInputs = List.fromSOP inputs
+          , PV1.txInfoOutputs = List.fromSOP outputs
           , PV1.txInfoFee = transCoinToValue (txBody ^. feeTxBodyL)
           , PV1.txInfoMint = Alonzo.transMintValue (txBody ^. mintTxBodyL)
           , PV1.txInfoDCert = txCerts
-          , PV1.txInfoWdrl = Alonzo.transTxBodyWithdrawals txBody
+          , PV1.txInfoWdrl = List.fromSOP $ Alonzo.transTxBodyWithdrawals txBody
           , PV1.txInfoValidRange = timeRange
           , PV1.txInfoSignatories = Alonzo.transTxBodyReqSignerHashes txBody
-          , PV1.txInfoData = Alonzo.transTxWitsDatums (tx ^. witsTxL)
+          , PV1.txInfoData = List.fromSOP $ Alonzo.transTxWitsDatums (tx ^. witsTxL)
           , PV1.txInfoId = Alonzo.transTxBodyId txBody
           }
 
@@ -414,17 +416,17 @@ instance EraPlutusTxInfo 'PlutusV2 DijkstraEra where
       plutusRedeemers <- Babbage.transTxRedeemers proxy lti
       Right
         PV2.TxInfo
-          { PV2.txInfoInputs = inputs
-          , PV2.txInfoOutputs = outputs
-          , PV2.txInfoReferenceInputs = refInputs
+          { PV2.txInfoInputs = List.fromSOP inputs
+          , PV2.txInfoOutputs = List.fromSOP outputs
+          , PV2.txInfoReferenceInputs = List.fromSOP refInputs
           , PV2.txInfoFee = transCoinToValue (txBody ^. feeTxBodyL)
           , PV2.txInfoMint = Alonzo.transMintValue (txBody ^. mintTxBodyL)
           , PV2.txInfoDCert = txCerts
-          , PV2.txInfoWdrl = PV2.unsafeFromList $ Alonzo.transTxBodyWithdrawals txBody
+          , PV2.txInfoWdrl = PV2.unsafeFromSOPList $ Alonzo.transTxBodyWithdrawals txBody
           , PV2.txInfoValidRange = timeRange
           , PV2.txInfoSignatories = Alonzo.transTxBodyReqSignerHashes txBody
           , PV2.txInfoRedeemers = plutusRedeemers
-          , PV2.txInfoData = PV2.unsafeFromList $ Alonzo.transTxWitsDatums (tx ^. witsTxL)
+          , PV2.txInfoData = PV2.unsafeFromSOPList $ Alonzo.transTxWitsDatums (tx ^. witsTxL)
           , PV2.txInfoId = Alonzo.transTxBodyId txBody
           }
 
@@ -458,9 +460,9 @@ instance EraPlutusTxInfo 'PlutusV3 DijkstraEra where
       plutusRedeemers <- Babbage.transTxRedeemers proxy lti
       Right
         PV3.TxInfo
-          { PV3.txInfoInputs = inputsInfo
-          , PV3.txInfoOutputs = outputs
-          , PV3.txInfoReferenceInputs = refInputsInfo
+          { PV3.txInfoInputs = List.fromSOP inputsInfo
+          , PV3.txInfoOutputs = List.fromSOP outputs
+          , PV3.txInfoReferenceInputs = List.fromSOP refInputsInfo
           , PV3.txInfoFee = transCoinToLovelace (txBody ^. feeTxBodyL)
           , PV3.txInfoMint = Conway.transMintValue (txBody ^. mintTxBodyL)
           , PV3.txInfoTxCerts = txCerts
@@ -468,11 +470,11 @@ instance EraPlutusTxInfo 'PlutusV3 DijkstraEra where
           , PV3.txInfoValidRange = timeRange
           , PV3.txInfoSignatories = Alonzo.transTxBodyReqSignerHashes txBody
           , PV3.txInfoRedeemers = plutusRedeemers
-          , PV3.txInfoData = PV3.unsafeFromList $ Alonzo.transTxWitsDatums (tx ^. witsTxL)
+          , PV3.txInfoData = PV3.unsafeFromSOPList $ Alonzo.transTxWitsDatums (tx ^. witsTxL)
           , PV3.txInfoId = Conway.transTxBodyId txBody
           , PV3.txInfoVotes = Conway.transVotingProcedures (txBody ^. votingProceduresTxBodyL)
           , PV3.txInfoProposalProcedures =
-              map (Conway.transProposal proxy) $ toList (txBody ^. proposalProceduresTxBodyL)
+              List.fromSOP $ map (Conway.transProposal proxy) $ toList (txBody ^. proposalProceduresTxBodyL)
           , PV3.txInfoCurrentTreasuryAmount =
               strictMaybe Nothing (Just . transCoinToLovelace) $ txBody ^. currentTreasuryValueTxBodyL
           , PV3.txInfoTreasuryDonation =
@@ -606,18 +608,18 @@ instance EraPlutusTxInfo 'PlutusV4 DijkstraEra where
       plutusRedeemers <- Babbage.transTxRedeemers proxy lti
       Right
         PV4.TxInfo
-          { PV4.txInfoInputs = inputsInfo
-          , PV4.txInfoOutputs = outputs
-          , PV4.txInfoReferenceInputs = refInputsInfo
+          { PV4.txInfoInputs = List.fromSOP inputsInfo
+          , PV4.txInfoOutputs = List.fromSOP outputs
+          , PV4.txInfoReferenceInputs = List.fromSOP refInputsInfo
           , PV4.txInfoMint = Conway.transMintValue (txBody ^. mintTxBodyL)
           , PV4.txInfoTxCerts = txCerts
           , PV4.txInfoValidRange = timeRange
           , PV4.txInfoRedeemers = plutusRedeemers
-          , PV4.txInfoData = PV4.unsafeFromList $ Alonzo.transTxWitsDatums (ltiTx ^. witsTxL)
+          , PV4.txInfoData = PV4.unsafeFromSOPList $ Alonzo.transTxWitsDatums (ltiTx ^. witsTxL)
           , PV4.txInfoId = Conway.transTxBodyId txBody
           , PV4.txInfoVotes = transVotingProcedures (txBody ^. votingProceduresTxBodyL)
           , PV4.txInfoProposalProcedures =
-              map (transProposal proxy) $ toList (txBody ^. proposalProceduresTxBodyL)
+              List.fromSOP $ map (transProposal proxy) $ toList (txBody ^. proposalProceduresTxBodyL)
           , PV4.txInfoCurrentTreasuryAmount =
               strictMaybe Nothing (Just . transCoinToLovelace) $ txBody ^. currentTreasuryValueTxBodyL
           , PV4.txInfoTreasuryDonation = transCoinToLovelace $ txBody ^. treasuryDonationTxBodyL
@@ -772,8 +774,8 @@ transAccountBalanceIntervals (AccountBalanceIntervals balanceIntervals) =
   PV4.AccountBalanceIntervals $
     Conway.transMap transAccountAddressToAccountId transAccountBalanceInterval balanceIntervals
 
-transTxBodyGuards :: DijkstraEraTxBody era => TxBody l era -> [PV4.Credential]
-transTxBodyGuards txb = fmap transCred . F.toList $ txb ^. guardsTxBodyL
+transTxBodyGuards :: DijkstraEraTxBody era => TxBody l era -> List PV4.Credential
+transTxBodyGuards txb = List.fromSOP . fmap transCred . F.toList $ txb ^. guardsTxBodyL
 
 scriptPurposeToScriptInfo ::
   forall proxy (l :: Language) level era.
@@ -894,7 +896,7 @@ transGuardingTopTxInfo proxy txInfo guardingScriptHash lti@(LedgerTxInfo {ltiTx,
   let
     topTxInfoSimplified =
       PV4.TopTxInfoSimplified
-        { ttisIds = map PV4.txInfoId batchTxInfo
+        { ttisIds = List.fromSOP $ map PV4.txInfoId batchTxInfo
         , ttisInputs = foldMap PV4.txInfoInputs batchTxInfo
         , ttisReferenceInputs = foldMap PV4.txInfoReferenceInputs batchTxInfo
         , ttisOutputs = foldMap PV4.txInfoOutputs batchTxInfo
@@ -906,14 +908,14 @@ transGuardingTopTxInfo proxy txInfo guardingScriptHash lti@(LedgerTxInfo {ltiTx,
         , ttisValidRange = batchTimeRange
         , ttisGuards = foldMap PV4.txInfoGuards batchTxInfo
         , ttisRequiredTopLevelGuards =
-            transCred <$> Set.toList batchRequiredTopLevelGuards
+            List.fromSOP $ transCred <$> Set.toList batchRequiredTopLevelGuards
         , ttisRedeemerHashes =
             -- Plutus `ScriptHash` ordering is the same as the one in Ledger, so we can just extract
             -- already translated `ScriptHash`es
-            Set.toList $
+            List.fromSOP . Set.toList $
               Set.fromList $
                 foldMap (map scriptHashFromScriptPurpose . assocMapKeys . PV4.txInfoRedeemers) batchTxInfo
-        , ttisData = PV4.unsafeFromList $ Alonzo.transDatums batchDatums
+        , ttisData = PV4.unsafeFromSOPList $ Alonzo.transDatums batchDatums
         , ttisVotes = transVotingProcedures batchVotes
         , ttisProposalProcedures = foldMap PV4.txInfoProposalProcedures batchTxInfo
         , -- For all treasury amounts, if present, they are guaranteed by the ledger rules to
@@ -923,7 +925,7 @@ transGuardingTopTxInfo proxy txInfo guardingScriptHash lti@(LedgerTxInfo {ltiTx,
         }
   pure $
     PV4.TopTxInfo
-      { topTxInfoSubTransactions = subTransactions
+      { topTxInfoSubTransactions = List.fromSOP subTransactions
       , topTxInfoDatums = Conway.transMap Conway.transTxId transDatum batchGuardDatums
       , topTxInfoStartingAccountBalanceIntervals = startingAccountBalanceIntervals
       , topTxInfoSimplified = topTxInfoSimplified
@@ -1039,7 +1041,7 @@ transGovAction proxy = \case
   UpdateCommittee pGovActionId ccToRemove ccToAdd threshold ->
     PV4.UpdateCommittee
       (transPrevGovActionId pGovActionId)
-      (map (PV4.ColdCommitteeCredential . transCred) $ Set.toList ccToRemove)
+      (List.fromSOP $ map (PV4.ColdCommitteeCredential . transCred) $ Set.toList ccToRemove)
       (Conway.transMap (PV4.ColdCommitteeCredential . transCred) transEpochNo ccToAdd)
       (transBoundedRational threshold)
   NewConstitution pGovActionId constitution ->

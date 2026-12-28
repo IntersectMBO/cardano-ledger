@@ -1,8 +1,9 @@
 # Version history for `cardano-ledger-binary`
 
-## 1.10.3.1
+## 1.11.0.0
 
-*
+* Change the `EncCBOR` and `DecCBOR` instances for the Plutus script contexts to use the types from
+  `PlutusLedgerApi.Data.V*` instead of `PlutusLedgerApi.V*`
 
 ## 1.10.3.0
 

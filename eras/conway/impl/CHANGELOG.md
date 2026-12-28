@@ -1,8 +1,9 @@
 # Version history for `cardano-ledger-conway`
 
-## 1.25.0.3
+## 1.26.0.0
 
-*
+* Use the types from `PlutusLedgerApi.Data.V*` instead of `PlutusLedgerApi.V*` in
+  `Cardano.Ledger.Conway.TxInfo`
 
 ## 1.25.0.2
 

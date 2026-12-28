@@ -6,6 +6,7 @@
 {-# LANGUAGE MultiParamTypeClasses #-}
 {-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms #-}
 {-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE StandaloneDeriving #-}
@@ -148,10 +149,12 @@ import qualified Data.Set as Set
 import Data.Text (Text)
 import GHC.Generics hiding (to)
 import Lens.Micro ((^.))
-import qualified PlutusLedgerApi.V1 as PV1
-import qualified PlutusLedgerApi.V2 as PV2
-import qualified PlutusLedgerApi.V3 as PV3
-import qualified PlutusLedgerApi.V3.MintValue as PV3
+import qualified PlutusLedgerApi.Data.V1 as PV1
+import qualified PlutusLedgerApi.Data.V2 as PV2
+import qualified PlutusLedgerApi.Data.V3 as PV3
+import qualified PlutusLedgerApi.V3.Data.Contexts as PV3 (pattern GovernanceActionId)
+import qualified PlutusLedgerApi.V3.Data.MintValue as PV3
+import qualified PlutusTx.Data.List as List
 
 instance EraPlutusContext ConwayEra where
   type ContextError ConwayEra = ConwayContextError ConwayEra
@@ -439,15 +442,15 @@ instance EraPlutusTxInfo 'PlutusV1 ConwayEra where
       txCerts <- Alonzo.transTxBodyCerts proxy ltiProtVer txBody
       Right
         PV1.TxInfo
-          { PV1.txInfoInputs = inputs
-          , PV1.txInfoOutputs = outputs
+          { PV1.txInfoInputs = List.fromSOP inputs
+          , PV1.txInfoOutputs = List.fromSOP outputs
           , PV1.txInfoFee = transCoinToValue (txBody ^. feeTxBodyL)
           , PV1.txInfoMint = Alonzo.transMintValue (txBody ^. mintTxBodyL)
           , PV1.txInfoDCert = txCerts
-          , PV1.txInfoWdrl = Alonzo.transTxBodyWithdrawals txBody
+          , PV1.txInfoWdrl = List.fromSOP $ Alonzo.transTxBodyWithdrawals txBody
           , PV1.txInfoValidRange = timeRange
           , PV1.txInfoSignatories = Alonzo.transTxBodyReqSignerHashes txBody
-          , PV1.txInfoData = Alonzo.transTxWitsDatums (tx ^. witsTxL)
+          , PV1.txInfoData = List.fromSOP $ Alonzo.transTxWitsDatums (tx ^. witsTxL)
           , PV1.txInfoId = Alonzo.transTxBodyId txBody
           }
 
@@ -477,17 +480,17 @@ instance EraPlutusTxInfo 'PlutusV2 ConwayEra where
       plutusRedeemers <- Babbage.transTxRedeemers proxy lti
       Right
         PV2.TxInfo
-          { PV2.txInfoInputs = inputs
-          , PV2.txInfoOutputs = outputs
-          , PV2.txInfoReferenceInputs = refInputs
+          { PV2.txInfoInputs = List.fromSOP inputs
+          , PV2.txInfoOutputs = List.fromSOP outputs
+          , PV2.txInfoReferenceInputs = List.fromSOP refInputs
           , PV2.txInfoFee = transCoinToValue (txBody ^. feeTxBodyL)
           , PV2.txInfoMint = Alonzo.transMintValue (txBody ^. mintTxBodyL)
           , PV2.txInfoDCert = txCerts
-          , PV2.txInfoWdrl = PV2.unsafeFromList $ Alonzo.transTxBodyWithdrawals txBody
+          , PV2.txInfoWdrl = PV2.unsafeFromSOPList $ Alonzo.transTxBodyWithdrawals txBody
           , PV2.txInfoValidRange = timeRange
           , PV2.txInfoSignatories = Alonzo.transTxBodyReqSignerHashes txBody
           , PV2.txInfoRedeemers = plutusRedeemers
-          , PV2.txInfoData = PV2.unsafeFromList $ Alonzo.transTxWitsDatums (tx ^. witsTxL)
+          , PV2.txInfoData = PV2.unsafeFromSOPList $ Alonzo.transTxWitsDatums (tx ^. witsTxL)
           , PV2.txInfoId = Alonzo.transTxBodyId txBody
           }
 
@@ -520,9 +523,9 @@ instance EraPlutusTxInfo 'PlutusV3 ConwayEra where
       plutusRedeemers <- Babbage.transTxRedeemers proxy lti
       Right
         PV3.TxInfo
-          { PV3.txInfoInputs = inputsInfo
-          , PV3.txInfoOutputs = outputs
-          , PV3.txInfoReferenceInputs = refInputsInfo
+          { PV3.txInfoInputs = List.fromSOP inputsInfo
+          , PV3.txInfoOutputs = List.fromSOP outputs
+          , PV3.txInfoReferenceInputs = List.fromSOP refInputsInfo
           , PV3.txInfoFee = transCoinToLovelace (txBody ^. feeTxBodyL)
           , PV3.txInfoMint = transMintValue (txBody ^. mintTxBodyL)
           , PV3.txInfoTxCerts = txCerts
@@ -530,11 +533,11 @@ instance EraPlutusTxInfo 'PlutusV3 ConwayEra where
           , PV3.txInfoValidRange = timeRange
           , PV3.txInfoSignatories = Alonzo.transTxBodyReqSignerHashes txBody
           , PV3.txInfoRedeemers = plutusRedeemers
-          , PV3.txInfoData = PV3.unsafeFromList $ Alonzo.transTxWitsDatums (tx ^. witsTxL)
+          , PV3.txInfoData = PV3.unsafeFromSOPList $ Alonzo.transTxWitsDatums (tx ^. witsTxL)
           , PV3.txInfoId = transTxBodyId txBody
           , PV3.txInfoVotes = transVotingProcedures (txBody ^. votingProceduresTxBodyL)
           , PV3.txInfoProposalProcedures =
-              map (transProposal proxy) $ toList (txBody ^. proposalProceduresTxBodyL)
+              List.fromSOP $ map (transProposal proxy) $ toList (txBody ^. proposalProceduresTxBodyL)
           , PV3.txInfoCurrentTreasuryAmount =
               strictMaybe Nothing (Just . transCoinToLovelace) $ txBody ^. currentTreasuryValueTxBodyL
           , PV3.txInfoTreasuryDonation =
@@ -691,7 +694,7 @@ transGovAction proxy = \case
   UpdateCommittee pGovActionId ccToRemove ccToAdd threshold ->
     PV3.UpdateCommittee
       (transPrevGovActionId pGovActionId)
-      (map (PV3.ColdCommitteeCredential . transCred) $ Set.toList ccToRemove)
+      (List.fromSOP $ map (PV3.ColdCommitteeCredential . transCred) $ Set.toList ccToRemove)
       (transMap (PV3.ColdCommitteeCredential . transCred) transEpochNo ccToAdd)
       (transBoundedRational threshold)
   NewConstitution pGovActionId constitution ->
@@ -709,9 +712,9 @@ transGovAction proxy = \case
       SJust (GovPurposeId gaId) -> Just (transGovActionId gaId)
       SNothing -> Nothing
 
-transMap :: (t1 -> k) -> (t2 -> v) -> Map.Map t1 t2 -> PV3.Map k v
+transMap :: (PV3.ToData k, PV3.ToData v) => (t1 -> k) -> (t2 -> v) -> Map.Map t1 t2 -> PV3.Map k v
 transMap transKey transValue =
-  PV3.unsafeFromList . map (\(k, v) -> (transKey k, transValue v)) . Map.toList
+  PV3.unsafeFromSOPList . map (\(k, v) -> (transKey k, transValue v)) . Map.toList
 
 transVotingProcedures ::
   VotingProcedures era -> PV3.Map PV3.Voter (PV3.Map PV3.GovernanceActionId PV3.Vote)
