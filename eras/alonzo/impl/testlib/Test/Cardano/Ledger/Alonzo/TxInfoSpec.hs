@@ -11,8 +11,16 @@ module Test.Cardano.Ledger.Alonzo.TxInfoSpec (
   testSystemStart,
 ) where
 
-import Cardano.Ledger.Alonzo.Plutus.TxInfo (AlonzoContextError (..), transValidityInterval)
+import Cardano.Ledger.Alonzo.Plutus.TxInfo (
+  AlonzoContextError (..),
+  transMintValue,
+  transMultiAsset,
+  transValidityInterval,
+  transValue,
+ )
 import Cardano.Ledger.BaseTypes
+import Cardano.Ledger.Mary.Value (MaryValue (..))
+import Cardano.Ledger.Plutus (transCoinToValue)
 import Cardano.Ledger.Slot (EpochInfo)
 import Cardano.Slotting.EpochInfo (EpochInfo (..), fixedEpochInfo)
 import Cardano.Slotting.Time (SystemStart (..), mkSlotLength)
@@ -20,6 +28,7 @@ import Data.Either (isRight)
 import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
+import qualified PlutusLedgerApi.Data.V1 as PV1
 import Test.Cardano.Ledger.Alonzo.ImpTest
 import Test.Cardano.Ledger.Common
 import Test.Cardano.Ledger.Core.Arbitrary (genOrderedPair)
@@ -48,6 +57,14 @@ txInfoSpec = describe "Alonzo TxInfoSpec" $ do
             testSystemStart
             validityInterval
             `shouldBeLeft` inject (TimeTranslationPastHorizon @era "out of valid range")
+    -- The order of the entries and the zero amounts are visible to scripts, but not to the `Eq`
+    -- instance of `PV1.Value`, so we have to compare the encoding.
+    prop "transValue is the same as adding up its parts" $ \(MaryValue coin multiAsset) ->
+      PV1.toData (transValue (MaryValue coin multiAsset))
+        `shouldBe` PV1.toData (transCoinToValue coin <> transMultiAsset multiAsset)
+    prop "transMintValue has a zero ADA entry" $ \multiAsset ->
+      PV1.toData (transMintValue multiAsset)
+        `shouldBe` PV1.toData (transCoinToValue mempty <> transMultiAsset multiAsset)
 
 validBetweenEpochInfo :: SlotNo -> SlotNo -> EpochInfo (Either Text)
 validBetweenEpochInfo start end =

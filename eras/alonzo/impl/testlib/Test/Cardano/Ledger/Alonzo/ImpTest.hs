@@ -136,7 +136,7 @@ import Lens.Micro.Mtl (use, (%=))
 import qualified PlutusCore.MkPlc as PLC (mkConstant)
 import qualified PlutusCore.Version as PLC (plcVersion100)
 import qualified PlutusLedgerApi.Common as P
-import qualified PlutusLedgerApi.V1 as PV1
+import qualified PlutusLedgerApi.Data.V1 as PV1
 import Test.Cardano.Ledger.Alonzo.Era
 import Test.Cardano.Ledger.Alonzo.TreeDiff ()
 import Test.Cardano.Ledger.Core.Arbitrary ()

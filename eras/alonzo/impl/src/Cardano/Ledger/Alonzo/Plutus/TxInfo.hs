@@ -1,4 +1,3 @@
-{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE FlexibleContexts #-}
@@ -98,8 +97,10 @@ import Data.Text (Text)
 import qualified Data.Text as T (pack)
 import GHC.Generics (Generic)
 import Lens.Micro ((^.))
-import qualified PlutusLedgerApi.V1 as PV1
-import qualified PlutusLedgerApi.V2 as PV2
+import qualified PlutusLedgerApi.Data.V1 as PV1
+import qualified PlutusLedgerApi.Data.V2 as PV2
+import PlutusTx.Data.List (List)
+import qualified PlutusTx.Data.List as List
 
 mkPlutusWithContext ::
   forall era level.
@@ -151,15 +152,15 @@ instance EraPlutusTxInfo 'PlutusV1 AlonzoEra where
         PV1.TxInfo
           { -- A mistake was made in Alonzo of filtering out Byron addresses, so we need to
             -- preserve this behavior by only retaining the Just case:
-            PV1.txInfoInputs = catMaybes txInsMaybes
-          , PV1.txInfoOutputs = mapMaybe transTxOut $ F.toList (txBody ^. outputsTxBodyL)
+            PV1.txInfoInputs = List.fromSOP $ catMaybes txInsMaybes
+          , PV1.txInfoOutputs = List.fromSOP $ mapMaybe transTxOut $ F.toList (txBody ^. outputsTxBodyL)
           , PV1.txInfoFee = transCoinToValue (txBody ^. feeTxBodyL)
           , PV1.txInfoMint = transMintValue (txBody ^. mintTxBodyL)
           , PV1.txInfoDCert = txCerts
-          , PV1.txInfoWdrl = transTxBodyWithdrawals txBody
+          , PV1.txInfoWdrl = List.fromSOP $ transTxBodyWithdrawals txBody
           , PV1.txInfoValidRange = timeRange
           , PV1.txInfoSignatories = transTxBodyReqSignerHashes txBody
-          , PV1.txInfoData = transTxWitsDatums (tx ^. witsTxL)
+          , PV1.txInfoData = List.fromSOP $ transTxWitsDatums (tx ^. witsTxL)
           , PV1.txInfoId = transTxBodyId txBody
           }
 
@@ -364,13 +365,13 @@ transTxBodyId txBody = PV1.TxId (transSafeHash (hashAnnotated @_ @EraIndependent
 
 -- | Translate all `TxCert`s from within a `TxBody`
 transTxBodyCerts ::
-  (EraPlutusTxInfo l era, EraTxBody era) =>
+  (EraPlutusTxInfo l era, EraTxBody era, PV1.ToData (PlutusTxCert l)) =>
   proxy l ->
   ProtVer ->
   TxBody t era ->
-  Either (ContextError era) [PlutusTxCert l]
+  Either (ContextError era) (List (PlutusTxCert l))
 transTxBodyCerts proxy pv txBody =
-  mapM (toPlutusTxCert proxy pv) $ F.toList (txBody ^. certsTxBodyL)
+  List.fromSOP <$> mapM (toPlutusTxCert proxy pv) (F.toList (txBody ^. certsTxBodyL))
 
 transWithdrawals :: Withdrawals -> Map.Map PV1.StakingCredential Integer
 transWithdrawals (Withdrawals mp) = Map.foldlWithKey' accum Map.empty mp
@@ -384,8 +385,9 @@ transTxBodyWithdrawals txBody = Map.toList (transWithdrawals (txBody ^. withdraw
 
 -- | Translate all required signers produced by `reqSignerHashesTxBodyL`s from within a
 -- `TxBody`
-transTxBodyReqSignerHashes :: AlonzoEraTxBody era => TxBody t era -> [PV1.PubKeyHash]
-transTxBodyReqSignerHashes txBody = transKeyHash <$> Set.toList (txBody ^. reqSignerHashesTxBodyG)
+transTxBodyReqSignerHashes :: AlonzoEraTxBody era => TxBody t era -> List PV1.PubKeyHash
+transTxBodyReqSignerHashes txBody =
+  List.fromSOP $ transKeyHash <$> Set.toList (txBody ^. reqSignerHashesTxBodyG)
 
 -- | Translate all `TxDats`s from within `TxWits`
 transTxWitsDatums :: AlonzoEraTxWits era => TxWits era -> [(PV1.DatumHash, PV1.Datum)]
@@ -404,13 +406,18 @@ transAssetName :: AssetName -> PV1.TokenName
 transAssetName = PV1.TokenName . PV1.toBuiltin . assetNameToByteString
 
 transMultiAsset :: MultiAsset -> PV1.Value
-transMultiAsset (MultiAsset m) = PV1.Value (toAssocMap transPolicyID (toAssocMap transAssetName id) m)
+transMultiAsset = PV1.Value . PV2.unsafeFromSOPList . transPolicies
+
+-- | Translate the assets of every policy, in the ascending order of policy ids.
+transPolicies :: MultiAsset -> [(PV1.CurrencySymbol, PV2.Map PV1.TokenName Integer)]
+transPolicies (MultiAsset policies) =
+  [ (transPolicyID policyId, transAssets assets)
+  | (policyId, assets) <- Map.toList policies
+  ]
   where
-    toAssocMap :: (k -> pk) -> (v -> pv) -> Map.Map k v -> PV2.Map pk pv
-    toAssocMap transKey transVal =
-      PV2.unsafeFromList . Map.foldrWithKey' accWithKey []
-      where
-        accWithKey key value !acc = (transKey key, transVal value) : acc
+    transAssets assets =
+      PV2.unsafeFromSOPList
+        [(transAssetName assetName, amount) | (assetName, amount) <- Map.toList assets]
 
 -- | Hysterical raisins:
 --
@@ -419,10 +426,13 @@ transMultiAsset (MultiAsset m) = PV1.Value (toAssocMap transPolicyID (toAssocMap
 -- makes no sense). However, if we don't preserve previous translation, scripts that
 -- previously succeeded will fail.
 transMintValue :: MultiAsset -> PV1.Value
-transMintValue m = transCoinToValue zero <> transMultiAsset m
+transMintValue = transValue . MaryValue zero
 
+-- | The ADA entry always comes first and is present even when it is zero.
 transValue :: MaryValue -> PV1.Value
-transValue (MaryValue c m) = transCoinToValue c <> transMultiAsset m
+transValue (MaryValue (Coin c) multiAsset) =
+  PV1.Value . PV2.unsafeFromSOPList $
+    (PV1.adaSymbol, PV2.unsafeFromSOPList [(PV1.adaToken, c)]) : transPolicies multiAsset
 
 -- =============================================
 -- translate fields like TxCert, Withdrawals, and similar

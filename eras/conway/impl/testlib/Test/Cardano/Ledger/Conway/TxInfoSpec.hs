@@ -33,11 +33,12 @@ import Test.Cardano.Ledger.Alonzo.TxInfoSpec (
 import Test.Cardano.Ledger.Common
 import Test.Cardano.Ledger.Conway.Genesis ()
 import Test.Cardano.Ledger.Core.Arbitrary (genOrderedPair)
+import Test.Cardano.Ledger.Plutus (viaBuiltinData)
 
 spec :: Spec
 spec = do
   describe "TxInfo" $ do
-    let trans pv cert = either (error . show) id (toPlutusTxCert @'PlutusV3 @ConwayEra Proxy pv cert)
+    let trans pv cert = either (error . show) viaBuiltinData (toPlutusTxCert @'PlutusV3 @ConwayEra Proxy pv cert)
         transV9 = trans (ProtVer (natVersion @9) 0)
         transV10 = trans (ProtVer (natVersion @10) 0)
 
@@ -65,7 +66,9 @@ spec = do
         -- by returning open upper bound of the validaty interval.
         it "validity interval's upper bound is open when protocol >= 9" $ do
           let interval = ValidityInterval SNothing (SJust (SlotNo 40))
-          Conway.transValidityInterval (Proxy @ConwayEra) testEpochInfo testSystemStart interval
+          fmap
+            viaBuiltinData
+            (Conway.transValidityInterval (Proxy @ConwayEra) testEpochInfo testSystemStart interval)
             `shouldBeRight` PV1.Interval
               (PV1.LowerBound PV1.NegInf True)
               (PV1.UpperBound (PV1.Finite (PV1.POSIXTime 40000)) False)

@@ -95,10 +95,10 @@ import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import GHC.Generics
 import GHC.Stack
-import qualified PlutusLedgerApi.V1 as PV1
-import qualified PlutusLedgerApi.V2 as PV2
-import qualified PlutusLedgerApi.V3 as PV3
-import qualified PlutusLedgerApi.V4 as PV4
+import qualified PlutusLedgerApi.Data.V1 as PV1
+import qualified PlutusLedgerApi.Data.V2 as PV2
+import qualified PlutusLedgerApi.Data.V3 as PV3
+import qualified PlutusLedgerApi.Data.V4 as PV4
 
 -- | Information needed for TxInfo construction that is level specific.
 data LedgerLevelTxInfo level era where

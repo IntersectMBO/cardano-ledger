@@ -1,8 +1,9 @@
 # Version history for `cardano-ledger-babbage`
 
-## 1.17.0.1
+## 1.18.0.0
 
-*
+* Use the types from `PlutusLedgerApi.Data.V*` instead of `PlutusLedgerApi.V*` in
+  `Cardano.Ledger.Babbage.TxInfo`
 
 ## 1.17.0.0
 

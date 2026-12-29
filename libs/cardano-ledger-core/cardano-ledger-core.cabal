@@ -1,6 +1,6 @@
 cabal-version: 3.0
 name: cardano-ledger-core
-version: 1.25.1.0
+version: 1.26.0.0
 license: Apache-2.0
 maintainer: operations@iohk.io
 author: IOHK
@@ -126,7 +126,7 @@ library
     cardano-crypto-leios ^>=0.4,
     cardano-crypto-wrapper,
     cardano-data >=1.4,
-    cardano-ledger-binary ^>=1.10.2,
+    cardano-ledger-binary ^>=1.11,
     cardano-ledger-byron,
     cardano-ledger-core:internal,
     cardano-slotting,

@@ -1,6 +1,6 @@
 cabal-version: 3.0
 name: cardano-ledger-alonzo
-version: 1.19.1.1
+version: 1.20.0.0
 license: Apache-2.0
 maintainer: operations@iohk.io
 author: IOHK
@@ -97,8 +97,8 @@ library
     cardano-crypto-class,
     cardano-data ^>=1.4,
     cardano-ledger-allegra ^>=1.11,
-    cardano-ledger-binary ^>=1.10,
-    cardano-ledger-core:{cardano-ledger-core, internal} ^>=1.25.1,
+    cardano-ledger-binary ^>=1.11,
+    cardano-ledger-core:{cardano-ledger-core, internal} ^>=1.26,
     cardano-ledger-mary ^>=1.13,
     cardano-ledger-shelley ^>=1.22,
     cardano-slotting,
@@ -110,6 +110,7 @@ library
     microlens,
     nothunks,
     plutus-ledger-api >=1.67,
+    plutus-tx,
     small-steps >=1.2,
     text,
     transformers,

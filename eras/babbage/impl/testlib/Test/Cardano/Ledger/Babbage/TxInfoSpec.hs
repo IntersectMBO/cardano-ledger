@@ -62,6 +62,7 @@ import Test.Cardano.Ledger.Babbage.ImpTest (BabbageEraImp)
 import Test.Cardano.Ledger.Binary.Random (mkDummyHash)
 import Test.Cardano.Ledger.Common
 import Test.Cardano.Ledger.Core.KeyPair (KeyPair (..), mkCredential, mkKeyPair)
+import Test.Cardano.Ledger.Plutus (viaBuiltinData)
 import Test.Cardano.Ledger.Shelley.Examples (exampleByronAddress)
 
 shelleyAddr :: Addr
@@ -164,7 +165,7 @@ hasReferenceInput :: SLanguage l -> PlutusTxInfo l -> Expectation
 hasReferenceInput slang txInfo =
   case slang of
     -- This test would fail in PlutusV3 onwards because of ReferenceInputsNotDisjointFromInputs
-    SPlutusV2 -> PV2.txInfoReferenceInputs txInfo `shouldNotBe` mempty
+    SPlutusV2 -> PV2.txInfoReferenceInputs (viaBuiltinData txInfo) `shouldNotBe` mempty
     _ -> expectationFailure $ show slang <> " is not supported for this test"
 
 expectOneInput ::
@@ -177,19 +178,19 @@ expectOneInput ::
 expectOneInput slang i txInfo =
   case slang of
     SPlutusV1 -> expectationFailure "PlutusV1 not supported"
-    SPlutusV2 -> PV2.txInfoInputs txInfo `shouldBe` [i]
-    SPlutusV3 -> PV3.txInfoInputs txInfo `shouldBe` [i]
-    SPlutusV4 -> PV4.txInfoInputs txInfo `shouldBe` [i]
+    SPlutusV2 -> PV2.txInfoInputs (viaBuiltinData txInfo) `shouldBe` [viaBuiltinData i]
+    SPlutusV3 -> PV3.txInfoInputs (viaBuiltinData txInfo) `shouldBe` [viaBuiltinData i]
+    SPlutusV4 -> PV4.txInfoInputs (viaBuiltinData txInfo) `shouldBe` [viaBuiltinData i]
 
 expectOneOutput :: PV2.TxOut -> SLanguage l -> PlutusTxInfo l -> Expectation
 expectOneOutput o slang txInfo =
   case slang of
-    SPlutusV2 -> PV2.txInfoOutputs txInfo `shouldBe` [o]
-    SPlutusV3 -> PV3.txInfoOutputs txInfo `shouldBe` [o]
+    SPlutusV2 -> PV2.txInfoOutputs (viaBuiltinData txInfo) `shouldBe` [o]
+    SPlutusV3 -> PV3.txInfoOutputs (viaBuiltinData txInfo) `shouldBe` [o]
     -- PlutusV4 has its own TxOut type. The addresses used in these tests have no staking
     -- credential, so the expected output only differs in its Address constructor.
     SPlutusV4 ->
-      PV4.txInfoOutputs txInfo
+      PV4.txInfoOutputs (viaBuiltinData txInfo)
         `shouldBe` [ PV4.TxOut
                        { PV4.txOutAddress = PV4.Address (PV2.addressCredential (PV2.txOutAddress o)) Nothing
                        , PV4.txOutValue = PV2.txOutValue o
@@ -256,7 +257,7 @@ translatedOutputEx1 ::
   ) =>
   PV2.TxOut
 translatedOutputEx1 =
-  errorTranslate @era "translatedOutputEx1" $
+  viaBuiltinData . errorTranslate @era "translatedOutputEx1" $
     transTxOutV2 @era (TxOutFromOutput minBound) inlineDatumOutput
 
 translatedOutputEx2 ::
@@ -268,7 +269,7 @@ translatedOutputEx2 ::
   ) =>
   PV2.TxOut
 translatedOutputEx2 =
-  errorTranslate @era "translatedOutputEx2" $
+  viaBuiltinData . errorTranslate @era "translatedOutputEx2" $
     transTxOutV2 @era (TxOutFromOutput minBound) refScriptOutput
 
 txInfoSpec :: forall era l. (BabbageEraImp era, EraPlutusTxInfo l era) => SLanguage l -> Spec

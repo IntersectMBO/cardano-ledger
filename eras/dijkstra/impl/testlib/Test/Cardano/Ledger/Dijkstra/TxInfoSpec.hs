@@ -54,10 +54,8 @@ import Cardano.Ledger.Conway.Governance (
 import Cardano.Ledger.Conway.TxInfo (
   ConwayContextError (ReferenceInputsNotDisjointFromInputs),
   ConwayEraPlutusTxInfo,
-  transMintValue,
-  transTxBodyId,
-  transTxId,
  )
+import qualified Cardano.Ledger.Conway.TxInfo as Conway
 import Cardano.Ledger.Credential (Credential (..), StakeReference (..))
 import Cardano.Ledger.Dijkstra (DijkstraEra)
 import Cardano.Ledger.Dijkstra.Core
@@ -74,14 +72,7 @@ import Cardano.Ledger.Dijkstra.State (
  )
 import Cardano.Ledger.Dijkstra.TxInfo (
   DijkstraContextError (..),
-  transDirectDeposits,
   transGuardingTopTxInfo,
-  transProposal,
-  transTxInInfoV4,
-  transTxOutV4,
-  transValidityInterval,
-  transVotingProcedures,
-  transWithdrawals,
  )
 import qualified Cardano.Ledger.Dijkstra.TxInfo as Dijkstra
 import Cardano.Ledger.Mary.Value (
@@ -101,14 +92,12 @@ import Cardano.Ledger.Plutus (
   hashData,
   hashPlutusScript,
   plutusLanguage,
-  transCoinToLovelace,
-  transCoinToValue,
-  transCred,
   transDatum,
   transSafeHash,
   transScriptHash,
   transTxIx,
  )
+import qualified Cardano.Ledger.Plutus as Ledger
 import Cardano.Ledger.Plutus.Data (Datum (..), dataToBinaryData, getPlutusData)
 import Cardano.Ledger.TxIn (TxId (..), TxIn (..))
 import qualified Cardano.Ledger.Val as Val
@@ -155,6 +144,7 @@ import Test.Cardano.Ledger.Dijkstra.ImpTest (
   genGoodValidityInterval,
  )
 import Test.Cardano.Ledger.Dijkstra.Translation.TranslatableGen (genTranslatableTxWithNestedTxs)
+import Test.Cardano.Ledger.Plutus (viaBuiltinData)
 import qualified Test.Cardano.Ledger.Plutus.Examples as Plutus
 
 spec :: forall era. (DijkstraEraImp era, ConwayEraPlutusTxInfo PlutusV4 era) => Spec
@@ -172,7 +162,9 @@ spec = describe "TxInfo" $ do
       topLti utxo tx = mkLocalLedgerTxInfo utxo tx $ LedgerTopTxInfo mempty
       -- Translate with PlutusV4, then check the TxInfo, or fail on a translation error
       transTxInfoWith f lti = f $ unPlutusTxInfoResult (toPlutusTxInfo SPlutusV4 lti)
-      transTxInfo = transTxInfoWith expectRight
+      -- The result in the types of "PlutusLedgerApi.V4", which the expected values below have
+      transTxInfo :: LedgerTxInfo l era -> IO PV4.TxInfo
+      transTxInfo = transTxInfoWith (fmap viaBuiltinData . expectRight)
       transTxInfoFailsWith lti err = transTxInfoWith (`shouldBeLeft` err) lti
       genValidStakeRef = oneof [StakeRefBase <$> arbitrary, pure StakeRefNull]
       expectedTransAddr cred stakeRef =
@@ -841,11 +833,11 @@ spec = describe "TxInfo" $ do
           expectScriptContext lti purpose expectedScriptInfo = do
             redeemer <- arbitrary
             pure $ do
-              txInfo <- transTxInfo lti
+              txInfo <- transTxInfoWith expectRight lti
               toPlutusArgs SPlutusV4 lti txInfo purpose redeemer
-                `shouldBeRight` PlutusV4Args
+                `shouldBeRight` (PlutusV4Args . viaBuiltinData)
                   PV4.ScriptContext
-                    { PV4.scriptContextTxInfo = txInfo
+                    { PV4.scriptContextTxInfo = viaBuiltinData txInfo
                     , PV4.scriptContextRedeemer = expectedRedeemer redeemer
                     , PV4.scriptContextScriptInfo = expectedScriptInfo
                     , PV4.scriptContextScriptHash = transScriptHash testScriptHash
@@ -1030,7 +1022,9 @@ spec = describe "TxInfo" $ do
 transVITimeUpperBoundIsOpen :: Expectation
 transVITimeUpperBoundIsOpen = do
   let interval = ValidityInterval SNothing (SJust (SlotNo 40))
-  Dijkstra.transValidityInterval (Proxy @DijkstraEra) testEpochInfo testSystemStart interval
+  fmap
+    viaBuiltinData
+    (Dijkstra.transValidityInterval (Proxy @DijkstraEra) testEpochInfo testSystemStart interval)
     `shouldBeRight` PV4.POSIXTimeRange Nothing (Just $ PV4.POSIXTime 40000)
 
 -- | Compare the 'PV4.TopTxInfo' built by 'transGuardingTopTxInfo' against a
@@ -1080,7 +1074,9 @@ propTopTxInfoMatchesReference =
                 ]
             ledgerTxInfo = mkLedgerTxInfo topTx (LedgerTopTxInfo subTxInfoResults)
         txInfo <- expectRight $ unPlutusTxInfoResult (toPlutusTxInfo SPlutusV4 ledgerTxInfo)
-        topTxInfo <- expectRight $ transGuardingTopTxInfo SPlutusV4 txInfo guardingScriptHash ledgerTxInfo
+        topTxInfo <-
+          fmap viaBuiltinData . expectRight $
+            transGuardingTopTxInfo SPlutusV4 txInfo guardingScriptHash ledgerTxInfo
         expectedTopTxInfoSimplified <- expectRight $ mkReferenceTopTxInfoSimplified ledgerTxInfo
         PV4.topTxInfoSimplified topTxInfo `shouldMatchTopTxInfoSimplified` expectedTopTxInfoSimplified
         -- The sub-transactions are translated directly rather than looked up by 'TxId' in
@@ -1088,7 +1084,10 @@ propTopTxInfoMatchesReference =
         expectedSubTxInfos <-
           expectRight $
             traverse
-              (\(txIx, subTx) -> unPlutusTxInfoResult (toPlutusTxInfo SPlutusV4 (mkSubLedgerTxInfo txIx subTx)))
+              ( \(txIx, subTx) ->
+                  viaBuiltinData
+                    <$> unPlutusTxInfoResult (toPlutusTxInfo SPlutusV4 (mkSubLedgerTxInfo txIx subTx))
+              )
               subTxsWithIx
         PV4.topTxInfoSubTransactions topTxInfo `shouldBe` expectedSubTxInfos
         shouldHaveUniqueAssocMapKeys (PV4.topTxInfoDatums topTxInfo)
@@ -1490,14 +1489,16 @@ propTopTxInfoMatchesReference =
         foldMapBatchM
           topTx
           ( \tx ->
-              mapM (toPlutusTxCert proxyLang (ltiProtVer ledgerTxInfo)) (toList (tx ^. bodyTxL . certsTxBodyL))
+              mapM
+                (fmap viaBuiltinData . toPlutusTxCert proxyLang (ltiProtVer ledgerTxInfo))
+                (toList (tx ^. bodyTxL . certsTxBodyL))
           )
       validRangePerTx <-
         foldMapBatchM
           topTx
           ( \tx ->
-              (: [])
-                <$> transValidityInterval
+              (: []) . viaBuiltinData
+                <$> Dijkstra.transValidityInterval
                   proxyEra
                   (ltiEpochInfo ledgerTxInfo)
                   (ltiSystemStart ledgerTxInfo)
@@ -1707,3 +1708,60 @@ isUpperBoundBelow :: StrictMaybe SlotNo -> StrictMaybe SlotNo -> Bool
 isUpperBoundBelow (SJust slot) (SJust slot') = slot < slot'
 isUpperBoundBelow (SJust _) SNothing = True
 isUpperBoundBelow SNothing _ = False
+
+-- The translations of the ledger, with their results in the types of "PlutusLedgerApi.V4"
+
+transCred :: Credential kr -> PV4.Credential
+transCred = viaBuiltinData . Ledger.transCred
+
+transCoinToLovelace :: Coin -> PV4.Lovelace
+transCoinToLovelace = viaBuiltinData . Ledger.transCoinToLovelace
+
+transCoinToValue :: Coin -> PV4.Value
+transCoinToValue = viaBuiltinData . Ledger.transCoinToValue
+
+transMintValue :: MultiAsset -> MintValue.MintValue
+transMintValue = viaBuiltinData . Conway.transMintValue
+
+transTxBodyId :: EraTxBody era => TxBody l era -> PV4.TxId
+transTxBodyId = viaBuiltinData . Conway.transTxBodyId
+
+transTxId :: TxId -> PV4.TxId
+transTxId = viaBuiltinData . Conway.transTxId
+
+transWithdrawals :: Withdrawals -> PV4.Map PV4.Credential PV4.Lovelace
+transWithdrawals = viaBuiltinData . Dijkstra.transWithdrawals
+
+transDirectDeposits :: DirectDeposits -> PV4.Map PV4.Credential PV4.Lovelace
+transDirectDeposits = viaBuiltinData . Dijkstra.transDirectDeposits
+
+transVotingProcedures ::
+  VotingProcedures era -> PV4.Map PV4.Voter (PV4.Map PV4.GovernanceActionId PV4.Vote)
+transVotingProcedures = viaBuiltinData . Dijkstra.transVotingProcedures
+
+transProposal ::
+  ConwayEraPlutusTxInfo l era => proxy l -> ProposalProcedure era -> PV4.ProposalProcedure
+transProposal proxy = viaBuiltinData . Dijkstra.transProposal proxy
+
+transTxInInfoV4 ::
+  ( BabbageEraTxOut era
+  , Value era ~ MaryValue
+  , Inject (AlonzoContextError era) (ContextError era)
+  , Inject (BabbageContextError era) (ContextError era)
+  , Inject (DijkstraContextError era) (ContextError era)
+  ) =>
+  UTxO era ->
+  TxIn ->
+  Either (ContextError era) PV4.TxInInfo
+transTxInInfoV4 utxo = fmap viaBuiltinData . Dijkstra.transTxInInfoV4 utxo
+
+transTxOutV4 ::
+  ( BabbageEraTxOut era
+  , Value era ~ MaryValue
+  , Inject (BabbageContextError era) (ContextError era)
+  , Inject (DijkstraContextError era) (ContextError era)
+  ) =>
+  TxOutSource ->
+  TxOut era ->
+  Either (ContextError era) PV4.TxOut
+transTxOutV4 source = fmap viaBuiltinData . Dijkstra.transTxOutV4 source
