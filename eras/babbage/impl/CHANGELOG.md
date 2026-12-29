@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-babbage`
 
+## 1.17.0.1
+
+*
+
 ## 1.17.0.0
 
 * Drop decoded inline datums from outputs decoded from CBOR by `DecShareCBOR` for `BabbageTxOut`

@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-shelley`
 
+## 1.22.0.1
+
+*
+
 ## 1.22.0.0
 
 * Require `EraUTxO` instead of `EraTxBody` in `updateUTxOState` and `updateUTxOAndInstantStake`,
