@@ -29,9 +29,11 @@ import Data.Proxy (Proxy (..))
 import Data.Text (Text)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import qualified PlutusLedgerApi.Data.V1 as PV1
+import qualified PlutusLedgerApi.V1 as SOP
 import Test.Cardano.Ledger.Alonzo.ImpTest
 import Test.Cardano.Ledger.Common
 import Test.Cardano.Ledger.Core.Arbitrary (genOrderedPair)
+import Test.Cardano.Ledger.Plutus (viaBuiltinData)
 
 txInfoSpec :: forall era. AlonzoEraImp era => Spec
 txInfoSpec = describe "Alonzo TxInfoSpec" $ do
@@ -58,13 +60,16 @@ txInfoSpec = describe "Alonzo TxInfoSpec" $ do
             validityInterval
             `shouldBeLeft` inject (TimeTranslationPastHorizon @era "out of valid range")
     -- The order of the entries and the zero amounts are visible to scripts, but not to the `Eq`
-    -- instance of `PV1.Value`, so we have to compare the encoding.
+    -- instance of `PV1.Value`, so we have to compare the encoding. The parts are added up with
+    -- the sums-of-products `SOP.Value`, because that is how the translation used to be computed.
     prop "transValue is the same as adding up its parts" $ \(MaryValue coin multiAsset) ->
       PV1.toData (transValue (MaryValue coin multiAsset))
-        `shouldBe` PV1.toData (transCoinToValue coin <> transMultiAsset multiAsset)
+        `shouldBe` SOP.toData
+          (toSOPValue (transCoinToValue coin) <> toSOPValue (transMultiAsset multiAsset))
     prop "transMintValue has a zero ADA entry" $ \multiAsset ->
       PV1.toData (transMintValue multiAsset)
-        `shouldBe` PV1.toData (transCoinToValue mempty <> transMultiAsset multiAsset)
+        `shouldBe` SOP.toData
+          (toSOPValue (transCoinToValue mempty) <> toSOPValue (transMultiAsset multiAsset))
 
 validBetweenEpochInfo :: SlotNo -> SlotNo -> EpochInfo (Either Text)
 validBetweenEpochInfo start end =
@@ -80,3 +85,7 @@ testEpochInfo = fixedEpochInfo (EpochSize 100) (mkSlotLength 1)
 
 testSystemStart :: SystemStart
 testSystemStart = SystemStart $ posixSecondsToUTCTime 0
+
+-- | Convert a data-backed `PV1.Value` into its sums-of-products counterpart.
+toSOPValue :: PV1.Value -> SOP.Value
+toSOPValue = viaBuiltinData
