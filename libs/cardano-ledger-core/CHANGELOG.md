@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-core`
 
+## 1.25.1.1
+
+*
+
 ## 1.25.1.0
 
 * Make the `Show` instance for `BinaryData` show only the bytes again, like it did before 1.25.0.0

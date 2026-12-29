@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-mary`
 
+## 1.13.0.2
+
+*
+
 ## 1.13.0.1
 
 *

@@ -1,5 +1,9 @@
 # Revision history for `cardano-ledger-dijkstra`
 
+## 0.7.0.1
+
+*
+
 ## 0.7.0.0
 
 * Require `EraUTxO` instead of `EraTx` for `STS (SUBUTXO era)`

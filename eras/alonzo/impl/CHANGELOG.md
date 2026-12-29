@@ -1,5 +1,9 @@
 # Version history for `cardano-ledger-alonzo`
 
+## 1.19.1.2
+
+*
+
 ## 1.19.1.1
 
 * `mkAlonzoStAnnTx` now gives `LedgerTxInfo` only the outputs the transaction reads
