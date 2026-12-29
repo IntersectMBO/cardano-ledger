@@ -6,6 +6,10 @@
   `Cardano.Ledger.Dijkstra.TxInfo`
 * Change `transTxBodyGuards` to return `PlutusTx.Data.List.List`
 
+### `testlib`
+
+* Add `TranslatableGen DijkstraEra` instance
+
 ## 0.7.0.0
 
 * Require `EraUTxO` instead of `EraTx` for `STS (SUBUTXO era)`
