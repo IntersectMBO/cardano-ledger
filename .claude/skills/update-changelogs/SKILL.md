@@ -78,6 +78,8 @@ See `RELEASING.md` § "CHANGELOG.md" for the version bump decision logic. In pra
 
 If no entry is warranted, leave the body as-is but still bump the heading if required.
 
+**Dependency bounds never get an entry.** Do not add a changelog entry for a change to the version bounds of a dependency in a `.cabal` file, lower or upper, on a package from this repository or from Hackage/CHaP (e.g. no `` * Require `plutus-ledger-api` version `1.67` or newer ``).
+
 **Formatting**: Imperative mood ("Add", "Remove", "Change" — not past tense). Backticks around all code identifiers. See existing entries in each `CHANGELOG.md` for style. Common patterns:
 
 ```markdown
@@ -110,6 +112,7 @@ See `RELEASING.md` § "Lower bounds" and "Upper bounds" for general policy. Addi
 
 - **Sub-library-only bumps**: When the breaking change is confined to a sub-library (e.g. `testlib`) and the main library is unchanged, only packages that **depend on and use the changed sub-library API** need a lower bound raise. Packages that only depend on the main library just need their upper bound widened.
 - `^>=X.Y` means `>= X.Y && < X.(Y+1)`, so a bump from `1.18` to `1.19` requires updating all `^>=1.18` constraints to `^>=1.19`.
+- Bound changes made in this step do not get changelog entries (see Step 5).
 
 ### Step 8 — Summarise
 
