@@ -4,6 +4,7 @@
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ScopedTypeVariables #-}
 {-# LANGUAGE StandaloneDeriving #-}
@@ -37,6 +38,7 @@ import Cardano.Ledger.State (UTxO (..))
 import qualified Codec.Serialise as Cborg (Serialise (..))
 import qualified Data.ByteString.Lazy as BSL
 import GHC.Generics (Generic)
+import PlutusLedgerApi.Common (ToData (toBuiltinData))
 import qualified PlutusLedgerApi.V1 as PV1
 import qualified PlutusLedgerApi.V2 as PV2
 import qualified PlutusLedgerApi.V3 as PV3
@@ -48,6 +50,13 @@ data VersionedTxInfo
   | TxInfoPV3 PV3.TxInfo
   | TxInfoPV4 PV4.TxInfo
   deriving (Show, Eq, Generic)
+
+instance ToData VersionedTxInfo where
+  toBuiltinData = \case
+    TxInfoPV1 txInfo -> toBuiltinData txInfo
+    TxInfoPV2 txInfo -> toBuiltinData txInfo
+    TxInfoPV3 txInfo -> toBuiltinData txInfo
+    TxInfoPV4 txInfo -> toBuiltinData txInfo
 
 -- | Represents arguments passed to `alonzoTxInfo` along with the produced result.
 data TranslationInstance era = TranslationInstance

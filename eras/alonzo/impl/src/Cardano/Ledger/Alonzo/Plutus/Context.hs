@@ -95,6 +95,7 @@ import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import GHC.Generics
 import GHC.Stack
+import PlutusLedgerApi.Common (ToData)
 import qualified PlutusLedgerApi.Data.V1 as PV1
 import qualified PlutusLedgerApi.Data.V2 as PV2
 import qualified PlutusLedgerApi.Data.V3 as PV3
@@ -195,6 +196,7 @@ class
   , EraTxLevel era
   , Eq (PlutusTxInfo l)
   , Show (PlutusTxInfo l)
+  , ToData (PlutusTxInfo l)
   ) =>
   EraPlutusTxInfo (l :: Language) era
   where
