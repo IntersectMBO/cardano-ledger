@@ -299,6 +299,25 @@ executable generate-cddl
     cardano-ledger-binary:testlib,
     cardano-ledger-dijkstra:cddl,
 
+executable gen-golden
+  main-is: GenerateGoldenFileMain.hs
+  hs-source-dirs: test
+  default-language: Haskell2010
+  ghc-options:
+    -Wall
+    -Wcompat
+    -Wincomplete-record-updates
+    -Wincomplete-uni-patterns
+    -Wredundant-constraints
+    -Wpartial-fields
+    -Wunused-packages
+
+  build-depends:
+    base,
+    cardano-ledger-alonzo:testlib,
+    cardano-ledger-dijkstra,
+    testlib,
+
 test-suite tests
   type: exitcode-stdio-1.0
   main-is: Main.hs
@@ -307,6 +326,7 @@ test-suite tests
     Paths_cardano_ledger_dijkstra
     Test.Cardano.Ledger.Dijkstra.Binary.CddlSpec
     Test.Cardano.Ledger.Dijkstra.GoldenSpec
+    Test.Cardano.Ledger.Dijkstra.GoldenTranslation
     Test.Cardano.Ledger.Dijkstra.Plutus.PlutusSpec
 
   default-language: Haskell2010

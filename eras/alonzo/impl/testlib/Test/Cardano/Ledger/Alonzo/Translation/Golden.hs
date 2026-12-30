@@ -14,6 +14,7 @@ import Cardano.Ledger.Core
 import Cardano.Ledger.MempoolTx (MempoolTx)
 import Control.Exception (throwIO)
 import qualified Data.ByteString.Lazy as BSL
+import PlutusLedgerApi.Common (ToData (toBuiltinData))
 import Test.Cardano.Ledger.Alonzo.Binary.Annotator ()
 import Test.Cardano.Ledger.Alonzo.Era (mkTestLedgerTxInfo)
 import Test.Cardano.Ledger.Alonzo.Translation.TranslatableGen (
@@ -68,7 +69,11 @@ assertTranslationComparison (TranslationInstance protVer supportedLanguage utxo 
   case supportedLanguage of
     SupportedLanguage slang -> do
       let actual = mkPlutusTxInfo slang lti plutusPurpose
-      assertEqual errorMessage expected $ toVersionedTxInfo slang actual
+      assertEqual errorMessage expected (toVersionedTxInfo slang actual)
+      -- Compare also through BuiltinData in order to make sure:
+      -- - order of keys in Maps didn't get messed up.
+      -- - ToData instances on Plutus side didn't change.
+      assertEqual errorMessage (toBuiltinData expected) (toBuiltinData actual)
   where
     lti = mkTestLedgerTxInfo protVer epochInfo systemStart utxo tx $ LedgerTopTxInfo mempty
     errorMessage =

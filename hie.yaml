@@ -144,6 +144,9 @@ cradle:
     - path: "eras/dijkstra/impl/cddl/exe/Paths_cardano_ledger_dijkstra.hs"
       component: "cardano-ledger-dijkstra:exe:generate-cddl"
 
+    - path: "eras/dijkstra/impl/test/GenerateGoldenFileMain.hs"
+      component: "cardano-ledger-dijkstra:exe:gen-golden"
+
     - path: "eras/dijkstra/impl/test"
       component: "cardano-ledger-dijkstra:test:tests"
 

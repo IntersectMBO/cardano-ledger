@@ -104,7 +104,7 @@ library
     mempack,
     microlens,
     nothunks,
-    plutus-ledger-api >=1.33,
+    plutus-ledger-api >=1.67,
     plutus-tx,
     small-steps >=1.2,
     text,
