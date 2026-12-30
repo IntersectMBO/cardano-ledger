@@ -89,6 +89,7 @@ import Control.DeepSeq (NFData)
 import Control.Monad (forM, guard)
 import Data.Aeson (ToJSON (..), (.=), pattern String)
 import Data.Bifunctor (first)
+import Data.Coerce (coerce)
 import Data.Foldable as F (Foldable (..))
 import qualified Data.Map.Strict as Map
 import Data.Maybe (catMaybes, isNothing, mapMaybe)
@@ -405,19 +406,36 @@ transPolicyID (PolicyID (ScriptHash x)) = PV1.CurrencySymbol (PV1.toBuiltin (has
 transAssetName :: AssetName -> PV1.TokenName
 transAssetName = PV1.TokenName . PV1.toBuiltin . assetNameToByteString
 
-transMultiAsset :: MultiAsset -> PV1.Value
-transMultiAsset = PV1.Value . PV2.unsafeFromSOPList . transPolicies
+-- | The 'PV1.Data' encoding of an @a@.
+newtype Encoded a = Encoded PV1.Data
 
--- | Translate the assets of every policy, in the ascending order of policy ids.
-transPolicies :: MultiAsset -> [(PV1.CurrencySymbol, PV2.Map PV1.TokenName Integer)]
+toEncoded :: PV1.ToData a => a -> Encoded a
+toEncoded = Encoded . PV1.toData
+
+-- | Same as 'toEncoded', except that the result is already evaluated.
+toEncodedInteger :: Integer -> Encoded Integer
+toEncodedInteger = Encoded . PV1.I
+
+-- | The keys have to be distinct, same as for 'PV2.unsafeFromSOPList'.
+toEncodedMap :: [(Encoded k, Encoded v)] -> Encoded (PV2.Map k v)
+toEncodedMap = Encoded . PV1.Map . coerce
+
+fromEncodedMap :: Encoded (PV2.Map k v) -> PV2.Map k v
+fromEncodedMap (Encoded d) = PV1.unsafeFromBuiltinData (PV1.dataToBuiltinData d)
+
+transMultiAsset :: MultiAsset -> PV1.Value
+transMultiAsset = PV1.Value . fromEncodedMap . toEncodedMap . transPolicies
+
+-- | Encode the assets of every policy, in the ascending order of policy ids.
+transPolicies ::
+  MultiAsset -> [(Encoded PV1.CurrencySymbol, Encoded (PV2.Map PV1.TokenName Integer))]
 transPolicies (MultiAsset policies) =
-  [ (transPolicyID policyId, transAssets assets)
+  [ (toEncoded (transPolicyID policyId), toEncodedMap (Map.foldrWithKey' consAsset [] assets))
   | (policyId, assets) <- Map.toList policies
   ]
   where
-    transAssets assets =
-      PV2.unsafeFromSOPList
-        [(transAssetName assetName, amount) | (assetName, amount) <- Map.toList assets]
+    consAsset assetName amount rest =
+      (toEncoded (transAssetName assetName), toEncodedInteger amount) : rest
 
 -- | Hysterical raisins:
 --
@@ -430,9 +448,10 @@ transMintValue = transValue . MaryValue zero
 
 -- | The ADA entry always comes first and is present even when it is zero.
 transValue :: MaryValue -> PV1.Value
-transValue (MaryValue (Coin c) multiAsset) =
-  PV1.Value . PV2.unsafeFromSOPList $
-    (PV1.adaSymbol, PV2.unsafeFromSOPList [(PV1.adaToken, c)]) : transPolicies multiAsset
+transValue ~(MaryValue (Coin c) multiAsset) =
+  PV1.Value . fromEncodedMap . toEncodedMap $
+    (toEncoded PV1.adaSymbol, toEncodedMap [(toEncoded PV1.adaToken, toEncodedInteger c)])
+      : transPolicies multiAsset
 
 -- =============================================
 -- translate fields like TxCert, Withdrawals, and similar
