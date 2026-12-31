@@ -35,6 +35,7 @@ import Cardano.Ledger.Plutus.Evaluate (
   ScriptFailure (..),
   ScriptResult (..),
  )
+import Cardano.Ledger.Rules.ValidationMode ((?!#:))
 import Cardano.Ledger.Shelley.PParams (Update)
 import qualified Cardano.Ledger.Shelley.Rules as Shelley
 import Control.Monad (forM_)
@@ -140,7 +141,7 @@ expectScriptsToPass stAnnTx = do
   let tx = stAnnTx ^. txStAnnTxG
   {- sLst := collectTwoPhaseScriptInputs pp tx utxo -}
   let scriptsWithContextEither = plutusScriptsWithContextStAnnTx stAnnTx
-  (() <$ scriptsWithContextEither) ?!: (injectFailure . Alonzo.CollectErrors)
+  (() <$ scriptsWithContextEither) ?!#: (injectFailure . Alonzo.CollectErrors)
   {- isValid tx = evalScripts tx sLst = True -}
   Alonzo.when2Phase $
     whenFailureFree $
@@ -203,7 +204,7 @@ babbageEvalScriptsTxInvalid stAnnTx = do
   () <- pure $! Debug.traceEvent Alonzo.invalidBegin ()
   {- sLst := collectTwoPhaseScriptInputs pp tx utxo -}
   let scriptsWithContextEither = plutusScriptsWithContextStAnnTx stAnnTx
-  (() <$ scriptsWithContextEither) ?!: (injectFailure . Alonzo.CollectErrors)
+  (() <$ scriptsWithContextEither) ?!#: (injectFailure . Alonzo.CollectErrors)
   {- isValid tx = evalScripts tx sLst = False -}
   Alonzo.when2Phase $
     whenFailureFree $
