@@ -40,6 +40,7 @@ import Cardano.Ledger.Shelley.API (
   ShelleyTx (ShelleyTx),
   TxBody (ShelleyTxBody),
  )
+import Cardano.Ledger.Shelley.API.Mempool (ValidatedTx)
 import Cardano.Ledger.Shelley.BlockBody
 import Cardano.Ledger.Shelley.Core
 import Cardano.Ledger.Shelley.Genesis
@@ -102,6 +103,10 @@ import Test.Cardano.Ledger.Common
 import Test.Cardano.Ledger.Core.Arbitrary (genEraProtVer)
 import Test.Cardano.Ledger.Core.Utils (unsafeBoundRational)
 import Test.QuickCheck.Hedgehog (hedgehog)
+
+instance Arbitrary (Tx TopTx era) => Arbitrary (ValidatedTx era) where
+  arbitrary = genericArbitraryU
+  shrink = genericShrink
 
 ------------------------------------------------------------------------------------------
 -- Cardano.Ledger.Shelley.PParams --------------------------------------------------------
