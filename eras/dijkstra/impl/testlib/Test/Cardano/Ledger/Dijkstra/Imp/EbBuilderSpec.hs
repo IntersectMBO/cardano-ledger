@@ -64,11 +64,10 @@ spec = describe "EB builder" $ do
       fixupTx $ simpleTx txIn & bodyTxL . networkIdTxBodyL .~ SJust Mainnet
 
     unsafeValidateTxWithProtVer protVer tx = do
-      globals <- gets (^. impGlobalsL)
       nes <- getsNES id
       curSlotNo <- gets (^. impCurSlotNoG)
       let mempoolEnv = mkMempoolEnv nes curSlotNo & ledgerPpL . ppProtocolVersionL .~ protVer
-      pure $ unsafeMakeValidatedTx globals mempoolEnv (mkMempoolState nes) tx
+      pure $ unsafeMakeValidatedTx mempoolEnv tx
 
     snocTx ebBuilderState validatedTx = do
       globals <- gets (^. impGlobalsL)

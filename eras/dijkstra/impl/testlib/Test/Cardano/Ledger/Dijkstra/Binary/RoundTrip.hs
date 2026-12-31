@@ -24,6 +24,7 @@ import Cardano.Ledger.Dijkstra (DijkstraEra)
 import Cardano.Ledger.Dijkstra.Block.Endorser (EraEndorserBlock (EbReferences))
 import Cardano.Ledger.Hashes (hashAnnotated)
 import Cardano.Ledger.MempoolTx.Internal (MempoolTx (..), unwrapMempoolTx)
+import Cardano.Ledger.Shelley.API.Mempool (ValidatedTx)
 import Data.Either (isLeft)
 import Lens.Micro ((&), (.~), (^.))
 import Test.Cardano.Ledger.Binary.Golden (decodeEnc)
@@ -71,6 +72,7 @@ roundTripDijkstraTxSpec =
             let decodedTx = unwrapMempoolTx decodedMempoolTx
             hashAnnotated decodedTx `shouldBe` hashAnnotated (unwrapMempoolTx mempoolTx)
             roundTripAnnEraExpectation @DijkstraEra decodedTx
+    prop "ValidatedTx" $ \(vtx :: ValidatedTx DijkstraEra) -> roundTripAnnEraExpectation @DijkstraEra vtx
     describe "Wire formats" $
       forEachEraVersion @DijkstraEra $ \version -> do
         let tx = mkBasicTx @DijkstraEra @TopTx (mkBasicTxBody @DijkstraEra @TopTx)

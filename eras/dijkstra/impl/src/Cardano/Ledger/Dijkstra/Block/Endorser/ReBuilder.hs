@@ -75,8 +75,7 @@ import Cardano.Ledger.Shelley.API (
   ValidatedTx,
   extractValidatedTx,
   getValidatedTxProtocolVersion,
-  getValidatedTxStAnnTx,
-  unsafeMakeValidatedTxFromStAnnTx,
+  unsafeMakeValidatedTx,
  )
 import Cardano.Ledger.Shelley.LedgerState
 import qualified Cardano.Ledger.Shelley.Rules as Shelley
@@ -306,23 +305,18 @@ snocTxEbReBuilderDijkstra ::
   EbReBuilderResult era
 snocTxEbReBuilderDijkstra globals ebrbState@EbReBuilderState {..} validatedOrTx =
   either id (uncurry EbReBuilderSuccess) $ do
+    let
+      stAnnTx =
+        mkStAnnTx (epochInfo globals) (systemStart globals) pp (ledgerState ^. utxoG) ebrbsStAnnTxCache tx
     (newStAnnTxCache, (LedgerStateWithLimits newLedgerState newLimits, validatedTx)) <-
       case validatedOrTx of
         Left vTx
           | pvMajor (getValidatedTxProtocolVersion vTx) == pvMajor (pp ^. ppProtocolVersionL) -> do
               (txIx, claimedTxHash, claimedTxSize) <- lookupEbReference vTx
               validateClaimedSizeAndHash txIx vTx claimedTxHash claimedTxSize
-              (,) ebrbsStAnnTxCache
-                <$> runLedgerRule (getValidatedTxStAnnTx vTx) (ValidateSuchThat (notElem lblStatic))
+              (,) ebrbsStAnnTxCache -- Ensure to not use cache from `ValidatedTx`s
+                <$> runLedgerRule stAnnTx (ValidateSuchThat (notElem lblStatic))
         _ -> do
-          let stAnnTx =
-                mkStAnnTx
-                  (epochInfo globals)
-                  (systemStart globals)
-                  pp
-                  (ledgerState ^. utxoG)
-                  ebrbsStAnnTxCache
-                  tx
           res@(_, vTx) <- runLedgerRule stAnnTx ValidateAll
           (txIx, claimedTxHash, claimedTxSize) <- lookupEbReference vTx
           validateClaimedSizeAndHash txIx vTx claimedTxHash claimedTxSize
@@ -368,7 +362,7 @@ snocTxEbReBuilderDijkstra globals ebrbState@EbReBuilderState {..} validatedOrTx 
       case runLedger of
         Left predFailures ->
           Left (EbReBuilderTxError expectedTxIx (mkEbReBuilderTxError predFailures))
-        Right lswl -> Right (lswl, unsafeMakeValidatedTxFromStAnnTx ledgerEnv stAnnTx)
+        Right lswl -> Right (lswl, unsafeMakeValidatedTx ledgerEnv tx)
     validateBlockLimits ::
       ConwayBlockBodyLimits era -> ValidatedTx era -> Either (EbReBuilderResult era) ()
     validateBlockLimits ConwayBlockBodyLimits {cbblTxsSize, cbblExUnits, cbblRefScriptsSize} validatedTx = do

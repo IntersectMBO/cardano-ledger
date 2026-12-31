@@ -130,7 +130,7 @@ library
     cardano-ledger-conway ^>=1.26,
     cardano-ledger-core:{cardano-ledger-core, internal} ^>=1.26,
     cardano-ledger-mary,
-    cardano-ledger-shelley ^>=1.22,
+    cardano-ledger-shelley ^>=1.23,
     cardano-slotting,
     cardano-strict-containers,
     containers,

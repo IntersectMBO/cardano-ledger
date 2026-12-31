@@ -133,16 +133,16 @@ main = do
                  \ ~(mempoolEnv, mempoolState) ->
                    bgroup
                      "reapplyTx"
-                     [ env (pure (unsafeMakeValidatedTx globals mempoolEnv mempoolState validatedTx1)) $
+                     [ env (pure (unsafeMakeValidatedTx mempoolEnv validatedTx1)) $
                          bench "Tx1" . whnf (reapplyTx' mempoolEnv mempoolState)
-                     , env (pure (unsafeMakeValidatedTx globals mempoolEnv mempoolState validatedTx2)) $
+                     , env (pure (unsafeMakeValidatedTx mempoolEnv validatedTx2)) $
                          bench "Tx2" . whnf (reapplyTx' mempoolEnv mempoolState)
-                     , env (pure (unsafeMakeValidatedTx globals mempoolEnv mempoolState validatedTx3)) $
+                     , env (pure (unsafeMakeValidatedTx mempoolEnv validatedTx3)) $
                          bench "Tx3" . whnf (reapplyTx' mempoolEnv mempoolState)
                      , env
                          ( pure
                              ( map
-                                 (unsafeMakeValidatedTx globals mempoolEnv mempoolState)
+                                 (unsafeMakeValidatedTx mempoolEnv)
                                  [validatedTx1, validatedTx2, validatedTx3]
                              )
                          )
